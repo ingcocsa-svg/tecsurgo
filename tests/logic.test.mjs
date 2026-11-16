@@ -1,0 +1,17 @@
+import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const ts=require('typescript');
+const source=fs.readFileSync(new URL('../src/utils.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+const mod={exports:{}};
+new Function('exports','module',js)(mod.exports,mod);
+const {minutes,duration,formatDuration,conflict,nextTareoStart}=mod.exports;
+const base={id:'one',owner_id:'u1',work_date:'2026-11-12',kind:'tareo',task_detail:'Supervisión',start_time:'21:30',end_time:'05:30',created_at:'2026-11-12T18:00:00Z'};
+test('selector de hora acepta 12:00 y 23:59',()=>{assert.equal(minutes('12:00'),720);assert.equal(minutes('23:59'),1439)});
+test('turno nocturno 21:30 a 05:30 suma 480 minutos',()=>{assert.equal(duration('21:30','05:30'),480);assert.equal(formatDuration(480),'8 h 00 min')});
+test('intervalos consecutivos comparten frontera sin solaparse',()=>assert.equal(conflict([base],{kind:'tareo',owner_id:'u1',work_date:'2026-11-12',start_time:'05:30',end_time:'06:30'}),null));
+test('intervalos cruzados detectados',()=>assert.match(conflict([base],{kind:'tareo',owner_id:'u1',work_date:'2026-11-12',start_time:'04:45',end_time:'06:30'}),/Cruce/));
+test('suggestion inicia en final previo',()=>assert.equal(nextTareoStart([base],'u1','2026-11-12'),'05:30'));

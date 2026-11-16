@@ -1,0 +1,110 @@
+[
+  {
+    "tablename": "catalog_items",
+    "policyname": "catalog_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "tareo_private.is_admin()"
+  },
+  {
+    "tablename": "catalog_items",
+    "policyname": "catalog_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "tareo_private.is_active()",
+    "with_check": null
+  },
+  {
+    "tablename": "catalog_items",
+    "policyname": "catalog_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "tareo_private.is_admin()",
+    "with_check": "tareo_private.is_admin()"
+  },
+  {
+    "tablename": "departments",
+    "policyname": "departments_admin_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "tareo_private.is_admin()"
+  },
+  {
+    "tablename": "departments",
+    "policyname": "departments_admin_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "tareo_private.is_admin()",
+    "with_check": "tareo_private.is_admin()"
+  },
+  {
+    "tablename": "departments",
+    "policyname": "departments_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "tareo_private.is_active()",
+    "with_check": null
+  },
+  {
+    "tablename": "profiles",
+    "policyname": "profiles_admin_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "tareo_private.is_admin()",
+    "with_check": "tareo_private.is_admin()"
+  },
+  {
+    "tablename": "profiles",
+    "policyname": "profiles_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((id = ( SELECT auth.uid() AS uid)) OR tareo_private.is_admin() OR (tareo_private.is_manager_of(department_id) AND active))",
+    "with_check": null
+  },
+  {
+    "tablename": "record_audit",
+    "policyname": "audit_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(( SELECT tareo_private.is_active() AS is_active) AND (( SELECT tareo_private.is_admin() AS is_admin) OR (EXISTS ( SELECT 1\n   FROM work_records r\n  WHERE ((r.id = record_audit.record_id) AND ((r.owner_id = ( SELECT auth.uid() AS uid)) OR tareo_private.is_manager_of(r.department_id)))))))",
+    "with_check": null
+  },
+  {
+    "tablename": "work_records",
+    "policyname": "records_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(tareo_private.is_active() AND (owner_id = ( SELECT auth.uid() AS uid)) AND ((department_id = ( SELECT profiles.department_id\n   FROM profiles\n  WHERE (profiles.id = ( SELECT auth.uid() AS uid)))) OR ((department_id IS NULL) AND (( SELECT profiles.department_id\n   FROM profiles\n  WHERE (profiles.id = ( SELECT auth.uid() AS uid))) IS NULL))))"
+  },
+  {
+    "tablename": "work_records",
+    "policyname": "records_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(tareo_private.is_active() AND ((owner_id = ( SELECT auth.uid() AS uid)) OR tareo_private.is_admin() OR tareo_private.is_manager_of(department_id)))",
+    "with_check": null
+  },
+  {
+    "tablename": "work_records",
+    "policyname": "records_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "(tareo_private.is_active() AND ((owner_id = ( SELECT auth.uid() AS uid)) OR tareo_private.is_admin() OR tareo_private.is_manager_of(department_id)))",
+    "with_check": "(tareo_private.is_active() AND ((owner_id = ( SELECT auth.uid() AS uid)) OR tareo_private.is_admin() OR tareo_private.is_manager_of(department_id)))"
+  }
+]

@@ -1,0 +1,420 @@
+import {test,before} from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {JSDOM,VirtualConsole} from 'jsdom';
+
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const department={id:id(101),name:'Área sintética',active:true};
+const createProfile=(n,role='supervisor',status='approved')=>({id:id(n),full_name:`Usuario sintético ${n}`,email:`usuario${n}@example.invalid`,dni:null,department_id:department.id,role,active:status==='approved',approval_status:status,created_at:'2026-11-12T12:00:00Z',approved_at:status==='approved'?'2026-11-12T13:00:00Z':null,approved_by:status==='approved'?id(1):null,revision:0});
+let code,developmentCode;
+before(async()=>{
+ const bundle=dev=>build({entryPoints:['src/main.tsx'],write:false,bundle:true,format:'iife',platform:'browser',target:'es2022',loader:{'.css':'empty'},define:{'import.meta.env.DEV':String(dev),'process.env.NODE_ENV':'"production"'},plugins:[{name:'test-supabase',setup(b){b.onLoad({filter:/[\\/]src[\\/]supabase\.ts$/},()=>({loader:'js',contents:'export const configured=true;export const supabase=window.__supabase;'}))}}]});
+ const [production,development]=await Promise.all([bundle(false),bundle(true)]);code=production.outputFiles[0].text;developmentCode=development.outputFiles[0].text;
+});
+const pause=()=>new Promise(resolve=>setTimeout(resolve,10));
+async function until(check,message='estado esperado'){for(let i=0;i<250;i++){if(check())return;await pause()}throw new Error('No llegó: '+message)}
+async function setup(role='admin',status='approved',development=false,authenticated=true,options={}){
+  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[];let departments=options.emptyDepartments?[]:[{...department}],departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
+ let registrationRequests=structuredClone(options.registrationRequests||(options.personnelFeature&&role==='admin'?[{auth_user_id:id(2),given_names:'MARÍA',paternal_surname:'QUISPE',maternal_surname:null,dni:null,requested_department_id:department.id,job_title:'Supervisora',claimed_code:'SUP-TEST',requested_role:'supervisor',comments:'Expediente sintético',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:0,submitted_at:'2026-11-15T12:00:00Z'}]:[]));
+ if(options.legacy){delete current.approval_status;delete current.revision;delete current.approved_at;delete current.approved_by;}
+ let people=[current,createProfile(2,'supervisor','pending'),createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected')];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
+ const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));vc.on('error',(...e)=>errors.push(e.join(' ')));
+ const dom=new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',{url:'http://127.0.0.1:4173/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});
+ const w=dom.window;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.Blob=Blob;w.confirm=()=>true;
+ w.fetch=()=>{throw new Error('Network forbidden in UI tests')};
+ w.__supabase={
+  auth:{
+   getSession:async()=>{getSessionCalls++;return {data:{session:authenticated?{user:{id:current.id}}:null}}},
+   getUser:async()=>({data:{user:{id:current.id}},error:null}),
+   onAuthStateChange:callback=>{
+    authCallback=callback;
+    const timer=w.setTimeout(()=>callback('INITIAL_SESSION',authenticated?{user:{id:current.id}}:null),options.initialDelayMs||0);
+    return {data:{subscription:{unsubscribe(){w.clearTimeout(timer)}}}};
+   },
+   signOut:async()=>({error:null})
+  },
+  from(table){
+   calls.push(table);let own=false,target=null,start=0,end=49,mutation=null,match=[];
+   const q={select(){return q},eq(column,value){filters.push({table,column,value});match.push([column,value]);if(table==='profiles'&&column==='id')own=true;if(table==='user_approval_audit'&&column==='target_id')target=value;return q},order(){return q},limit(){return q},range(a,b){start=a;end=b;return q},maybeSingle:async()=>profileFailure?{data:null,error:{message:'Perfil temporalmente no disponible'}}:{data:table==='user_registration_requests'?structuredClone(registrationRequests.find(r=>r.auth_user_id===current.id)||null):{...current},error:null},then(resolve,reject){
+     const rows=table==='profiles'?(own?[current]:people):table==='departments'?departments:table==='work_records'?(options.records||[]):table==='catalog_items'?(options.catalog||[]):table==='user_approval_audit'?events.filter(e=>e.target_id===target).slice(start,end+1):table==='personnel_directory'?personnelRoster:table==='personnel_link_requests'?personnelRequests:table==='user_registration_requests'?registrationRequests:[];
+    return Promise.resolve({data:structuredClone(rows),error:null}).then(resolve,reject);
+   },insert(value){assert.equal(table,'departments');mutation={action:'insert',value};return q},update(value){assert.equal(table,'departments','Direct profile update must not be used');mutation={action:'update',value};return q},async single(){assert.equal(table,'departments');departmentWrites.push(structuredClone(mutation));if(departmentError)return {data:null,error:departmentError};assert.equal(current.role,'admin');let saved;if(mutation.action==='insert'){saved={id:id(200+departments.length),...mutation.value};departments.push(saved)}else{const index=departments.findIndex(d=>match.every(([k,v])=>d[k]===v));assert.ok(index>=0);saved={...departments[index],...mutation.value};departments[index]=saved}return {data:structuredClone(saved),error:null}}};return q;
+  },
+  rpc(name,args){
+   if(options.personnelFeature){
+    if(name==='personnel_feature_status')return Promise.resolve({data:true,error:null});
+    if(name==='registration_active_departments')return Promise.resolve({data:structuredClone(departments.filter(d=>d.active!==false)),error:null});
+    if(name==='save_my_registration'){personnelRpcCalls.push({name,args});const index=registrationRequests.findIndex(r=>r.auth_user_id===current.id);const previous=index>=0?registrationRequests[index]:null;if((previous?.revision??null)!==args.p_expected_revision)return Promise.resolve({data:null,error:{code:'40001',message:'Solicitud obsoleta'}});const d=args.p_data;const saved={...previous,...d,auth_user_id:current.id,given_names:d.given_names.toUpperCase(),paternal_surname:d.paternal_surname.toUpperCase(),maternal_surname:d.maternal_surname.toUpperCase(),status:args.p_submit?'submitted':'draft',verified_by:null,revision:(previous?.revision??-1)+1,submitted_at:args.p_submit?'2026-11-15T12:00:00Z':previous?.submitted_at||null};if(index<0)registrationRequests.push(saved);else registrationRequests[index]=saved;return Promise.resolve({data:structuredClone(saved),error:null})}
+    if(name==='admin_review_registration'){personnelRpcCalls.push({name,args});const row=registrationRequests.find(r=>r.auth_user_id===args.p_user);if(!row||row.revision!==args.p_expected_revision)return Promise.resolve({data:null,error:{code:'40001',message:'Solicitud obsoleta'}});row.status=args.p_action==='observe'?'observed':'submitted';row.observation=args.p_action==='observe'?args.p_reason:row.observation;row.verified_by=args.p_action==='verify'?current.id:null;row.verified_at=args.p_action==='verify'?'2026-11-15T14:30:00Z':null;row.revision++;return Promise.resolve({data:structuredClone(row),error:null})}
+    if(name==='personnel_my_request_status')return Promise.resolve({data:personnelStatus,error:null});
+    if(name==='personnel_match_preview')return Promise.resolve({data:{matched:true,official_name:'María Quispe Rojas'},error:null});
+    if(name==='personnel_request_link'){personnelRpcCalls.push({name,args});personnelStatus='pending';return Promise.resolve({data:{status:'pending'},error:null})}
+    if(name==='admin_approve_registration_atomic'){
+     personnelRpcCalls.push({name,args});
+     // This simulated RPC is intentionally all-or-nothing: check first, then mutate.
+     if(options.invalidGoogle)return Promise.resolve({data:null,error:{code:'42501',message:'Identidad Google no verificada'}});
+     if(options.atomicError)return Promise.resolve({data:null,error:{code:'40001',message:'La solicitud fue modificada por otro administrador'}});
+     const target=people.find(p=>p.id===args.p_user);
+     const registration=registrationRequests.find(r=>r.auth_user_id===args.p_user);
+     const previousPerson=personnelRoster.find(p=>p.id===args.p_personnel_id);
+     const reserved=personnelRequests.find(r=>r.auth_user_id===args.p_user&&r.status==='pending');
+     if(!target||target.approval_status!=='pending'||target.revision!==args.p_expected_profile_revision||
+        !registration||registration.status!=='submitted'||registration.revision!==args.p_expected_registration_revision||
+        !args.p_identity_confirmed||args.p_dni&&!/^\d{8}$/.test(args.p_dni)||
+        args.p_personnel_id&&( !previousPerson||previousPerson.revision!==args.p_expected_personnel_revision||previousPerson.link_status==='linked')||
+        reserved?.candidate_personnel_id&&reserved.candidate_personnel_id!==args.p_personnel_id
+       )return Promise.resolve({data:null,error:{code:'40001',message:'Datos obsoletos o ficha incompatible'}});
+     const official=args.p_personnel_data;
+     if(!official.personnel_code||!official.given_names||!official.paternal_surname||
+       !['supervisor','jefe'].includes(official.authorized_role))return Promise.resolve({data:null,error:{code:'22023',message:'Ficha incompleta'}});
+     if(!previousPerson&&personnelRoster.some(p=>p.personnel_code===official.personnel_code||p.authorized_email===official.authorized_email))
+       return Promise.resolve({data:null,error:{code:'23505',message:'Ya existe una ficha oficial'}});
+     const savedPerson=previousPerson?{...previousPerson,...official,revision:previousPerson.revision+1,link_status:'linked',auth_user_id:target.id}:
+       {id:id(400+personnelRoster.length),...official,revision:0,link_status:'linked',auth_user_id:target.id};
+     if(previousPerson){personnelRoster=personnelRoster.map(p=>p.id===previousPerson.id?savedPerson:p)}else personnelRoster.push(savedPerson);
+     const previous={...target};
+     Object.assign(target,{full_name:[official.given_names,official.paternal_surname,official.maternal_surname].filter(Boolean).join(' '),
+       dni:args.p_dni,role:official.authorized_role,department_id:official.department_id,active:true,
+       approval_status:'approved',approved_at:'2026-11-15T15:00:00Z',approved_by:current.id,revision:target.revision+1});
+     registration.verified_by=current.id;registration.status='submitted';registration.revision++;
+     if(reserved){reserved.status='approved';reserved.candidate_personnel_id=savedPerson.id}
+     events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,
+       target_name:target.full_name,target_email:target.email,action:'approve',changed_at:'2026-11-15T15:00:00Z',reason:args.p_reason,
+       previous_data:previous,new_data:{...target}});
+     return Promise.resolve({data:{status:'approved',personnel_id:savedPerson.id,personnel_code:savedPerson.personnel_code,
+       created_personnel:!previousPerson,approved_user_id:target.id},error:null});
+    }
+    if(name==='admin_prepare_personnel_review'){personnelRpcCalls.push({name,args});if(options.invalidGoogle)return Promise.resolve({data:null,error:{code:'42501',message:'Identidad Google no verificada'}});const target=people.find(p=>p.id===args.p_target_id);if(!target||target.revision!==args.p_expected_revision)return Promise.resolve({data:null,error:{message:'Revisión obsoleta'}});let req=personnelRequests.find(r=>r.auth_user_id===target.id&&r.status==='pending');if(!req){req={id:id(300+personnelRequests.length),auth_user_id:target.id,candidate_personnel_id:null,google_email:target.email,match_method:'manual',status:'pending'};personnelRequests.push(req)}return Promise.resolve({data:{id:req.id,google_email:req.google_email,status:'pending'},error:null})}
+    if(name==='admin_update_pending_dni'){personnelRpcCalls.push({name,args});if(options.invalidGoogle)return Promise.resolve({data:null,error:{code:'42501',message:'Identidad Google no verificada'}});const target=people.find(p=>p.id===args.p_target_id);if(!target||target.revision!==args.p_expected_revision)return Promise.resolve({data:null,error:{message:'Revisión obsoleta'}});const previous={...target};target.dni=args.p_dni;target.revision++;events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,target_name:target.full_name,target_email:target.email,action:'update',changed_at:'2026-11-15T14:00:00Z',reason:args.p_reason,previous_data:previous,new_data:{...target}});return Promise.resolve({data:structuredClone(target),error:null})}
+    if(name==='admin_create_personnel_for_review'){personnelRpcCalls.push({name,args});const row=args.p_data;if(personnelRoster.some(p=>p.personnel_code===row.personnel_code))return Promise.resolve({data:null,error:{code:'23505',message:'Código ya registrado'}});const person={id:id(400+personnelRoster.length),...row,link_status:'unlinked',auth_user_id:null,revision:0};personnelRoster.push(person);return Promise.resolve({data:structuredClone(person),error:null})}
+    if(name==='admin_correct_personnel'){personnelRpcCalls.push({name,args});const index=personnelRoster.findIndex(p=>p.id===args.p_id);if(index<0)return Promise.resolve({data:null,error:{message:'Ficha no encontrada'}});personnelRoster[index]={...personnelRoster[index],...args.p_data,revision:personnelRoster[index].revision+1};return Promise.resolve({data:structuredClone(personnelRoster[index]),error:null})}
+    if(name==='admin_release_personnel_candidate'){personnelRpcCalls.push({name,args});const req=personnelRequests.find(r=>r.id===args.p_request_id);if(!req?.candidate_personnel_id)return Promise.resolve({data:null,error:{message:'Reserva no encontrada'}});const person=personnelRoster.find(p=>p.id===req.candidate_personnel_id);if(person){person.link_status='unlinked';person.revision++}const released_personnel_id=req.candidate_personnel_id;req.candidate_personnel_id=null;return Promise.resolve({data:{status:'pending',released_personnel_id},error:null})}
+    if(name==='admin_review_personnel_request'){personnelRpcCalls.push({name,args});const req=personnelRequests.find(r=>r.id===args.p_request_id);if(!req)return Promise.resolve({data:null,error:{message:'Solicitud no encontrada'}});if(args.p_action==='approve'&&!registrationRequests.find(r=>r.auth_user_id===req.auth_user_id&&r.status==='submitted'&&r.verified_by))return Promise.resolve({data:null,error:{code:'42501',message:'Solicitud sin corroborar'}});req.status=args.p_action==='approve'?'approved':'rejected';const person=personnelRoster.find(p=>p.id===args.p_personnel_id);if(args.p_action==='approve'&&person){person.link_status='linked';person.auth_user_id=req.auth_user_id}const target=people.find(p=>p.id===req.auth_user_id);if(target){target.approval_status=req.status;target.active=req.status==='approved';target.revision++;target.approved_at='2026-11-15T15:00:00Z';target.approved_by=current.id;if(person&&req.status==='approved'){target.role=person.authorized_role;target.department_id=person.department_id;target.full_name=[person.given_names,person.paternal_surname,person.maternal_surname].filter(Boolean).join(' ')}events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,target_name:target.full_name,target_email:target.email,action:args.p_action,changed_at:'2026-11-15T15:00:00Z',reason:args.p_reason,previous_data:{approval_status:'pending'},new_data:{approval_status:target.approval_status}})}return Promise.resolve({data:{status:req.status},error:null})}
+   }
+   if(name==='admin_list_users')return {range:async()=>({data:structuredClone(people),error:listError})};
+   assert.equal(name,'admin_manage_user');rpcCalls.push(structuredClone(args));
+   if(writeError)return Promise.resolve({data:null,error:writeError});
+   if(rejectNextWrites)return Promise.resolve({data:null,error:{code:'42501',message:'Acceso revocado'}});
+   const target=people.find(p=>p.id===args.p_target_id);assert.ok(target);assert.notEqual(target.id,current.id);
+   const saved={...target,full_name:args.p_full_name,dni:args.p_dni,role:args.p_action==='approve'||args.p_action==='update'?args.p_role:target.role,department_id:args.p_department_id,active:args.p_action==='approve'||args.p_action==='update',approval_status:args.p_action==='reject'?'rejected':args.p_action==='disable'?'disabled':'approved',approved_at:'2026-11-12T15:00:00Z',approved_by:current.id,revision:target.revision+1};
+   people=people.map(p=>p.id===saved.id?saved:p);events.unshift({id:events.length+1,target_id:saved.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,target_name:saved.full_name,target_email:saved.email,action:args.p_action,changed_at:'2026-11-12T15:00:00Z',reason:args.p_reason,previous_data:target,new_data:saved});
+   return Promise.resolve({data:saved,error:null});
+  }
+ };
+ w.eval(development?developmentCode:code);await pause();const initialBody=w.document.body.textContent;await until(()=>w.document.body.textContent.includes(options.profileFailure?'No se pudo verificar el acceso':!authenticated?'Bienvenido a tu jornada':status==='approved'?'Resumen de trabajo':status==='pending'?'Solicitud pendiente de aprobación':'Acceso '+(status==='disabled'?'desactivado':'rechazado')));
+ const body=()=>w.document.body.textContent;
+ const findButton=label=>[...w.document.querySelectorAll('button')].find(b=>b.textContent.trim()===label||b.getAttribute('aria-label')===label||(b.classList.contains('nav-link')&&b.textContent.startsWith(label)));
+ const click=async label=>{const button=findButton(label);assert.ok(button,'No existe botón '+label);button.click();await pause()};
+ const fill=async(label,value)=>{const input=[...w.document.querySelectorAll('input,select,textarea')].find(x=>x.getAttribute('aria-label')===label)||[...w.document.querySelectorAll('label.field')].find(x=>x.querySelector('span')?.textContent===label)?.querySelector('input,select,textarea');assert.ok(input,'No existe campo '+label);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
+ const openAdmin=async()=>{await click('Administración de usuarios');await until(()=>body().includes('1 solicitudes pendientes'))};
+ const review=async(email)=>{const row=[...w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes(email));assert.ok(row,email);row.querySelector('button').click();await until(()=>w.document.querySelector('[aria-labelledby="user-review-title"]'));};
+ return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
+}
+
+test('el asistente de diagnóstico solo aparece para administrador en desarrollo',async()=>{
+ const local=await setup('admin','approved',true);try{await local.openAdmin();assert.ok(local.body().includes('Diagnóstico local de Excel / CSV'));assert.deepEqual(local.errors,[])}finally{local.close()}
+ const production=await setup('admin','approved');try{await production.openAdmin();assert.ok(!production.body().includes('Diagnóstico local de Excel / CSV'))}finally{production.close()}
+ const supervisor=await setup('supervisor','approved',true);try{assert.ok(!supervisor.body().includes('Diagnóstico local de Excel / CSV'))}finally{supervisor.close()}
+});
+
+test('producción no muestra demo; un pendiente solo consulta su perfil y registro propio',async()=>{
+ const ui=await setup('supervisor','pending');try{
+  assert.ok(!ui.body().includes('Vista previa'));assert.equal(ui.w.document.querySelectorAll('.demo-roles').length,0);
+  assert.equal(ui.findButton('Administración de usuarios'),undefined);assert.ok(ui.calls.every(table=>['profiles','user_registration_requests'].includes(table)));assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('Google pendiente completa y envía sus datos declarados sin acceso operativo',async()=>{
+ const ui=await setup('supervisor','pending',false,true,{personnelFeature:true});try{
+  await until(()=>ui.body().includes('REGISTRO DE NUEVO USUARIO'));
+   await until(()=>ui.w.document.querySelector('[aria-label="Departamento solicitado"] option[value="'+department.id+'"]'));
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  assert.ok(ui.body().includes('Correo Google de la sesión'));
+  await ui.fill('Nombres de registro','maría');await ui.fill('Apellido paterno de registro','muñoz');await ui.fill('DNI de registro','12345678');await ui.fill('Departamento solicitado',department.id);await ui.fill('Cargo solicitado','Supervisora');await ui.fill('Código declarado','SUP-01');await ui.fill('Comentarios para el administrador','Experiencia sintética');
+   assert.deepEqual([...ui.w.document.querySelectorAll('.registration-grid input,.registration-grid select')].map(x=>[x.getAttribute('aria-label'),x.value]),[['Nombres de registro','MARÍA'],['Apellido paterno de registro','MUÑOZ'],['Apellido materno de registro',''],['DNI de registro','12345678'],['Departamento solicitado',department.id],['Cargo solicitado','Supervisora'],['Código declarado','SUP-01'],['Rol solicitado','supervisor']]);
+   await ui.click('Enviar solicitud');await until(()=>ui.body().includes('Solicitud enviada al administrador'),ui.body());
+  const submitted=ui.personnelRpcCalls.find(x=>x.name==='save_my_registration');assert.equal(submitted.args.p_submit,true);assert.equal(submitted.args.p_data.dni,'12345678');assert.equal(submitted.args.p_data.given_names,'MARÍA');
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('departamento ausente avisa al administrador mediante borrador auditado',async()=>{
+ const ui=await setup('supervisor','pending',false,true,{personnelFeature:true,emptyDepartments:true});try{
+  await until(()=>ui.body().includes('REGISTRO DE NUEVO USUARIO'));
+  await until(()=>!ui.body().includes('Cargando solicitud'));
+  await ui.fill('Comentarios para el administrador','Falta el área Obras MT');
+  await ui.click('Mi departamento no aparece');await ui.click('Avisar al administrador');
+  await until(()=>ui.body().includes('Cambios guardados como borrador'));
+  const call=ui.personnelRpcCalls.find(x=>x.name==='save_my_registration');
+  assert.equal(call.args.p_submit,false);
+  assert.equal(call.args.p_data.requested_department_id,'');
+  assert.match(call.args.p_data.comments,/^AVISO: departamento no disponible en la lista/);
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+
+async function confirmIdentityAndAdvance(ui){
+ const wizard=ui.w.document.querySelector('.approval-wizard');
+ assert.ok(wizard,'No se encontró el asistente de aprobación');
+ const checkbox=wizard.querySelector('.personnel-check input[type="checkbox"]');
+ assert.ok(checkbox,'No se encontró confirmación de identidad');
+ if(!checkbox.checked)checkbox.click();
+ await pause();
+ const next=[...wizard.querySelectorAll('button')].find(b=>b.textContent.trim()==='Siguiente');
+ assert.ok(next,'No se encontró botón Siguiente dentro del asistente');
+ assert.equal(next.disabled,false,'El botón Siguiente sigue deshabilitado');
+ next.click();
+ await pause();
+ try{await until(()=>ui.body().includes('Paso 3: guardar y aprobar'))}
+ catch(e){
+  const alert=wizard.querySelector('[role="alert"]')?.textContent?.trim()||'sin alerta';
+  const wizardText=wizard.textContent?.replace(/\s+/g,' ').slice(0,1100)||'';
+  throw new Error('El paso 2 no avanzó. Casilla seleccionada='+checkbox.checked+'; alerta='+alert+'; pantalla='+wizardText,{cause:e});
+ }
+}
+
+test('Revisar usuario presenta tres pasos; rechazo no crea fichas ni aprueba',async()=>{
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true});try{
+  await ui.openAdmin();await ui.review('usuario2@example.invalid');
+  await until(()=>ui.body().includes('Paso 1: revisa los datos'));
+  assert.ok(ui.w.document.querySelector('[aria-label="Buscar ficha del Padrón"]'));
+  assert.equal(ui.findButton('Guardar y aprobar'),undefined,'no se debe aprobar antes de revisar la identidad');
+  await ui.click('Siguiente');await until(()=>ui.body().includes('Paso 2: confirma identidad y ficha'));
+  await ui.click('Siguiente');assert.ok(ui.body().includes('Confirma que verificaste la identidad'));
+  const reason=ui.w.document.querySelector('[aria-label="Motivo de observación o rechazo"]');assert.ok(reason);
+  await ui.fill('Motivo de observación o rechazo','Identidad no acreditada en el expediente');
+  await ui.click('Rechazar solicitud');
+  await until(()=>ui.w.document.querySelector('[aria-labelledby="user-review-title"]')?.textContent.includes('Rechazado'));
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_approve_registration_atomic').length,0);
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_create_personnel_for_review').length,0);
+  assert.equal(ui.rpcCalls[0].p_action,'reject');assert.ok(ui.body().includes('Historial de aprobaciones'));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('Revisar usuario crea ficha y activa cuenta mediante una sola RPC atómica',async()=>{
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true});try{
+  await ui.openAdmin();await ui.review('usuario2@example.invalid');
+  await until(()=>ui.body().includes('Paso 1: revisa los datos'));
+  await ui.fill('DNI de la solicitud','12345678');
+  await ui.fill('Rol de la ficha','jefe');
+  await ui.click('Siguiente');await until(()=>ui.body().includes('Paso 2: confirma identidad y ficha'));
+  await confirmIdentityAndAdvance(ui);
+  await ui.fill('Motivo o evidencia','Verificado expediente laboral y DNI de prueba');
+  await ui.click('Guardar y aprobar');
+  await until(()=>ui.w.document.querySelector('[aria-labelledby="user-review-title"]')?.textContent.includes('Activo'));
+  const calls=ui.personnelRpcCalls.filter(x=>x.name==='admin_approve_registration_atomic');
+  assert.equal(calls.length,1);assert.equal(calls[0].args.p_dni,'12345678');
+  assert.equal(calls[0].args.p_personnel_id,null);assert.equal(calls[0].args.p_personnel_data.authorized_role,'jefe');
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_update_pending_dni').length,0);
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_create_personnel_for_review').length,0);
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_review_personnel_request').length,0);
+  assert.equal(ui.rpcCalls.length,0);assert.ok(ui.body().includes('Historial de aprobaciones'));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('Revisar usuario revierte aprobación cuando Google no confirma la identidad',async()=>{
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,invalidGoogle:true});try{
+  await ui.openAdmin();await ui.review('usuario2@example.invalid');
+  await until(()=>ui.body().includes('Paso 1: revisa los datos'));
+  await ui.click('Siguiente');await until(()=>ui.body().includes('Paso 2: confirma identidad y ficha'));
+  await confirmIdentityAndAdvance(ui);
+  await ui.click('Guardar y aprobar');
+  await until(()=>ui.body().includes('Identidad Google no verificada'));
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_approve_registration_atomic').length,1);
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_create_personnel_for_review').length,0);
+  assert.ok(ui.w.document.querySelector('[aria-labelledby="user-review-title"]').textContent.includes('Pendiente'));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('Revisar usuario reutiliza y corrige una ficha reservada sin duplicarla',async()=>{
+ const request={id:id(302),auth_user_id:id(2),candidate_personnel_id:id(402),google_email:'usuario2@example.invalid',match_method:'email',status:'pending'};
+ const person={id:id(402),personnel_code:'SUP-002',given_names:'Nombre',paternal_surname:'Errado',maternal_surname:null,job_title:'Supervisor',authorized_role:'supervisor',department_id:department.id,authorized_email:'usuario2@example.invalid',employment_status:'active',link_status:'pending',auth_user_id:null,revision:0};
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,personnelRequests:[request],personnelRoster:[person]});try{
+  await ui.openAdmin();await ui.review('usuario2@example.invalid');
+  await until(()=>ui.body().includes('Paso 1: revisa los datos'));
+  assert.equal(ui.w.document.querySelector('[aria-label="Ficha del Padrón"]')?.value,id(402));
+  await ui.fill('Nombres oficiales','María');await ui.fill('Apellido paterno','Quispe');
+  await ui.fill('Cargo oficial','Supervisora');
+  await ui.click('Siguiente');await until(()=>ui.body().includes('Paso 2: confirma identidad y ficha'));
+  await confirmIdentityAndAdvance(ui);
+  await ui.fill('Motivo o evidencia','Expediente oficial cotejado y actualizado');
+  await ui.click('Guardar y aprobar');
+  await until(()=>ui.w.document.querySelector('[aria-labelledby="user-review-title"]')?.textContent.includes('Activo'));
+  const atomic=ui.personnelRpcCalls.filter(x=>x.name==='admin_approve_registration_atomic');assert.equal(atomic.length,1);
+  assert.equal(atomic[0].args.p_personnel_id,id(402));assert.equal(atomic[0].args.p_expected_personnel_revision,0);
+  assert.equal(atomic[0].args.p_personnel_data.given_names,'MARÍA');
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_create_personnel_for_review').length,0);
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_correct_personnel').length,0);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('la sesión restaurada tras F5 mantiene la carga hasta verificar perfil y evita getSession concurrente',async()=>{
+ const ui=await setup('admin','approved',false,true,{initialDelayMs:80});try{
+  assert.ok(ui.initialBody.includes('Verificando tu sesión...'));
+  assert.ok(!ui.initialBody.includes('Continuar con Google'));
+  assert.equal(ui.getSessionCalls(),0);
+  assert.ok(ui.body().includes('Resumen de trabajo'));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('un refresco de token del mismo usuario no reinicia el perfil ni deja una carga permanente',async()=>{
+ const ui=await setup('admin');try{
+  const calls=ui.calls.length;ui.emitAuth('TOKEN_REFRESHED',{user:{id:id(1)}});await pause();
+  assert.ok(ui.body().includes('Resumen de trabajo'));
+  assert.equal(ui.calls.length,calls);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('cuentas pendientes, rechazadas y desactivadas no acceden a módulos operativos',async()=>{
+ for(const status of ['pending','rejected','disabled']){
+  const ui=await setup('supervisor',status);try{
+   assert.equal(ui.w.document.querySelector('.app-shell'),null);
+   assert.equal(ui.findButton('Tareo diario'),undefined);
+   assert.ok(ui.calls.every(table=>table==='profiles'));
+   assert.deepEqual(ui.errors,[]);
+  }finally{ui.close()}
+ }
+});
+
+test('un error de perfil presenta recuperación y el reintento vuelve a verificar',async()=>{
+ const ui=await setup('admin','approved',false,true,{profileFailure:true});try{
+  assert.ok(ui.body().includes('Perfil temporalmente no disponible'));
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  ui.setProfileFailure(false);await ui.click('Reintentar verificación');
+  await until(()=>ui.body().includes('Resumen de trabajo'));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('menú móvil navega a todas las secciones y se cierra con X, fondo y Atrás',async()=>{
+ const ui=await setup();try{
+  for(const label of ['Tareo diario','Salidas','Acompañamiento','Reportes','Catálogos','Administración de usuarios','Inicio']){
+   await ui.click('Menú');assert.ok(ui.w.document.querySelector('.sidebar.show'));
+   await ui.click(label);await until(()=>!ui.w.document.querySelector('.sidebar.show'));
+   assert.ok(ui.w.document.querySelector('.workspace .page-head h1'));
+  }
+  await ui.click('Menú');await ui.click('Cerrar menú');assert.equal(ui.w.document.querySelector('.sidebar.show'),null);
+  await ui.click('Menú');await ui.click('Cerrar menú tocando fuera');assert.equal(ui.w.document.querySelector('.sidebar.show'),null);
+  await ui.click('Menú');ui.w.history.back();await until(()=>!ui.w.document.querySelector('.sidebar.show'));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('sin migración administrativa el administrador usa formularios sin llamar RPC ni guardar borradores locales',async()=>{
+ const ui=await setup('admin','approved',false,true,{legacy:true});try{
+  ui.w.localStorage.setItem(`tareo360_draft_${id(1)}`,JSON.stringify({task_detail:'No debe cargarse como persistencia'}));
+  await ui.click('Administración de usuarios');await until(()=>ui.body().includes('Aprobaciones pendientes de activar'));
+  assert.equal(ui.w.document.querySelector('[aria-label="Administración de usuarios"]'),null);assert.equal(ui.rpcCalls.length,0);
+  await ui.click('Tareo diario');await ui.click('Nuevo');await ui.fill('Detalle de la tarea *','Formulario conectado sin migración');
+  assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));assert.ok(!ui.body().includes('formulario pendiente en este dispositivo'));
+  assert.equal(JSON.parse(ui.w.localStorage.getItem(`tareo360_draft_${id(1)}`)).task_detail,'No debe cargarse como persistencia');assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+for(const role of ['supervisor','jefe'])test(`${role} no tiene módulo, selector de rol ni indicador administrativo`,async()=>{
+ const ui=await setup(role);try{assert.equal(ui.findButton('Administración de usuarios'),undefined);assert.equal(ui.w.document.querySelector('.admin-pending-button'),null);assert.equal(ui.w.document.querySelector('[aria-label="Rol asignado"]'),null);assert.deepEqual(ui.errors,[])}finally{ui.close()}
+});
+
+test('sin departamentos el administrador crea uno con confirmación y lo usa al aprobar',async()=>{
+ const ui=await setup('admin','approved',false,true,{emptyDepartments:true});try{
+  await ui.openAdmin();assert.ok(ui.body().includes('No hay departamentos'));
+  await ui.fill('Nombre del departamento','Área elegida localmente');await ui.click('Crear departamento');
+  assert.equal(ui.departmentWrites.length,0);await ui.click('Confirmar departamento');
+  await until(()=>ui.body().includes('Departamento guardado'));
+  assert.equal(ui.departmentWrites.length,1);assert.equal(ui.departmentWrites[0].action,'insert');
+  await ui.review('usuario2@example.invalid');await ui.fill('Departamento asignado',id(200));
+  await ui.click('Aprobar solicitud');assert.equal(ui.rpcCalls.length,0);await ui.click('Confirmar decisión');
+  await until(()=>ui.rpcCalls.length===1);assert.equal(ui.rpcCalls[0].p_department_id,id(200));assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('departamentos se renombran y desactivan sin ofrecer borrado ni asignaciones nuevas',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();await ui.click('Editar departamento Área sintética');await ui.fill('Nombre del departamento','Área conservada');
+  await ui.fill('Estado del departamento','inactive');await ui.click('Guardar departamento');assert.equal(ui.departmentWrites.length,0);
+  await ui.click('Confirmar departamento');await until(()=>ui.body().includes('Departamento guardado'));
+  assert.deepEqual(ui.departmentWrites[0],{action:'update',value:{name:'Área conservada',active:false}});
+  assert.equal(ui.findButton('Eliminar departamento'),undefined);
+  await ui.review('usuario2@example.invalid');const select=ui.w.document.querySelector('[aria-label="Departamento asignado"]');
+  assert.ok([...select.options].filter(o=>o.value).every(o=>o.disabled));assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('un error RLS al guardar departamento no produce éxito ni crea opciones de aprobación',async()=>{
+ const ui=await setup('admin','approved',false,true,{emptyDepartments:true});try{
+  await ui.openAdmin();ui.setDepartmentError({code:'42501',message:'Acceso administrativo revocado'});
+  await ui.fill('Nombre del departamento','No debe aparecer');await ui.click('Crear departamento');await ui.click('Confirmar departamento');
+  await until(()=>ui.body().includes('Acceso administrativo revocado'));assert.ok(!ui.body().includes('Departamento guardado'));assert.equal(ui.w.document.querySelectorAll('.department-list article').length,0);
+ }finally{ui.close()}
+});
+
+test('supervisor ve registros del equipo, consulta otros en solo lectura y usa catálogos globales',async()=>{
+ const report=(n,departmentId)=>({id:id(n),owner_id:id(n),department_id:departmentId,kind:'tareo',work_date:'2026-11-12',status:'borrador',task_detail:`Trabajo sintético ${n}`,created_at:'2026-11-12T12:00:00Z'});
+ const ui=await setup('supervisor','approved',false,true,{records:[report(3,department.id),report(4,id(102))],catalog:[{id:id(301),kind:'unidad',name:'Catálogo de otra área',department_id:id(102),active:true}]});try{
+  await ui.click('Tareo diario');await ui.fill('Periodo','todo');assert.ok(ui.body().includes('Trabajo sintético 3'));assert.ok(!ui.body().includes('Trabajo sintético 4'));
+  assert.equal(ui.w.document.querySelector('[aria-label="Administración de departamentos"]'),null);
+  ui.w.document.querySelector('.rows-desktop tbody tr').click();await until(()=>ui.w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal(ui.w.document.querySelector('.record-fields').disabled,true);assert.equal(ui.findButton('Guardar registro'),undefined);
+  await ui.click('Cerrar');await ui.click('Nuevo');assert.ok([...ui.w.document.querySelectorAll('#units option')].some(o=>o.value==='Catálogo de otra área'));
+  assert.ok(!ui.filters.some(f=>f.table==='catalog_items'&&f.column==='department_id'));assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('administrador ve pendientes, estados, tabla, tarjetas y búsqueda',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();assert.ok(ui.w.document.querySelector('.user-admin-table'));assert.ok(ui.w.document.querySelector('.user-admin-cards'));assert.equal(ui.w.document.querySelectorAll('.user-admin-table tbody tr').length,1);
+  await ui.click('Todos 5');assert.equal(ui.w.document.querySelectorAll('.user-admin-table tbody tr').length,5);
+  await ui.fill('Buscar usuarios','usuario4@');assert.equal(ui.w.document.querySelectorAll('.user-admin-table tbody tr').length,1);assert.ok(ui.w.document.querySelector('.user-admin-table tbody').textContent.includes('Desactivado'));
+ }finally{ui.close()}
+});
+test('aprobar pide confirmación, usa RPC y muestra aprobación e historial',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();await ui.review('usuario2@example.invalid');await ui.fill('Rol asignado','jefe');await ui.click('Aprobar solicitud');
+  assert.equal(ui.rpcCalls.length,0);assert.ok(ui.w.document.querySelector('[role="alertdialog"]'));await ui.click('Volver');assert.equal(ui.rpcCalls.length,0);
+  await ui.click('Aprobar solicitud');await ui.click('Confirmar decisión');await until(()=>ui.rpcCalls.length===1&&ui.body().includes('cambio confirmado'));
+  assert.equal(ui.rpcCalls[0].p_role,'jefe');assert.equal(ui.rpcCalls[0].p_target_id,id(2));assert.equal(ui.rpcCalls[0].p_expected_revision,0);assert.ok(!('p_actor_id' in ui.rpcCalls[0]));
+  await ui.click('Activo 3');await ui.review('usuario2@example.invalid');await until(()=>ui.body().includes('Solicitud validada')||ui.w.document.querySelectorAll('.user-approval-history article').length===1);
+  assert.ok(ui.body().includes('Usuario sintético 1'));assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('rechazar y desactivar exigen motivo y confirmación explícita',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();await ui.review('usuario2@example.invalid');await ui.click('Rechazar solicitud');assert.ok(ui.body().includes('Indica el motivo'));assert.equal(ui.rpcCalls.length,0);
+  await ui.fill('Motivo de la decisión','Solicitud no autorizada');await ui.click('Rechazar solicitud');assert.equal(ui.rpcCalls.length,0);await ui.click('Confirmar decisión');await until(()=>ui.rpcCalls.length===1&&ui.body().includes('cambio confirmado'));
+  await ui.click('Activo 2');await ui.review('usuario3@example.invalid');await ui.fill('Motivo de la decisión','Acceso suspendido');await ui.click('Desactivar acceso');assert.equal(ui.rpcCalls.length,1);await ui.click('Confirmar decisión');await until(()=>ui.rpcCalls.length===2);
+  assert.equal(ui.rpcCalls[0].p_action,'reject');assert.equal(ui.rpcCalls[1].p_action,'disable');
+ }finally{ui.close()}
+});
+test('el acceso propio es de solo lectura y no ofrece altas de administradores',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();await ui.click('Activo 2');await ui.review('usuario1@example.invalid');assert.ok(ui.body().includes('Tu propio acceso es de solo lectura'));assert.equal(ui.findButton('Desactivar acceso'),undefined);assert.equal(ui.findButton('Guardar permisos'),undefined);assert.equal(ui.rpcCalls.length,0);
+ }finally{ui.close()}
+});
+test('fallos del servidor no se presentan como aprobaciones exitosas',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();ui.setError({code:'40001',message:'Cambió el perfil'});await ui.review('usuario2@example.invalid');await ui.click('Aprobar solicitud');await ui.click('Confirmar decisión');await until(()=>ui.body().includes('El usuario cambió durante la revisión'));
+  assert.ok(!ui.body().includes('cambio confirmado'));assert.equal(ui.rpcCalls.length,1);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('al perder acceso se retiran el módulo y los datos al revalidar',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();ui.suspend();ui.w.dispatchEvent(new ui.w.Event('focus'));await until(()=>ui.body().includes('Acceso desactivado'));
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);assert.equal(ui.findButton('Administración de usuarios'),undefined);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('sin migración el módulo falla cerrado y no vuelve a la actualización directa',async()=>{
+ const ui=await setup();try{
+  await ui.openAdmin();ui.setListError({code:'PGRST202',message:'Function not found'});await ui.click('Actualizar');await until(()=>ui.body().includes('la migración SQL local aún debe revisarse'));
+  assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',async()=>{
+ const ui=await setup('supervisor','approved',true,false);try{
+  await ui.click('Supervisor');await until(()=>ui.body().includes('VISTA DEMO'));await ui.click('Tareo diario');await ui.click('Nuevo');
+  await ui.fill('Inicio','09:00');await ui.fill('Fin','10:00');await ui.fill('Detalle de la tarea *','Tareo sintético de regresión');await ui.click('Guardar registro');await until(()=>ui.body().includes('Guardado en modo demostración'));
+  assert.ok(ui.body().includes('Tareo sintético de regresión'));assert.equal(ui.calls.length,0);assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});

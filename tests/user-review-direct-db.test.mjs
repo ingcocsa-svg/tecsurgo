@@ -1,0 +1,70 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {createReviewFixture,reviewId,reviewOwner,reviewUser} from './fixtures/migration-review-db.mjs';
+
+const admin=reviewId(1),worker=reviewId(4),department=reviewId(101);
+const sql=async name=>fs.readFile(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8');
+const roster=(code,email)=>({personnel_code:code,given_names:'María',paternal_surname:'Quispe',maternal_surname:'Rojas',job_title:'Supervisora',authorized_role:'supervisor',department_id:department,authorized_email:email,employment_status:'active'});
+const rpc=(db,user,name,args,casts)=>reviewUser(db,user,`select public.${name}(${casts}) as result`,args);
+
+test('revisión directa: identidad fallida, liberación auditada, aprobación y rechazo sin tocar históricos',async()=>{
+ const db=await createReviewFixture();
+ try{
+  await reviewOwner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
+  await reviewOwner(db,"update auth.identities i set identity_data=jsonb_build_object('email',u.email,'email_verified',true) from auth.users u where u.id=i.user_id");
+  await db.exec(await sql('20261112214849_user_administration.sql'));
+  await db.exec(await sql('20261113162103_personnel_directory.sql'));
+  const before=(await reviewOwner(db,'select id,owner_id,department_id,task_detail from public.work_records order by id')).rows;
+  const admins=(await reviewOwner(db,"select id,role,active,approval_status from public.profiles where role='admin' order by id")).rows;
+  await db.exec((await sql('20261115194124_user_registration_requests.sql')).split('-- REGISTRATION_PART_BEGIN')[0]+'commit;');
+  let rev=(await reviewOwner(db,'select revision from public.profiles where id=$1',[worker])).rows[0].revision;
+  await assert.rejects(rpc(db,reviewId(3),'admin_prepare_personnel_review',[worker,rev],'$1,$2'),{code:'42501'});
+  await assert.rejects(rpc(db,reviewId(3),'admin_update_pending_dni',[worker,rev,'12345678','Documento cotejado'],'$1,$2,$3,$4'),{code:'42501'});
+  await assert.rejects(rpc(db,reviewId(3),'admin_create_personnel_for_review',[JSON.stringify(roster('SUP-DENIED','denied@example.invalid'))],'$1::jsonb'),{code:'42501'});
+  await assert.rejects(rpc(db,admin,'admin_create_personnel_for_review',[JSON.stringify({...roster('SUP-ADMIN','admin@example.invalid'),authorized_role:'admin'})],'$1::jsonb'),{code:'22023'});
+  await assert.rejects(rpc(db,admin,'admin_prepare_personnel_review',[admin,0],'$1,$2'));
+  await reviewOwner(db,"update auth.identities set identity_data=jsonb_set(identity_data,'{email_verified}','false'::jsonb) where user_id=$1",[worker]);
+  await assert.rejects(rpc(db,admin,'admin_prepare_personnel_review',[worker,rev],'$1,$2'),{code:'42501'});
+  await assert.rejects(rpc(db,admin,'admin_update_pending_dni',[worker,rev,'12345678','Documento cotejado'],'$1,$2,$3,$4'),{code:'42501'});
+  assert.equal((await reviewOwner(db,'select count(*)::int n from public.personnel_link_requests')).rows[0].n,0);
+  await reviewOwner(db,"update auth.identities set identity_data=jsonb_set(identity_data,'{email_verified}','true'::jsonb) where user_id=$1",[worker]);
+  await assert.rejects(rpc(db,admin,'admin_update_pending_dni',[worker,rev,'123','Documento cotejado'],'$1,$2,$3,$4'),{code:'22023'});
+  await rpc(db,admin,'admin_update_pending_dni',[worker,rev,'12345678','Documento cotejado'],'$1,$2,$3,$4');
+  const savedDni=(await reviewOwner(db,'select dni,revision from public.profiles where id=$1',[worker])).rows[0];
+  assert.equal(savedDni.dni,'12345678');rev=savedDni.revision;
+  assert.equal((await reviewOwner(db,"select count(*)::int n from public.user_approval_audit where target_id=$1 and action='update'",[worker])).rows[0].n,1);
+  const request=(await rpc(db,admin,'admin_prepare_personnel_review',[worker,rev],'$1,$2')).rows[0].result;
+  assert.equal(request.google_email,'fixture4@example.invalid');
+  assert.equal((await rpc(db,admin,'admin_prepare_personnel_review',[worker,rev],'$1,$2')).rows[0].result.id,request.id);
+  await rpc(db,admin,'admin_create_personnel_for_review',[JSON.stringify(roster('SUP-DIRECT','fixture4@example.invalid'))],'$1::jsonb');
+  await assert.rejects(rpc(db,admin,'admin_create_personnel_for_review',[JSON.stringify({...roster('SUP-DIRECT','fixture4@example.invalid'),given_names:'Sobrescritura'})],'$1::jsonb'),{code:'23505'});
+  const person=(await reviewOwner(db,"select id from public.personnel_directory where personnel_code='SUP-DIRECT'")).rows[0];
+  assert.equal((await rpc(db,admin,'admin_review_personnel_request',[request.id,person.id,'approve','Correo Google verificado',false],'$1,$2,$3,$4,$5')).rows[0].result.status,'approved');
+  const profile=(await reviewOwner(db,'select role,active,approval_status,approved_by,approved_at from public.profiles where id=$1',[worker])).rows[0];
+  assert.equal(profile.role,'supervisor');assert.equal(profile.active,true);assert.equal(profile.approval_status,'approved');assert.equal(profile.approved_by,admin);assert.ok(profile.approved_at);
+  assert.equal((await reviewOwner(db,"select count(*)::int n from public.user_approval_audit where target_id=$1 and action='approve'",[worker])).rows[0].n,1);
+  assert.equal((await reviewOwner(db,'select auth_user_id from public.personnel_directory where id=$1',[person.id])).rows[0].auth_user_id,worker);
+
+  const rejected=reviewId(15),email='fixture15@example.invalid';
+  await reviewOwner(db,'insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at,last_sign_in_at) values($1,$2,$3,now(),now())',[rejected,email,{full_name:'Solicitante de prueba'}]);
+  await reviewOwner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',$2)",[rejected,{email,email_verified:true}]);
+  await rpc(db,admin,'admin_import_personnel',[JSON.stringify([roster('SUP-REJECT',email)])],'$1::jsonb');
+  const candidate=(await reviewOwner(db,"select id from public.personnel_directory where personnel_code='SUP-REJECT'")).rows[0].id;
+  const requested=(await rpc(db,rejected,'personnel_request_link',[null],'$1')).rows[0].result;assert.equal(requested.status,'pending');
+  const held=(await reviewOwner(db,'select id,candidate_personnel_id from public.personnel_link_requests where auth_user_id=$1',[rejected])).rows[0];assert.equal(held.candidate_personnel_id,candidate);
+  await assert.rejects(rpc(db,reviewId(3),'admin_release_personnel_candidate',[held.id,'Ficha equivocada verificada'],'$1,$2'),{code:'42501'});
+  await rpc(db,admin,'admin_release_personnel_candidate',[held.id,'Ficha equivocada verificada'],'$1,$2');
+  assert.equal((await reviewOwner(db,'select candidate_personnel_id from public.personnel_link_requests where id=$1',[held.id])).rows[0].candidate_personnel_id,null);
+  assert.equal((await reviewOwner(db,'select link_status from public.personnel_directory where id=$1',[candidate])).rows[0].link_status,'unlinked');
+  const current=(await reviewOwner(db,'select revision from public.personnel_directory where id=$1',[candidate])).rows[0];
+  await rpc(db,admin,'admin_correct_personnel',[candidate,current.revision,JSON.stringify({...roster('SUP-REJECT',email),given_names:'Rosa'}),'Corrección de nombre oficial'],'$1,$2,$3::jsonb,$4');
+  assert.equal((await reviewOwner(db,'select given_names from public.personnel_directory where id=$1',[candidate])).rows[0].given_names,'Rosa');
+  assert.equal((await rpc(db,admin,'admin_review_personnel_request',[held.id,null,'reject','Identidad no acreditada',false],'$1,$2,$3,$4,$5')).rows[0].result.status,'rejected');
+  assert.equal((await reviewOwner(db,'select approval_status from public.profiles where id=$1',[rejected])).rows[0].approval_status,'rejected');
+  assert.equal((await reviewOwner(db,"select count(*)::int n from public.personnel_link_audit where request_id=$1 and action='correct'",[held.id])).rows[0].n,1);
+  assert.equal((await reviewOwner(db,"select count(*)::int n from public.personnel_link_audit where personnel_id=$1 and action='correct'",[candidate])).rows[0].n,2);
+  assert.deepEqual((await reviewOwner(db,'select id,owner_id,department_id,task_detail from public.work_records order by id')).rows,before);
+  assert.deepEqual((await reviewOwner(db,"select id,role,active,approval_status from public.profiles where role='admin' order by id")).rows,admins);
+ }finally{await db.close()}
+});

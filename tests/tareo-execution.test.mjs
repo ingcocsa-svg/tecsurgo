@@ -1,0 +1,70 @@
+import {test,before} from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+let api,closing,remote;
+before(async()=>{
+ const load=async(path)=>{const b=await build({entryPoints:[path],bundle:true,format:'cjs',platform:'node',write:false});const m={exports:{}};new Function('module','exports',b.outputFiles[0].text)(m,m.exports);return m.exports};
+ api=await load('src/tareoExecution.ts');closing=await load('src/monthlyClosing.ts');remote=await load('src/tareoExecutionApi.ts');
+});
+const blank={id:'',kind:'tareo',owner_id:'s',department_id:'d',work_date:'2025-03-01',jornada_date:'2025-03-01',end_date:'2025-03-01',task_detail:'Sintético',status:'borrador',start_time:'',end_time:''};
+const prepare=(patch={})=>api.prepareActivity({...blank,...patch});
+test('planificada, abierta y finalizada derivan estados independientes de revisión',()=>{
+ const planned=prepare();assert.equal(planned.execution_start,null);assert.equal(api.executionState(planned),'planned');
+ const running=prepare({start_time:'04:00'});assert.equal(running.execution_start,'2025-03-01T09:00:00.000Z');assert.equal(running.duration_minutes,null);assert.equal(api.executionState(running),'running');
+ const done=prepare({start_time:'04:00',end_time:'06:00',status:'enviado'});assert.equal(done.duration_minutes,120);assert.equal(api.executionState(done),'finished');
+ assert.throws(()=>prepare({start_time:'04:00',status:'enviado'}),/Completa/);
+});
+test('medianoche requiere fecha explícita de fin y admite más de 24 horas sin modulo',()=>{
+ assert.throws(()=>prepare({start_time:'23:00',end_time:'02:00'}),/posterior/);
+ assert.equal(prepare({start_time:'23:00',end_time:'02:00',end_date:'2025-03-02'}).duration_minutes,180);
+ assert.equal(prepare({start_time:'04:00',end_time:'06:00',end_date:'2025-03-02'}).duration_minutes,1560);
+ for(const patch of [{start_time:'24:00'},{work_date:'2025-02-30'},{end_time:'06:00'},{jornada_date:'2025-03-02'}])assert.throws(()=>prepare(patch));
+});
+test('horas futuras no se presentan como ejecución',()=>{
+ assert.throws(()=>prepare({work_date:'2035-01-01',jornada_date:'2035-01-01',end_date:'2035-01-01',start_time:'08:00'}),/futuro/);
+});
+test('siguiente intervalo salta varias reservas y conserva la duración',()=>{
+ const first=prepare({id:'1',start_time:'08:00',end_time:'10:00'});
+ const second=prepare({id:'2',start_time:'10:00',end_time:'12:00'});
+ const proposed=prepare({start_time:'09:00',end_time:'11:00'});
+ assert.deepEqual(api.nextAvailableInterval([second,first],proposed),{startDate:'2025-03-01',startTime:'12:00',endDate:'2025-03-01',endTime:'14:00'});
+ assert.equal(api.activityConflict([first,second],prepare({start_time:'12:00',end_time:'14:00'})),null);
+});
+test('cruces abarcan fechas y jornadas distintas; límites consecutivos y otros supervisores permitidos',()=>{
+ const night=prepare({id:'night',start_time:'23:00',end_time:'02:00',end_date:'2025-03-02'});
+ const next=prepare({work_date:'2025-03-02',start_time:'01:00',end_time:'03:00',end_date:'2025-03-02'});
+ assert.match(api.activityConflict([night],next),/2025-03-01 23:00/);
+ assert.ok(api.activityConflict([night],prepare({start_time:'23:00',end_time:'02:00',end_date:'2025-03-02'})));
+ assert.ok(api.activityConflict([night],prepare({start_time:'22:00',end_time:'03:00',end_date:'2025-03-02'})));
+ assert.equal(api.activityConflict([night],prepare({...next,start_time:'02:00'})),null);
+ assert.equal(api.activityConflict([night],{...next,owner_id:'otro'}),null);
+ assert.equal(api.activityConflict([night],{...next,id:'night'}),null);
+});
+test('sugerencia no usa reloj actual en retroactivos ni depende de orden de creación',()=>{
+ const now=new Date('2026-11-13T15:00:00Z');assert.equal(api.suggestedStart([],blank,now),null);
+ const one=prepare({id:'1',start_time:'04:00',end_time:'06:00'}),two=prepare({id:'2',start_time:'08:00',end_time:'09:00'});
+ assert.deepEqual(api.suggestedStart([two,one],blank,now),{date:'2025-03-01',time:'09:00'});
+ assert.equal(api.suggestedStart([prepare({id:'3',start_time:'04:00'})],blank,now),null);
+ assert.deepEqual(api.suggestedStart([],{...blank,work_date:'2026-11-13',jornada_date:'2026-11-13'},now),{date:'2026-11-13',time:'10:00'});
+});
+test('legado nocturno conserva interpretación del turno al abrirlo sin reescribirlo',()=>{
+ const legacy={...blank,id:'legacy',shift:'Noche 21:30 - 07:30',start_time:'01:00',end_time:'02:00'};
+ const before=structuredClone(legacy),editor=api.editActivity(legacy);
+ assert.equal(editor.work_date,'2025-03-02');assert.equal(editor.jornada_date,'2025-03-01');assert.equal(editor.end_date,'2025-03-02');assert.deepEqual(legacy,before);
+ assert.equal(prepare(editor).duration_minutes,60);
+});
+test('cierre configurable solo simula calendario validado y excepción independiente',()=>{
+ assert.deepEqual(closing.previewClosing(closing.defaultClosingConfiguration,'2030-02',[],'s'),{enforced:false,deadline:null,wouldBeClosed:false});
+ const days=[1,2,3,4,5,6].map(n=>({date:'2030-03-0'+n,working:![2,3,4].includes(n),validated:true,source:'Calendario sintético'}));
+ const cfg={mode:'preview',timeZone:'America/Lima',workingDays:3,calendarVersion:'sintetico-v1'};
+ const result=closing.previewClosing(cfg,'2030-02',days,'s',[],new Date('2030-04-01'));assert.equal(result.deadline,'2030-03-06T23:59:59.999-05:00');assert.equal(result.enforced,false);assert.equal(result.wouldBeClosed,true);
+ assert.throws(()=>closing.previewClosing(cfg,'2030-02',[],'s'),/Calendario/);
+ const exception={ownerId:'s',month:'2030-02',until:'2030-03-08T23:59:59-05:00',approvedBy:'jefe',reason:'Excepción de prueba documentada',approvalId:'synthetic'};
+ assert.equal(closing.previewClosing(cfg,'2030-02',days,'s',[exception]).deadline,exception.until);
+ assert.throws(()=>closing.previewClosing(cfg,'2030-02',days,'s',[{...exception,approvedBy:'s'}]),/independiente/);
+});
+test('capacidad ausente falla cerrada y guardado no recurre al esquema antiguo',async()=>{
+ const client={rpc:async()=>({data:null,error:{message:'Función no instalada'}})};
+ assert.equal(await remote.executionAvailable(client),false);
+ await assert.rejects(remote.saveActivities(client,[prepare({client_request_id:'test'})],{id:'s',department_id:'d',active:true,role:'supervisor'}),/no instalada/);
+});

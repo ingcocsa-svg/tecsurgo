@@ -1,0 +1,19 @@
+import type {Report,Kind} from './types';
+export function day(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+export function minutes(t:string|null){if(!t)return null;const m=t.match(/^(\d\d):(\d\d)/);return m?Number(m[1])*60+Number(m[2]):null}
+export function duration(a:string|null,b:string|null){const x=minutes(a),y=minutes(b);return x===null||y===null?null:(y-x+1440)%1440}
+export function hhmm(t:string|null|undefined){return t?.slice(0,5)||'—'}
+export function formatDuration(n:number|null){return n===null?'—':`${Math.floor(n/60)} h ${String(n%60).padStart(2,'0')} min`}
+export function nextTareoStart(records:Report[],owner:string,date:string,exclude?:string){const list=records.filter(r=>r.kind==='tareo'&&r.owner_id===owner&&r.work_date===date&&r.id!==exclude&&r.end_time);return list.length?hhmm([...list].sort((a,b)=>a.created_at.localeCompare(b.created_at)).at(-1)!.end_time):''}
+export function conflict(records:Report[], draft:Partial<Report>):string|null{
+ if(draft.kind!=='tareo'||!draft.start_time||!draft.end_time||!draft.work_date)return null;
+ const start=minutes(draft.start_time),end=minutes(draft.end_time); if(start===null||end===null)return null;
+ if(start===end)return 'El inicio y el fin no pueden ser iguales.';
+ const abs=(s:number,e:number)=>e>s?[[s,e]]:[[s,1440],[0,e]];
+ const bands=abs(start,end);
+ const existing=records.filter(r=>r.kind==='tareo'&&r.owner_id===draft.owner_id&&r.work_date===draft.work_date&&r.id!==draft.id&&r.start_time&&r.end_time);
+ for(const r of existing){const s=minutes(r.start_time),e=minutes(r.end_time);if(s===null||e===null)continue; if(abs(s,e).some(([a,b])=>bands.some(([c,d])=>Math.max(a,c)<Math.min(b,d))))return `Cruce con ${r.task_detail||'otra actividad'} (${hhmm(r.start_time)}–${hhmm(r.end_time)}).`}
+ return null;
+}
+export const emptyCrew=()=>({capataz:1,operario:0,conductor:0,empalmador:0,conductor_grua:0,tecnico:0,ayudante:0,otro:0});
+export function blank(kind:Kind,date:string,owner:string,dept:string|null):Partial<Report>{return {kind,owner_id:owner,department_id:dept,work_date:date,status:'borrador',shift:'',unit_name:'',service_name:'',sst:'',contractor:'',foreman:'',task_detail:'',parameter:'A',start_time:'',end_time:'',comments:'',crew:emptyCrew()}}

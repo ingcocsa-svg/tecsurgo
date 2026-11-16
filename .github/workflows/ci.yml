@@ -1,0 +1,31 @@
+name: Validar Tareo360
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+      - name: Comprobar TypeScript
+        run: npm run check
+      - name: Probar lógica, administración y RLS local
+        run: npm test
+      - name: Compilar React
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://lzinqccixnlxjyghozyf.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}

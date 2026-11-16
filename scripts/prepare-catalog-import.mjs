@@ -1,0 +1,20 @@
+// Local-only catalog plan. Output may contain business names; keep in private-data.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {build} from 'esbuild';
+import {createRequire} from 'node:module';
+const [input,output,reviewPath]=process.argv.slice(2);
+if(!input||!output)throw new Error('Uso: node scripts/prepare-catalog-import.mjs <excel> <private-data/plan.json> [revision.json]');
+const privateRoot=path.resolve('private-data'),target=path.resolve(output);
+if(!target.startsWith(privateRoot+path.sep))throw new Error('La salida debe estar dentro de private-data/.');
+const built=await build({entryPoints:['src/importDiagnostics.ts','src/catalogImportPlan.ts'],bundle:true,platform:'node',format:'cjs',packages:'external',write:false,outdir:'build'});
+const load=name=>{const module={exports:{}};const code=built.outputFiles.find(f=>f.path.endsWith(name+'.js')).text;new Function('require','module','exports',code)(createRequire(import.meta.url),module,module.exports);return module.exports};
+const diagnosticApi=load('importDiagnostics'),catalogApi=load('catalogImportPlan');
+const file=new File([await fs.readFile(input)],path.basename(input));
+const parsed=await diagnosticApi.readDiagnosticFile(file);
+const diagnostic=await diagnosticApi.diagnoseTables(parsed.tables,parsed.sourceHash);
+const review=reviewPath?JSON.parse(await fs.readFile(reviewPath,'utf8')):undefined;
+const plan=catalogApi.prepareCatalogImport(diagnostic,review);
+await fs.mkdir(path.dirname(target),{recursive:true});
+await fs.writeFile(target,JSON.stringify(plan,null,2)+'\n','utf8');
+console.log(JSON.stringify({status:plan.status,departments:plan.departments.length,activityPairs:plan.activities.length,issues:plan.issues.length}));

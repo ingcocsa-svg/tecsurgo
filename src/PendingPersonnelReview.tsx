@@ -1,0 +1,214 @@
+import {useCallback,useEffect,useState} from 'react';
+import type {Department,Profile} from './types';
+import type {PersonnelInput} from './personnelImport';
+import type {Personnel,PersonnelRequest} from './personnelApi';
+import {approveRegistrationAtomic,listPersonnel,listPersonnelRequests,reviewPersonnelRequest} from './personnelApi';
+import {manageUser} from './userAdminApi';
+import {reviewRegistration} from './registrationApi';
+import type {RegistrationRequest} from './registrationApi';
+
+type Decision='approve'|'reject';
+type Props={
+ user:Profile;departments:Department[];registration:RegistrationRequest|null;
+ onRegistrationUpdated:(request:RegistrationRequest)=>void;
+ onDecision:(decision:Decision)=>Promise<void>;
+ onProfileUpdated:(profile:Profile)=>Promise<void>;
+};
+const officialName=(p:Personnel)=>[p.given_names,p.paternal_surname,p.maternal_surname].filter(Boolean).join(' ');
+const officialForm=(p:Personnel):PersonnelInput=>({personnel_code:p.personnel_code,given_names:p.given_names,paternal_surname:p.paternal_surname,maternal_surname:p.maternal_surname,job_title:p.job_title,authorized_role:p.authorized_role,department_id:p.department_id,authorized_email:p.authorized_email,employment_status:p.employment_status});
+const normalize=(f:PersonnelInput):PersonnelInput=>({
+ ...f,personnel_code:f.personnel_code.trim().toUpperCase(),given_names:f.given_names.trim().toLocaleUpperCase('es'),
+ paternal_surname:f.paternal_surname.trim().toLocaleUpperCase('es'),maternal_surname:f.maternal_surname?.trim().toLocaleUpperCase('es')||null,
+ job_title:f.job_title.trim(),authorized_email:f.authorized_email?.trim().toLowerCase()||null
+});
+const fromRegistration=(r:RegistrationRequest|null,email:string):PersonnelInput=>({
+ personnel_code:r?.claimed_code||'',given_names:r?.given_names||'',paternal_surname:r?.paternal_surname||'',
+ maternal_surname:r?.maternal_surname||null,job_title:r?.job_title||'',
+ authorized_role:r?.requested_role||'supervisor',department_id:r?.requested_department_id||'',
+ authorized_email:email||null,employment_status:'active'
+});
+function checkForm(f:PersonnelInput,departments:Department[]){
+ const x=normalize(f);
+ if(!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(x.personnel_code))return 'Indica el código oficial del trabajador (2 a 32 caracteres).';
+ if(!x.given_names||!x.paternal_surname||!x.job_title)return 'Completa nombres, apellido paterno y cargo.';
+ if(!['jefe','supervisor'].includes(x.authorized_role))return 'Selecciona Supervisor o Jefe de Área.';
+ if(!departments.some(d=>d.id===x.department_id&&d.active!==false))return 'Selecciona un departamento activo.';
+ if(x.employment_status!=='active')return 'La ficha laboral debe estar activa para aprobar.';
+ if(x.authorized_email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.authorized_email))return 'Corrige el correo oficial.';
+ return null;
+}
+function differences(r:RegistrationRequest|null,form:PersonnelInput,dni:string){
+ if(!r)return ['El solicitante todavía no envió su formulario.'];
+ const f=normalize(form),found:string[]=[];
+ if(f.given_names!==r.given_names?.toLocaleUpperCase('es').trim()||f.paternal_surname!==r.paternal_surname?.toLocaleUpperCase('es').trim()||(f.maternal_surname||'')!==(r.maternal_surname?.toLocaleUpperCase('es').trim()||''))found.push('nombre o apellidos');
+ if(f.department_id!==r.requested_department_id)found.push('departamento');
+ if(f.job_title!==r.job_title?.trim())found.push('cargo');
+ if(f.authorized_role!==r.requested_role)found.push('rol');
+ if(r.claimed_code&&f.personnel_code!==r.claimed_code)found.push('código declarado');
+ if((r.dni||'')!==dni)found.push('DNI declarado');
+ return found;
+}
+export default function PendingPersonnelReview({user,departments,registration,onRegistrationUpdated,onDecision}:Props){
+ const [roster,setRoster]=useState<Personnel[]>([]);
+ const [requests,setRequests]=useState<PersonnelRequest[]>([]);
+ const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
+ const [step,setStep]=useState<1|2|3>(1),[query,setQuery]=useState('');
+ const [personId,setPersonId]=useState(''),[mode,setMode]=useState<'existing'|'new'>('new');
+ const [form,setForm]=useState<PersonnelInput>(()=>fromRegistration(registration,user.email||''));
+ const [dni,setDni]=useState(registration?.dni||user.dni||'');
+ const [reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false);
+ const [error,setError]=useState(''),[notice,setNotice]=useState('');
+ const refresh=useCallback(async()=>{
+  const [people,links]=await Promise.all([listPersonnel(),listPersonnelRequests()]);
+  setRoster(people);setRequests(links);
+  return {people,links};
+ },[]);
+ useEffect(()=>{
+  let live=true;setLoading(true);
+  Promise.all([listPersonnel(),listPersonnelRequests()]).then(([people,links])=>{
+   if(!live)return;
+   setRoster(people);setRequests(links);
+   const reserved=links.find(x=>x.auth_user_id===user.id&&x.status==='pending');
+   const email=(reserved?.google_email||user.email||'').toLowerCase();
+   const candidates=people.filter(p=>p.link_status!=='linked'&&!p.auth_user_id);
+   const selected=candidates.find(p=>p.id===reserved?.candidate_personnel_id)
+    ||candidates.find(p=>p.authorized_email?.toLowerCase()===email)
+    ||(registration?.claimed_code?candidates.find(p=>p.personnel_code===registration.claimed_code):undefined);
+   if(selected){setMode('existing');setPersonId(selected.id);setForm(officialForm(selected));}
+   else{setMode('new');setPersonId('');setForm(fromRegistration(registration,email));
+    if(people.some(p=>p.link_status==='linked'&&p.authorized_email?.toLowerCase()===email))setError('El correo ya está asociado a una ficha vinculada. Revisa esa ficha antes de aprobar.');}
+  }).catch(e=>{if(live)setError(e instanceof Error?e.message:'No se pudo cargar el Padrón maestro.');})
+  .finally(()=>{if(live)setLoading(false)});
+  return()=>{live=false};
+ },[user.id,user.email,registration?.auth_user_id]);
+ const request=requests.find(x=>x.auth_user_id===user.id&&x.status==='pending');
+ const selected=mode==='existing'?roster.find(p=>p.id===personId):undefined;
+ const official=normalize(form);
+ const changes=selected?JSON.stringify(official)!==JSON.stringify(normalize(officialForm(selected))):false;
+ const discrepancy=differences(registration,form,dni);
+ const gmail=(request?.google_email||user.email||'').toLowerCase();
+ const emailMismatch=official.authorized_email!==gmail;
+ const needsReason=changes||discrepancy.length>0||emailMismatch;
+ const options=roster.filter(p=>[p.personnel_code,officialName(p),p.authorized_email||''].join(' ').toLowerCase().includes(query.toLowerCase()));
+ function setField<K extends keyof PersonnelInput>(key:K,value:PersonnelInput[K]){setForm(f=>({...f,[key]:value}));setConfirmed(false);setError('');}
+ function selectPerson(id:string){
+  const p=roster.find(x=>x.id===id);if(!p)return;
+  setMode('existing');setPersonId(id);setForm(officialForm(p));setConfirmed(false);setError('');
+ }
+ function newPerson(){
+  setMode('new');setPersonId('');setForm(fromRegistration(registration,gmail));setConfirmed(false);setError('');
+ }
+ function advance(){
+  setError('');
+  if(step===1){
+   if(registration?.status!=='submitted'){setError('El trabajador debe enviar su solicitud antes de revisarla.');return;}
+   const issue=checkForm(form,departments);
+   if(issue){setError(issue);return;}
+   if(mode==='existing'&&!selected){setError('Elige una ficha del Padrón o crea una nueva.');return;}
+   if(mode==='existing'&&(selected?.link_status==='linked'||selected?.auth_user_id)){setError('La ficha seleccionada ya está vinculada.');return;}
+   if(dni&&!/^\d{8}$/.test(dni)){setError('El DNI debe contener exactamente 8 dígitos.');return;}
+   setStep(2);return;
+  }
+  if(step===2){if(!confirmed){setError('Confirma que verificaste la identidad laboral y los datos oficiales.');return;}
+   if(request?.candidate_personnel_id&&request.candidate_personnel_id!==personId){setError('Esta solicitud reservó otra ficha. Revísala antes de continuar.');return;}
+   setStep(3);
+  }
+ }
+ async function approve(){
+  if(saving)return;
+  setError('');
+  if(!registration||registration.status!=='submitted'){setError('No hay solicitud enviada.');setStep(1);return;}
+  if(!confirmed){setError('Confirma la identidad del trabajador.');setStep(2);return;}
+  if(checkForm(form,departments)){setError(checkForm(form,departments)||'Revisa los datos oficiales.');setStep(1);return;}
+  if(needsReason&&reason.trim().length<10){setError('Documenta las diferencias o correcciones con al menos 10 caracteres.');return;}
+  if(mode==='existing'&&!selected){setError('Selecciona una ficha oficial.');setStep(1);return;}
+  setSaving(true);
+  try{
+   const result=await approveRegistrationAtomic({userId:user.id,profileRevision:user.revision??0,registrationRevision:registration.revision,
+    personnelId:mode==='existing'?(selected?.id||null):null,personnelRevision:mode==='existing'?(selected?.revision??null):null,
+    personnelData:official,dni,reason,identityConfirmed:confirmed});
+   setNotice(`Usuario aprobado. Ficha ${result.personnel_code} vinculada correctamente.`);
+   try{await onDecision('approve');}catch{setNotice('La aprobación se guardó en Supabase, pero la lista no se actualizó. Cierra y vuelve a abrir Administración.');}
+  }catch(e){setError(e instanceof Error?e.message:'No se pudo aprobar; no se guardaron cambios parciales.');}
+  finally{setSaving(false);}
+ }
+ async function otherAction(action:'observe'|'reject'){
+  if(saving)return;
+  setError('');
+  if(reason.trim().length<10){setError('Indica un motivo de al menos 10 caracteres.');setStep(3);return;}
+  if(!window.confirm(action==='observe'?'¿Solicitar corrección al trabajador?':'¿Rechazar esta solicitud?'))return;
+  setSaving(true);
+  try{
+   if(action==='observe'){
+    if(!registration)throw new Error('La solicitud no existe.');
+    const updated=await reviewRegistration(user.id,'observe',reason,registration.revision);
+    onRegistrationUpdated(updated);setNotice('Corrección solicitada al trabajador.');setStep(1);
+   }else{
+    // El rechazo conserva la función de aprobación y su auditoría preexistentes.
+    const pending=request||((await refresh()).links.find(r=>r.auth_user_id===user.id&&r.status==='pending'));
+    if(pending)await reviewPersonnelRequest(pending.id,null,'reject',reason,false);
+    else await manageUser(user,'reject',user.role,user.department_id,reason,user.full_name,user.dni||'');
+    await onDecision('reject');
+   }
+  }catch(e){setError(e instanceof Error?e.message:'No se pudo procesar la solicitud.');}
+  finally{setSaving(false);}
+ }
+ return <section className="pending-personnel-review approval-wizard" aria-label="Revisión guiada de personal">
+  {loading&&<p role="status">Consultando Google, padrón y solicitudes…</p>}
+  {error&&<p role="alert" className="validation">{error}</p>}
+  {notice&&<p role="status" className="success-banner">{notice}</p>}
+  <div className="approval-steps" aria-label="Pasos de aprobación">
+   {(['1. Datos','2. Identidad','3. Aprobar'] as const).map((title,index)=><div key={title} className={step===index+1?'is-active':step>index+1?'is-done':''}>{title}</div>)}
+  </div>
+  {step===1&&<>
+   <div className="approval-description"><strong>Paso 1: revisa los datos</strong><p>El formulario se precarga desde la solicitud y busca coincidencias en el Padrón maestro. Corrige lo necesario; todavía no se guarda ningún cambio.</p></div>
+   {registration&&<div className="approval-claim"><strong>Declaró:</strong> {[registration.given_names,registration.paternal_surname,registration.maternal_surname].filter(Boolean).join(' ')} · {departments.find(d=>d.id===registration.requested_department_id)?.name||'Sin departamento'} · {registration.job_title||'Sin cargo'} <p>Comentario: {registration.comments||'Sin observaciones'}</p></div>}
+   <div className="personnel-search">
+    <label>Buscar ficha existente<input aria-label="Buscar ficha del Padrón" placeholder="Nombre, código o correo" value={query} onChange={e=>setQuery(e.target.value)} disabled={loading||saving}/></label>
+    <label>Ficha oficial<select aria-label="Ficha del Padrón" value={mode==='existing'?personId:''} disabled={loading||saving} onChange={e=>e.target.value?selectPerson(e.target.value):newPerson()}><option value="">Crear ficha nueva si no existe</option>{options.map(p=><option key={p.id} value={p.id}>{p.personnel_code} · {officialName(p)} · {p.link_status==='linked'?'Ya vinculada':p.authorized_email||'Sin correo'}</option>)}</select></label>
+    {selected&&<p className="success-banner">Ficha detectada: <strong>{selected.personnel_code}</strong> ({selected.link_status==='unlinked'?'sin vincular':selected.link_status==='pending'?'reservada':'vinculada'}). No crees otra.</p>}
+    <button type="button" className="btn light" disabled={loading||saving} onClick={newPerson}>Registrar ficha nueva únicamente si no existe</button>
+   </div>
+   <div className="personnel-form"><h3>{mode==='new'?'Nueva ficha oficial (se creará al aprobar)':'Datos de la ficha oficial seleccionada'}</h3>
+    <label>Código oficial<input aria-label="Código de personal" value={form.personnel_code} onChange={e=>setField('personnel_code',e.target.value.toUpperCase())} disabled={saving}/></label>
+    <label>Nombres<input aria-label="Nombres oficiales" value={form.given_names} onChange={e=>setField('given_names',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
+    <label>Apellido paterno<input aria-label="Apellido paterno" value={form.paternal_surname} onChange={e=>setField('paternal_surname',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
+    <label>Apellido materno<input aria-label="Apellido materno" value={form.maternal_surname||''} onChange={e=>setField('maternal_surname',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
+    <label>DNI (8 dígitos)<input aria-label="DNI de la solicitud" inputMode="numeric" maxLength={8} value={dni} onChange={e=>{setDni(e.target.value.replace(/\D/g,''));setConfirmed(false);}} disabled={saving}/></label>
+    <label>Cargo<input aria-label="Cargo oficial" value={form.job_title} onChange={e=>setField('job_title',e.target.value)} disabled={saving}/></label>
+    <label>Correo autorizado<input aria-label="Correo autorizado" type="email" value={form.authorized_email||''} onChange={e=>setField('authorized_email',e.target.value)} disabled={saving}/></label>
+    <label>Rol autorizado<select aria-label="Rol de la ficha" value={form.authorized_role} onChange={e=>setField('authorized_role',e.target.value as PersonnelInput['authorized_role'])} disabled={saving}><option value="supervisor">Supervisor</option><option value="jefe">Jefe de Área</option></select></label>
+    <label>Departamento oficial<select aria-label="Departamento de la ficha" value={form.department_id} onChange={e=>setField('department_id',e.target.value)} disabled={saving}><option value="">Seleccionar</option>{departments.filter(d=>d.active!==false).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+   </div>
+  </>}
+  {step===2&&<div className="approval-description">
+   <strong>Paso 2: confirma identidad y ficha</strong>
+   <p><strong>Correo Google del perfil:</strong> {gmail||'No disponible'}.</p>
+   <p>Supabase volverá a verificar la identidad Google y el correo durante la aprobación. No basta con el texto del correo mostrado.</p>
+   <p><strong>Ficha:</strong> {mode==='existing'?`Se utilizará la ficha existente ${selected?.personnel_code||''}`:'Se creará una ficha oficial nueva'}.</p>
+   {emailMismatch&&<p className="validation">El correo oficial no coincide con Google. Se necesita una comprobación independiente y documentar el motivo.</p>}
+   {discrepancy.length>0&&<p className="validation">Diferencias respecto a lo declarado: {discrepancy.join(', ')}. Se requiere justificación.</p>}
+   <label className="personnel-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={saving}/> He verificado por una fuente laboral autorizada que esta cuenta Google corresponde al trabajador y que la ficha oficial y el departamento son correctos.</label>
+  </div>}
+  {step===3&&<div className="approval-description">
+   <strong>Paso 3: guardar y aprobar</strong>
+   <p><strong>Trabajador:</strong> {[official.given_names,official.paternal_surname,official.maternal_surname].filter(Boolean).join(' ')}</p>
+   <p><strong>Documento:</strong> {dni||'No declarado'} · <strong>Google:</strong> {gmail}</p>
+   <p><strong>Código:</strong> {official.personnel_code} · <strong>Rol:</strong> {official.authorized_role==='jefe'?'Jefe de Área':'Supervisor'}</p>
+   <p><strong>Departamento:</strong> {departments.find(d=>d.id===official.department_id)?.name||'No seleccionado'}</p>
+   <p><strong>Ficha:</strong> {mode==='existing'?'Se reutilizará la existente':'Se creará durante la aprobación'}</p>
+   <p>Una única transacción de Supabase guardará los cambios, comprobará Google, vinculará la ficha, aprobará el perfil y registrará las auditorías. Si falla, se desharán todos los cambios.</p>
+   {needsReason&&<p className="validation">Existen diferencias o correcciones: indica cómo las verificaste.</p>}
+   <label className="field"><span>Motivo o evidencia {needsReason?'(obligatorio)':'(opcional)'}</span><textarea aria-label="Motivo o evidencia" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} placeholder="Ej.: Revisé el padrón y confirmé departamento e identidad con la fuente oficial."/></label>
+  </div>}
+  <div className="approval-navigation">
+   {step>1&&<button type="button" className="btn light" disabled={saving} onClick={()=>{setStep(step===3?2:1);setError('')}}>Anterior</button>}
+   {step<3?<button type="button" className="btn primary" disabled={saving||loading} onClick={advance}>Siguiente</button>
+    :<button type="button" className="btn primary" disabled={saving||loading} onClick={()=>void approve()}>{saving?'Aprobando…':'Guardar y aprobar'}</button>}
+  </div>
+  <details className="approval-other-actions"><summary>Otras decisiones</summary><p>Para pedir una corrección o rechazar, escribe el motivo (mínimo 10 caracteres).</p>
+   <label className="field"><span>Motivo</span><textarea aria-label="Motivo de observación o rechazo" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} disabled={saving}/></label>
+   <div className="user-review-actions"><button type="button" className="btn light" disabled={saving||loading} onClick={()=>void otherAction('observe')}>Solicitar corrección</button><button type="button" className="btn danger" disabled={saving||loading} onClick={()=>void otherAction('reject')}>Rechazar solicitud</button></div>
+  </details>
+ </section>;
+}

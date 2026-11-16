@@ -1,0 +1,13 @@
+import {supabase} from './supabase';
+import type {Department} from './types';
+
+export type RegistrationStatus='draft'|'submitted'|'observed';
+export type RegistrationRequest={auth_user_id:string;given_names:string|null;paternal_surname:string|null;maternal_surname:string|null;dni:string|null;requested_department_id:string|null;job_title:string|null;claimed_code:string|null;requested_role:'supervisor'|'jefe'|null;comments:string|null;status:RegistrationStatus;observation:string|null;observed_by:string|null;observed_at:string|null;verified_by:string|null;verified_at:string|null;verification_reason:string|null;revision:number;created_at:string;updated_at:string;submitted_at:string|null};
+export type RegistrationInput={given_names:string;paternal_surname:string;maternal_surname:string;dni:string;requested_department_id:string;job_title:string;claimed_code:string;requested_role:'supervisor'|'jefe';comments:string};
+const client=()=>{if(!supabase)throw new Error('Supabase no está configurado.');return supabase};
+const errorText=(error:{message:string;code?:string})=>['PGRST202','PGRST205','42P01','42883'].includes(error.code||'')?'El registro de usuarios aún no está activado en Supabase.':error.message;
+export async function getMyRegistration(){const {data,error}=await client().from('user_registration_requests').select('*').maybeSingle();if(error)throw new Error(errorText(error));return data as RegistrationRequest|null}
+export async function getRegistrationDepartments(){const {data,error}=await client().rpc('registration_active_departments');if(error)throw new Error(errorText(error));return (data||[]) as Department[]}
+export async function saveMyRegistration(input:RegistrationInput,submit:boolean,revision:number|null){const {data,error}=await client().rpc('save_my_registration',{p_data:input,p_submit:submit,p_expected_revision:revision});if(error)throw new Error(errorText(error));return data as RegistrationRequest}
+export async function listRegistrations(){const rows:RegistrationRequest[]=[];for(let from=0;;from+=500){const {data,error}=await client().from('user_registration_requests').select('*').order('updated_at',{ascending:false}).range(from,from+499);if(error)throw new Error(errorText(error));rows.push(...(data||[]) as RegistrationRequest[]);if(!data||data.length<500)return rows}}
+export async function reviewRegistration(targetId:string,action:'observe'|'verify',reason:string,revision:number){const {data,error}=await client().rpc('admin_review_registration',{p_user:targetId,p_action:action,p_reason:reason.trim(),p_expected_revision:revision});if(error)throw new Error(errorText(error));return data as RegistrationRequest}

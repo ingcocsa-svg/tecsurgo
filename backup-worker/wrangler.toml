@@ -1,0 +1,9 @@
+name = "tareo360-daily-backup"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = []
+
+# Secrets via: npx wrangler secret put SUPABASE_URL
+# SUPABASE_SERVICE_ROLE_KEY, GAS_BACKUP_URL, BACKUP_SHARED_SECRET

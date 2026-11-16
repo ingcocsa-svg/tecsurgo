@@ -1,0 +1,8 @@
+-- Historical baseline marker for the already applied hosted migration
+-- 20261112210904_initial_tareo360_secure. This exact version is already
+-- recorded in the hosted migration history. It contains no CREATE/ALTER
+-- statements. Never use this marker to initialize an empty database.
+--
+-- The legacy local schema is archived at
+-- supabase/review/202611120001_initial_legacy_local.sql.
+-- The hosted inventory must be compared before any incremental application.

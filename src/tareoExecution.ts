@@ -1,0 +1,93 @@
+import type {Report} from './types';
+
+export const executionLabels={planned:'Planificada',running:'En ejecución',finished:'Finalizada'};
+export function peruNow(now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
+ const get=(key:string)=>parts.find(p=>p.type===key)!.value;
+ return {date:`${get('year')}-${get('month')}-${get('day')}`,time:`${get('hour')}:${get('minute')}`};
+}
+export function datePlus(date:string,days=1){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
+export function peruInstant(date:string,time:string){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(time))throw new Error('Indica fecha y hora válidas en formato de 24 horas.');
+ const value=Date.parse(`${date}T${time.slice(0,5)}:00-05:00`);
+ if(!Number.isFinite(value)||peruNow(new Date(value)).date!==date)throw new Error('La fecha no es válida.');
+ return value;
+}
+export function executionState(r:Partial<Report>){return r.start_time?(r.end_time?'finished':'running'):'planned'}
+// Interpret legacy shift dates without rewriting stored rows. New entries never use shifts.
+export function activityInterval(r:Partial<Report>):{start:number;end:number}|null{
+ if(r.execution_version===1){
+  if(!r.execution_start)return null;
+  return {start:Date.parse(r.execution_start),end:r.execution_end?Date.parse(r.execution_end):Infinity};
+ }
+ if(!r.start_time||!r.work_date)return null;
+ const anchor=r.shift?.match(/\d{2}:\d{2}/)?.[0];
+ let start=peruInstant(r.work_date,r.start_time.slice(0,5));
+ if(anchor&&r.start_time.slice(0,5)<anchor)start+=86400000;
+ if(!r.end_time)return {start,end:Infinity};
+ let end=peruInstant(r.work_date,r.end_time.slice(0,5));
+ if(anchor&&r.end_time.slice(0,5)<anchor)end+=86400000;
+ if(end<=start)end+=86400000;
+ return {start,end};
+}
+export function editActivity(r:Report):Partial<Report>{
+ const interval=activityInterval(r),start=interval?peruNow(new Date(interval.start)):null,end=interval&&Number.isFinite(interval.end)?peruNow(new Date(interval.end)):null;
+ return {...r,execution_version:1,work_date:start?.date||r.work_date,jornada_date:r.jornada_date||r.work_date,start_time:start?.time||'',end_time:end?.time||'',end_date:end?.date||start?.date||r.work_date};
+}
+export function prepareActivity(r:Partial<Report>,now=Date.now()):Report{
+ const result={...r,execution_version:1,jornada_date:r.jornada_date||r.work_date,execution_start:null,execution_end:null,duration_minutes:null} as Report;
+ if(!r.work_date)throw new Error('Indica la fecha real de ejecución.');
+ peruInstant(r.work_date,'00:00');peruInstant(result.jornada_date!,'00:00');
+ if(result.jornada_date!>r.work_date)throw new Error('La jornada no puede comenzar después de la actividad.');
+ if(r.end_time&&!r.start_time)throw new Error('Indica la hora de inicio antes del fin.');
+ if(r.start_time){const start=peruInstant(r.work_date,r.start_time);if(start>now)throw new Error('El inicio real no puede estar en el futuro.');result.execution_start=new Date(start).toISOString();
+  if(r.end_time){if(!r.end_date)throw new Error('Indica la fecha de fin, también si cruza medianoche.');const end=peruInstant(r.end_date,r.end_time);if(end<=start)throw new Error('El fin debe ser posterior al inicio. Revisa la fecha de fin.');if(end>now)throw new Error('Una actividad finalizada no puede terminar en el futuro. Corrige el fin o déjalo vacío para mantenerla En ejecución.');result.execution_end=new Date(end).toISOString();result.duration_minutes=(end-start)/60000;}
+ }
+ if(['enviado','aprobado'].includes(r.status||'')&&(!result.execution_start||!result.execution_end||!r.task_detail?.trim()))throw new Error('Completa la actividad y su horario antes de enviarla a revisión.');
+ return result;
+}
+const show=(value:number)=>{const t=peruNow(new Date(value));return `${t.date} ${t.time}`};
+export function findActivityConflict(records:Report[],draft:Report){
+ const proposed=activityInterval(draft);if(!proposed)return null;
+ let first:{record:Report;occupied:{start:number;end:number}}|null=null;
+ for(const record of records){if(record.id===draft.id||record.kind!=='tareo'||record.owner_id!==draft.owner_id)continue;const occupied=activityInterval(record);if(occupied&&proposed.start<occupied.end&&occupied.start<proposed.end&&(!first||occupied.start<first.occupied.start))first={record,occupied};}
+ return first;
+}
+export function activityConflict(records:Report[],draft:Report):string|null{
+ const conflict=findActivityConflict(records,draft);if(!conflict)return null;
+ return `Cruce con ${conflict.record.task_detail||'otra actividad'}: ${show(conflict.occupied.start)} – ${Number.isFinite(conflict.occupied.end)?show(conflict.occupied.end):'sin finalizar'}.`;
+}
+export function nextAvailableInterval(records:Report[],draft:Report):{startDate:string;startTime:string;endDate:string;endTime:string}|null{
+ const proposed=activityInterval(draft);if(!proposed||!Number.isFinite(proposed.end)||proposed.end<=proposed.start)return null;
+ const duration=proposed.end-proposed.start;
+ const occupied=records.filter(r=>r.kind==='tareo'&&r.owner_id===draft.owner_id&&r.id!==draft.id)
+  .map(activityInterval).filter((x):x is {start:number;end:number}=>Boolean(x)).sort((a,b)=>a.start-b.start);
+ let start=proposed.start;
+ for(const band of occupied){
+  if(start+duration<=band.start)break;
+  if(start<band.end&&band.start<start+duration){if(!Number.isFinite(band.end))return null;start=band.end;}
+ }
+ const first=peruNow(new Date(start)),last=peruNow(new Date(start+duration));
+ return {startDate:first.date,startTime:first.time,endDate:last.date,endTime:last.time};
+}
+export function assessActivity(records:Report[],draft:Partial<Report>,now=Date.now()){
+ try{
+  const prepared=prepareActivity(draft,now);
+  const conflict=activityConflict(records,prepared);
+  const proposed=conflict?nextAvailableInterval(records,prepared):null;
+  const next=proposed&&peruInstant(proposed.endDate,proposed.endTime)<=now?proposed:null;
+  return {prepared,problem:null as string|null,conflict,next};
+ }catch(e){return {prepared:null,problem:e instanceof Error?e.message:'Horario inválido.',conflict:null,next:null}}
+}
+export function suggestedStart(records:Report[],draft:Partial<Report>,now=new Date()):{date:string;time:string}|null{
+ const today=peruNow(now),jornada=draft.jornada_date||draft.work_date;
+ const own=records.filter(r=>r.kind==='tareo'&&r.owner_id===draft.owner_id&&r.id!==draft.id);
+ const intervals=own.map(activityInterval).filter((x):x is {start:number;end:number}=>Boolean(x)).sort((a,b)=>a.start-b.start);
+ const same=own.filter(r=>(r.jornada_date||r.work_date)===jornada).map(activityInterval).filter((x):x is {start:number;end:number}=>Boolean(x));
+ if(same.some(x=>!Number.isFinite(x.end)))return null;
+ let candidate=draft.work_date===today.date?peruInstant(today.date,today.time):same.length?Math.max(...same.map(x=>x.end)):null;
+ if(candidate===null)return null;
+ // The proposal is only a free start, never an invented duration or break.
+ for(const occupied of intervals)if(occupied.start<=candidate&&candidate<occupied.end){if(!Number.isFinite(occupied.end))return null;candidate=occupied.end;}
+ return peruNow(new Date(candidate));
+}

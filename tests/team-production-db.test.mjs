@@ -1,0 +1,81 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
+import {createReviewFixture,reviewId as id,reviewOwner as owner,reviewUser as user} from './fixtures/migration-review-db.mjs';
+
+let db,records={},assignment,legacy;
+const dept=id(101),admin=id(1),chiefA=id(5),chiefB=id(6),supA=id(3),supB=id(7),peer=id(8);
+const path=file=>new URL('../supabase/migrations/'+file,import.meta.url);
+before(async()=>{
+ db=await createReviewFixture({pgliteOptions:{extensions:{btree_gist}}});
+ await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
+ for(const n of [5,6,7,8]){
+  await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`team${n}@example.invalid`,{full_name:`Persona sintética ${n}`}]);
+  await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`team${n}@example.invalid`]);
+  await owner(db,'update public.profiles set active=true,role=$2,department_id=$3 where id=$1',[id(n),n<7?'jefe':'supervisor',dept]);
+ }
+ for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
+  await db.exec(await fs.readFile(path(file),'utf8'));
+ for(const [key,who] of Object.entries({a:supA,b:supB,peer})){
+  records[key]=(await user(db,who,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'tareo','2026-11-12','Dato sintético') returning id",[who,dept])).rows[0].id;
+ }
+ legacy=(await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data;
+ for(const [n,who,role] of [[3,supA,'supervisor'],[5,chiefA,'jefe'],[6,chiefB,'jefe'],[7,supB,'supervisor'],[8,peer,'supervisor']]){
+  await owner(db,`insert into public.personnel_directory(personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,employment_status,link_status,auth_user_id)
+   values($1,'Persona','Sintética','Prueba',$2,$3,'active','linked',$4)`,[`TEST-${n}`,role,dept,who]);
+ }
+ await db.exec(await fs.readFile(path('20261114163903_team_assignments_production.sql'),'utf8'));
+ assignment=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefA,'2000-01-01','Autorización sintética independiente'])).rows[0];
+});
+after(async()=>{await db?.close()});
+
+test('migración productiva limita lectura a propios, jefe asignado y administrador',async()=>{
+ assert.equal((await user(db,supA,'select id from public.work_records where id=$1',[records.a])).rows.length,1);
+ assert.equal((await user(db,supA,'select id from public.work_records where id=$1',[records.peer])).rows.length,0);
+ assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[records.a])).rows.length,1);
+ assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[records.b])).rows.length,0);
+ assert.equal((await user(db,chiefB,'select id from public.work_records where id=$1',[records.a])).rows.length,0);
+ assert.equal((await user(db,admin,'select id from public.work_records where id=$1',[records.b])).rows.length,1);
+ assert.equal((await user(db,'','select id from public.work_records where id=$1',[records.a],'anon')).rows.length,0);
+});
+test('RPC deniega cliente ajeno y escritura directa; exige fichas vinculadas',async()=>{
+ await assert.rejects(user(db,supA,'select public.admin_create_team_assignment($1,$2,$3,$4)',[supB,chiefB,'2000-01-01','Intento no autorizado']),{code:'42501'});
+ await assert.rejects(user(db,admin,"insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Escritura directa')",[supB,chiefB,dept,admin]),{code:'42501'});
+ await assert.rejects(user(db,admin,'select public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefB,'2000-01-01','Autorización sintética independiente']),/superpuestas/);
+});
+test('vigencias, revisión obsoleta y auditoría preservan historia',async()=>{
+ await assert.rejects(user(db,supA,'select public.admin_close_team_assignment($1,$2,$3,$4)',[assignment.id,assignment.revision,'2025-01-01','No autorizado']),{code:'42501'});
+ await assert.rejects(user(db,admin,'select public.admin_close_team_assignment($1,$2,$3,$4)',[assignment.id,9,'2025-01-01','Revisión incorrecta']),{code:'40001'});
+ const closed=(await user(db,admin,'select * from public.admin_close_team_assignment($1,$2,$3,$4)',[assignment.id,assignment.revision,'2025-01-01','Cierre sintético verificado'])).rows[0];
+ assert.equal(closed.revision,1);
+ assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[records.a])).rows.length,0);
+ assert.equal((await user(db,admin,'select id from public.work_records where id=$1',[records.a])).rows.length,1);
+ assert.equal((await user(db,admin,'select * from public.admin_list_team_assignment_audit() where assignment_id=$1',[assignment.id])).rows.length,2);
+ assert.deepEqual((await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data,legacy);
+});
+test('ejecución productiva exige equipos y conserva históricos',async()=>{
+ const before=(await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data;
+ await db.exec(await fs.readFile(path('20261114163908_tareo_execution_production.sql'),'utf8'));
+ const after=(await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data;
+ for(const [key,value] of Object.entries(before))assert.deepEqual(after[key],value,key);
+ assert.equal(after.execution_version,null);
+ assert.equal((await user(db,supA,'select public.tareo_execution_status() version')).rows[0].version,1);
+});
+test('RPC productiva guarda jornada nocturna y solo el jefe asignado la revisa',async()=>{
+ await user(db,admin,'select public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefA,'2026-01-01','Nueva vigencia sintética validada']);
+ const item={client_request_id:id(400),work_date:'2030-02-01',jornada_date:'2030-02-01',
+  status:'enviado',task_detail:'Maniobras sintéticas de madrugada',
+  execution_start:'2030-02-01T04:00:00-05:00',execution_end:'2030-02-01T05:00:00-05:00',
+  unit_name:null,service_name:null,sst:null,parameter:'A',comments:null};
+ const save=who=>user(db,who,'select public.save_tareo_activities($1::jsonb) result',[JSON.stringify([item])]);
+ const first=(await save(supA)).rows[0].result[0];
+ assert.equal(first.duration_minutes,60);
+ assert.equal((await save(supA)).rows[0].result[0].id,first.id);
+ assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[first.id])).rows.length,1);
+ assert.equal((await user(db,chiefB,'select id from public.work_records where id=$1',[first.id])).rows.length,0);
+ await assert.rejects(user(db,chiefB,'select public.review_tareo_activity($1,$2,$3)',[first.id,'aprobado',first.record_revision]),/no disponible|no autorizado/i);
+ const reviewed=(await user(db,chiefA,'select public.review_tareo_activity($1,$2,$3) result',[first.id,'aprobado',first.record_revision])).rows[0].result;
+ assert.equal(reviewed.status,'aprobado');
+ await assert.rejects(user(db,supA,"update public.work_records set comments='Cambio directo' where id=$1",[first.id]),{code:'42501'});
+});
