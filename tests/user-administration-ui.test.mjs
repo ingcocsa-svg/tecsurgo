@@ -275,7 +275,7 @@ test('cuentas pendientes, rechazadas y desactivadas no acceden a módulos operat
   const ui=await setup('supervisor',status);try{
    assert.equal(ui.w.document.querySelector('.app-shell'),null);
    assert.equal(ui.findButton('Tareo diario'),undefined);
-   assert.ok(ui.calls.every(table=>table==='profiles'));
+   assert.ok(ui.calls.every(table=>['profiles','user_registration_requests'].includes(table)));
    assert.deepEqual(ui.errors,[]);
   }finally{ui.close()}
  }
@@ -291,16 +291,23 @@ test('un error de perfil presenta recuperación y el reintento vuelve a verifica
  }finally{ui.close()}
 });
 
-test('menú móvil navega a todas las secciones y se cierra con X, fondo y Atrás',async()=>{
+test('barra móvil navega; Más contiene solo administración y se cierra con X, fondo y Atrás',async()=>{
  const ui=await setup();try{
-  for(const label of ['Tareo diario','Salidas','Acompañamiento','Reportes','Catálogos','Administración de usuarios','Inicio']){
-   await ui.click('Menú');assert.ok(ui.w.document.querySelector('.sidebar.show'));
-   await ui.click(label);await until(()=>!ui.w.document.querySelector('.sidebar.show'));
+  for(const label of ['Tareo','Salidas','Acomp.','Reportes','Inicio']){
+   const button=[...ui.w.document.querySelectorAll('.mobile-tabs button')].find(b=>b.textContent.trim()===label);
+   assert.ok(button,label);button.click();await pause();
    assert.ok(ui.w.document.querySelector('.workspace .page-head h1'));
   }
-  await ui.click('Menú');await ui.click('Cerrar menú');assert.equal(ui.w.document.querySelector('.sidebar.show'),null);
-  await ui.click('Menú');await ui.click('Cerrar menú tocando fuera');assert.equal(ui.w.document.querySelector('.sidebar.show'),null);
-  await ui.click('Menú');ui.w.history.back();await until(()=>!ui.w.document.querySelector('.sidebar.show'));
+  for(const label of ['Catálogos','Administración de usuarios']){
+   await ui.click('Más');const menu=ui.w.document.querySelector('.mobile-more');assert.ok(menu);
+   assert.ok(!menu.textContent.includes('Tareo diario'));
+   assert.ok(!menu.textContent.includes('Salidas'));
+   assert.ok(!menu.textContent.includes('Acompañamiento'));
+   await ui.click(label);await until(()=>!ui.w.document.querySelector('.mobile-more'));
+  }
+  await ui.click('Más');await ui.click('Cerrar menú');assert.equal(ui.w.document.querySelector('.mobile-more'),null);
+  await ui.click('Más');await ui.click('Cerrar menú tocando fuera');assert.equal(ui.w.document.querySelector('.mobile-more'),null);
+  await ui.click('Más');ui.w.history.back();await until(()=>!ui.w.document.querySelector('.mobile-more'));
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
@@ -316,7 +323,16 @@ test('sin migración administrativa el administrador usa formularios sin llamar 
  }finally{ui.close()}
 });
 for(const role of ['supervisor','jefe'])test(`${role} no tiene módulo, selector de rol ni indicador administrativo`,async()=>{
- const ui=await setup(role);try{assert.equal(ui.findButton('Administración de usuarios'),undefined);assert.equal(ui.w.document.querySelector('.admin-pending-button'),null);assert.equal(ui.w.document.querySelector('[aria-label="Rol asignado"]'),null);assert.deepEqual(ui.errors,[])}finally{ui.close()}
+ const ui=await setup(role);try{
+  assert.equal(ui.findButton('Administración de usuarios'),undefined);
+  assert.equal(ui.w.document.querySelector('.admin-pending-button'),null);
+  assert.equal(ui.w.document.querySelector('[aria-label="Rol asignado"]'),null);
+  assert.equal(ui.w.document.querySelectorAll('.mobile-tabs button').length,6);
+  await ui.click('Más');
+  assert.ok(ui.w.document.querySelector('.mobile-more')?.textContent.includes('Salir'));
+  assert.equal(ui.w.document.querySelectorAll('.mobile-more-link').length,1);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
 });
 
 test('sin departamentos el administrador crea uno con confirmación y lo usa al aprobar',async()=>{

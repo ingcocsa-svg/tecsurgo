@@ -1,1 +1,14 @@
-{"name":"Tareo360 · Control Operativo","short_name":"Tareo360","start_url":"/","display":"standalone","background_color":"#f3f6f9","theme_color":"#14263d","description":"Registro digital de tareo, salida de cuadrillas y acompañamientos","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+  "name": "TecsurGo",
+  "short_name": "TecsurGo",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F7FC",
+  "theme_color": "#082E60",
+  "description": "Registro digital de tareo, salida de cuadrillas y acompañamientos",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
