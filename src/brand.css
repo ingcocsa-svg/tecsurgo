@@ -96,6 +96,13 @@ input, select, textarea { outline-color: var(--blue); }
 .admin-pending-button { background: #FFF1DF; border-color: #FFD7A3; color: #814500; font-weight: 700; }
 .pending-users-badge { background: var(--orange); color: var(--navy); }
 .drawer-header h2, .modal-title h2, .personnel-admin h2, .department-admin h2 { color: var(--navy); }
+.success-banner:has(.activity-success-copy) { align-items: flex-start; background: #E8F6EC; color: #17663C; border: 1px solid #BFE4CC; }
+.success-banner:has(.activity-success-copy) > svg { flex: none; margin-top: 2px; }
+.activity-success-copy { flex: 1; }
+.activity-success-copy strong, .profile-restriction strong { display: block; font-size: 13px; line-height: 1.35; }
+.activity-success-copy p, .profile-restriction p { margin: 3px 0 0; font-size: 12px; line-height: 1.5; }
+.profile-restriction { align-items: flex-start; gap: 10px; border: 1px solid #E8ADB5; background: #FDECEE; color: #A52F40; }
+.profile-restriction > svg { flex: none; margin-top: 1px; }
 
 .login-page { background: linear-gradient(135deg, var(--navy) 0%, var(--blue) 52%, var(--surface) 52.1%, #FFF 100%); }
 .login-frame { box-shadow: 0 28px 80px #082E6030; }
