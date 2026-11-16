@@ -2,6 +2,7 @@ import type {Catalog,Report} from './types';
 import {assessActivity,executionLabels,executionState,peruNow,suggestedStart} from './tareoExecution';
 import {formatDuration} from './utils';
 import Time24Input from './Time24Input';
+import {userError} from './userMessages';
 
 export default function TareoExecutionFields({value,records,catalog,selected,onSelect,onChange,validation,reservationState,reservationError}:{value:Partial<Report>;records:Report[];catalog:Catalog[];selected:string[];onSelect:(tasks:string[])=>void;onChange:(r:Partial<Report>)=>void;validation:ReturnType<typeof assessActivity>;reservationState:'loading'|'ready'|'error';reservationError:string}){
  const now=peruNow(),suggestion=suggestedStart(records,value),minutes=validation.prepared?.duration_minutes??null;
@@ -23,7 +24,7 @@ export default function TareoExecutionFields({value,records,catalog,selected,onS
    {value.start_time&&!value.end_time&&value.work_date===now.date&&<button type="button" className="btn light" onClick={()=>set({end_time:now.time,end_date:now.date})}>Finalizar con hora actual</button>}
   </div>
   {reservationState==='loading'&&<p role="status">Comprobando reservas del supervisor…</p>}
-  {reservationState==='error'&&<p role="alert" className="activity-conflict">No se pudieron comprobar las reservas: {reservationError}. Intenta abrir el formulario de nuevo.</p>}
+  {reservationState==='error'&&<p role="alert" className="activity-conflict">{userError(reservationError,'No se pudieron comprobar las reservas. Intenta abrir el formulario de nuevo.')}</p>}
   {reservationState==='ready'&&validation.conflict&&<div role="alert" className="activity-conflict"><strong>Horario ocupado</strong><p>{validation.conflict}</p>{validation.next?<><p>Siguiente intervalo libre sugerido para la misma duración: {validation.next.startDate} {validation.next.startTime} – {validation.next.endDate} {validation.next.endTime}. Confirma que esas horas fueron las realmente ejecutadas.</p><button type="button" className="btn danger" onClick={()=>set({work_date:validation.next!.startDate,start_time:validation.next!.startTime,end_date:validation.next!.endDate,end_time:validation.next!.endTime})}>Usar siguiente horario disponible</button></>:<p>No hay un intervalo posterior compatible antes de la hora actual. Corrige el horario o deja Fin vacío para mantener la actividad En ejecución.</p>}</div>}
   <p>{suggestion?`Inicio disponible sugerido: ${suggestion.date} ${suggestion.time}. Puedes cambiarlo.`:'Indica las horas reales manualmente; una actividad abierta debe finalizarse antes de comenzar otra.'}</p>
   {value.work_date!==now.date&&<p>Fecha distinta de hoy: no se asigna la hora actual automáticamente.</p>}

@@ -1,3 +1,4 @@
+import {userError} from './userMessages';
 import {useEffect,useState} from 'react';
 import {getMyPersonnelRequestStatus,getPersonnelPreview,submitPersonnelRequest} from './personnelApi';
 
@@ -13,6 +14,6 @@ export default function PersonnelLinkRequest({email}:{email:string|null}){
   {status==='pending'?<p className="hint">Tu solicitud está pendiente de revisión administrativa. No tienes acceso operativo todavía.</p>:status==='approved'?<p className="hint">La vinculación fue aprobada. Actualiza tu estado de solicitud.</p>:status==='rejected'?<p className="hint">La solicitud fue rechazada. Contacta al administrador para revisar tu identidad.</p>:<>
    {matchedName?<p>La ficha asociada a tu correo indica: <strong>{matchedName}</strong>. Confirma que corresponde a tu identidad antes de solicitar la vinculación.</p>:<><p>Si tu correo no coincide con el padrón, puedes indicar tu código de personal. El código no concede acceso ni muestra datos de otras personas.</p><label className="field"><span>Código de personal (opcional)</span><input value={code} maxLength={32} autoComplete="off" onChange={e=>setCode(e.target.value.toUpperCase())}/></label></>}
    <button className="btn primary full" disabled={saving} onClick={()=>void submit()}>{saving?'Registrando…':'Solicitar vinculación'}</button>
-  </>}{error&&<p role="alert" className="validation">{error}</p>}
+  </>}{error&&<p role="alert" className="validation">{userError(error,'No se pudo registrar la solicitud. Inténtalo nuevamente.')}</p>}
  </section>;
 }

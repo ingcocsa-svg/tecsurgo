@@ -1,3 +1,4 @@
+import {userError} from './userMessages';
 import {useCallback,useEffect,useState} from 'react';
 import type {Department,Profile} from './types';
 import type {PersonnelInput} from './personnelImport';
@@ -128,7 +129,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
     personnelId:mode==='existing'?(selected?.id||null):null,personnelRevision:mode==='existing'?(selected?.revision??null):null,
     personnelData:official,dni,reason,identityConfirmed:confirmed});
    setNotice(`Usuario aprobado. Ficha ${result.personnel_code} vinculada correctamente.`);
-   try{await onDecision('approve');}catch{setNotice('La aprobación se guardó en Supabase, pero la lista no se actualizó. Cierra y vuelve a abrir Administración.');}
+   try{await onDecision('approve');}catch{setNotice('La aprobación se guardó, pero no se pudo actualizar la lista. Cierra y vuelve a abrir Administración.');}
   }catch(e){setError(e instanceof Error?e.message:'No se pudo aprobar; no se guardaron cambios parciales.');}
   finally{setSaving(false);}
  }
@@ -155,7 +156,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
  }
  return <section className="pending-personnel-review approval-wizard" aria-label="Revisión guiada de personal">
   {loading&&<p role="status">Consultando Google, padrón y solicitudes…</p>}
-  {error&&<p role="alert" className="validation">{error}</p>}
+  {error&&<p role="alert" className="validation">{userError(error,'No se pudo procesar la solicitud. Inténtalo nuevamente.')}</p>}
   {notice&&<p role="status" className="success-banner">{notice}</p>}
   <div className="approval-steps" aria-label="Pasos de aprobación">
    {(['1. Datos','2. Identidad','3. Aprobar'] as const).map((title,index)=><div key={title} className={step===index+1?'is-active':step>index+1?'is-done':''}>{title}</div>)}
@@ -184,7 +185,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
   {step===2&&<div className="approval-description">
    <strong>Paso 2: confirma identidad y ficha</strong>
    <p><strong>Correo Google del perfil:</strong> {gmail||'No disponible'}.</p>
-   <p>Supabase volverá a verificar la identidad Google y el correo durante la aprobación. No basta con el texto del correo mostrado.</p>
+   <p>Antes de aprobar, se volverán a comprobar la identidad y el correo de la cuenta de Google. Verifica también los datos laborales de la persona.</p>
    <p><strong>Ficha:</strong> {mode==='existing'?`Se utilizará la ficha existente ${selected?.personnel_code||''}`:'Se creará una ficha oficial nueva'}.</p>
    {emailMismatch&&<p className="validation">El correo oficial no coincide con Google. Se necesita una comprobación independiente y documentar el motivo.</p>}
    {discrepancy.length>0&&<p className="validation">Diferencias respecto a lo declarado: {discrepancy.join(', ')}. Se requiere justificación.</p>}
@@ -197,7 +198,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
    <p><strong>Código:</strong> {official.personnel_code} · <strong>Rol:</strong> {official.authorized_role==='jefe'?'Jefe de Área':'Supervisor'}</p>
    <p><strong>Departamento:</strong> {departments.find(d=>d.id===official.department_id)?.name||'No seleccionado'}</p>
    <p><strong>Ficha:</strong> {mode==='existing'?'Se reutilizará la existente':'Se creará durante la aprobación'}</p>
-   <p>Una única transacción de Supabase guardará los cambios, comprobará Google, vinculará la ficha, aprobará el perfil y registrará las auditorías. Si falla, se desharán todos los cambios.</p>
+   <p>Al confirmar, se comprobará la identidad, se vinculará la ficha y se aprobará el perfil. Si la operación falla, no se aplicarán cambios parciales.</p>
    {needsReason&&<p className="validation">Existen diferencias o correcciones: indica cómo las verificaste.</p>}
    <label className="field"><span>Motivo o evidencia {needsReason?'(obligatorio)':'(opcional)'}</span><textarea aria-label="Motivo o evidencia" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} placeholder="Ej.: Revisé el padrón y confirmé departamento e identidad con la fuente oficial."/></label>
   </div>}

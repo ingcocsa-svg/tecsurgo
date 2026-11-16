@@ -340,7 +340,7 @@ test('sin departamentos el administrador crea uno con confirmación y lo usa al 
   await ui.openAdmin();assert.ok(ui.body().includes('No hay departamentos'));
   await ui.fill('Nombre del departamento','Área elegida localmente');await ui.click('Crear departamento');
   assert.equal(ui.departmentWrites.length,0);await ui.click('Confirmar departamento');
-  await until(()=>ui.body().includes('Departamento guardado'));
+  await until(()=>ui.body().includes('Registro guardado correctamente'));
   assert.equal(ui.departmentWrites.length,1);assert.equal(ui.departmentWrites[0].action,'insert');
   await ui.review('usuario2@example.invalid');await ui.fill('Departamento asignado',id(200));
   await ui.click('Aprobar solicitud');assert.equal(ui.rpcCalls.length,0);await ui.click('Confirmar decisión');
@@ -352,7 +352,7 @@ test('departamentos se renombran y desactivan sin ofrecer borrado ni asignacione
  const ui=await setup();try{
   await ui.openAdmin();await ui.click('Editar departamento Área sintética');await ui.fill('Nombre del departamento','Área conservada');
   await ui.fill('Estado del departamento','inactive');await ui.click('Guardar departamento');assert.equal(ui.departmentWrites.length,0);
-  await ui.click('Confirmar departamento');await until(()=>ui.body().includes('Departamento guardado'));
+  await ui.click('Confirmar departamento');await until(()=>ui.body().includes('Registro actualizado correctamente'));
   assert.deepEqual(ui.departmentWrites[0],{action:'update',value:{name:'Área conservada',active:false}});
   assert.equal(ui.findButton('Eliminar departamento'),undefined);
   await ui.review('usuario2@example.invalid');const select=ui.w.document.querySelector('[aria-label="Departamento asignado"]');
@@ -364,7 +364,7 @@ test('un error RLS al guardar departamento no produce éxito ni crea opciones de
  const ui=await setup('admin','approved',false,true,{emptyDepartments:true});try{
   await ui.openAdmin();ui.setDepartmentError({code:'42501',message:'Acceso administrativo revocado'});
   await ui.fill('Nombre del departamento','No debe aparecer');await ui.click('Crear departamento');await ui.click('Confirmar departamento');
-  await until(()=>ui.body().includes('Acceso administrativo revocado'));assert.ok(!ui.body().includes('Departamento guardado'));assert.equal(ui.w.document.querySelectorAll('.department-list article').length,0);
+  await until(()=>ui.body().includes('Tu perfil no tiene autorización para realizar esta operación'));assert.ok(!ui.body().includes('Registro guardado correctamente'));assert.equal(ui.w.document.querySelectorAll('.department-list article').length,0);
  }finally{ui.close()}
 });
 
@@ -423,7 +423,8 @@ test('al perder acceso se retiran el módulo y los datos al revalidar',async()=>
 });
 test('sin migración el módulo falla cerrado y no vuelve a la actualización directa',async()=>{
  const ui=await setup();try{
-  await ui.openAdmin();ui.setListError({code:'PGRST202',message:'Function not found'});await ui.click('Actualizar');await until(()=>ui.body().includes('la migración SQL local aún debe revisarse'));
+  await ui.openAdmin();ui.setListError({code:'PGRST202',message:'Function not found'});await ui.click('Actualizar');await until(()=>ui.body().includes('Esta función aún no está disponible. Comunícate con el administrador.'));
+  assert.ok(!ui.body().includes('migración SQL'));
   assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });

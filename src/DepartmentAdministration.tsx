@@ -1,3 +1,4 @@
+import {userError} from './userMessages';
 import {useRef,useState} from 'react';
 import type {Department,Profile} from './types';
 import {supabase} from './supabase';
@@ -27,7 +28,7 @@ export default function DepartmentAdministration({currentUser,departments,demo,o
     if(!data)throw new Error('No se confirmó el departamento. Actualiza los datos.');saved=data as Department;
    }
    onChanged([...departments.filter(d=>d.id!==saved.id),saved].sort((a,b)=>a.name.localeCompare(b.name,'es')));
-   setEditing(null);setName('');setActive(true);setConfirm(false);setNotice(`Departamento guardado${demo?' en demostración local':''}.`);onAccessCheck();
+   setEditing(null);setName('');setActive(true);setConfirm(false);setNotice(`${editing?'Registro actualizado correctamente':'Registro guardado correctamente'}${demo?' (demostración local)':''}`);onAccessCheck();
   }catch(e){setError(e instanceof Error?e.message:'No se pudo guardar el departamento.');onAccessCheck()}
   finally{inFlight.current=false;setSaving(false)}
  }
@@ -41,6 +42,6 @@ export default function DepartmentAdministration({currentUser,departments,demo,o
    <div className="user-review-actions"><button className="btn primary" onClick={requestSave}>{editing?'Guardar departamento':'Crear departamento'}</button>{editing&&<button className="btn light" onClick={()=>edit(null)}>Cancelar edición</button>}</div>
   </fieldset>
   {confirm&&<div role="alertdialog" aria-label="Confirmar departamento" className="user-confirmation"><h3>Confirmar departamento</h3><p>{name.trim()} · {active?'Activo':'Inactivo'}</p><p>Los registros históricos mantienen su departamento original. Las cuentas existentes conservan su estado de acceso.</p><div><button className="btn light" disabled={saving} onClick={()=>setConfirm(false)}>Volver a departamento</button><button className="btn primary" disabled={saving} onClick={()=>void save()}>{saving?'Guardando…':'Confirmar departamento'}</button></div></div>}
-  {error&&<p role="alert" className="validation">{error}</p>}{notice&&<p role="status" className="success-banner">{notice}</p>}
+  {error&&<p role="alert" className="validation">{userError(error,'No se pudo guardar el registro. Inténtalo nuevamente')}</p>}{notice&&<p role="status" className="success-banner">{notice}</p>}
  </section>;
 }

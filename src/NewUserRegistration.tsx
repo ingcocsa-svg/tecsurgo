@@ -1,3 +1,4 @@
+import {userError} from './userMessages';
 import {useEffect,useState} from 'react';
 import type {Department,Profile} from './types';
 import {getMyRegistration,getRegistrationDepartments,saveMyRegistration} from './registrationApi';
@@ -26,7 +27,7 @@ export default function NewUserRegistration({profile,email,onStatusCheck}:{profi
  const submitted=row?.status==='submitted',observed=row?.status==='observed';
  return <section className="registration-form" aria-label="Registro de nuevo usuario"><h3>REGISTRO DE NUEVO USUARIO — TAREO360</h3>
   <p>Correo Google de la sesión: <strong>{email||profile.email||'No disponible'}</strong></p>
-  {loading&&<p role="status">Cargando solicitud…</p>}{error&&<p className="validation" role="alert">{error}</p>}{notice&&<p className="hint" role="status">{notice}</p>}
+  {loading&&<p role="status">Cargando solicitud…</p>}{error&&<p className="validation" role="alert">{userError(error,'No se pudo completar la solicitud. Inténtalo nuevamente.')}</p>}{notice&&<p className="hint" role="status">{notice}</p>}
   {row&&<p className="registration-state">Estado de solicitud: <strong>{submitted?'Enviada':observed?'Observada':'Borrador'}</strong>{row.submitted_at&&` · Enviada ${new Date(row.submitted_at).toLocaleDateString('es-PE')}`}</p>}
   {observed&&row?.observation&&<p className="validation">Observación del administrador: {row.observation}</p>}
   {submitted&&<p className="hint">Puedes corregir la información. Guarda los cambios y vuelve a enviar la solicitud para su revisión.</p>}

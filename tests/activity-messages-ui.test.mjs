@@ -77,6 +77,40 @@ test('un guardado fallido no muestra confirmación de éxito',async()=>{
   await ui.openNew();await ui.fill('Detalle de la tarea *','Actividad fallida');await ui.click('Guardar registro');
   await until(()=>Boolean(ui.w.document.querySelector('.drawer .validation')));
   assert.equal(ui.calls.length,1);assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal(ui.w.document.querySelector('.drawer .validation')?.textContent,'No se pudo guardar el registro. Inténtalo nuevamente');
   assert.equal(ui.w.document.querySelector('.success-banner'),null);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('el panel de consulta explica la consolidación sin nombres de servicios internos',async()=>{
+ const ui=await setup('jefe');try{
+  await ui.click('Reportes');
+  const panel=ui.w.document.querySelector('.info-panel');assert.ok(panel);
+  assert.equal(panel.querySelector('strong')?.textContent,'Consolidación de registros');
+  assert.equal(panel.querySelector('p')?.textContent,'Consulta y descarga los registros que tu perfil tiene autorizado visualizar. La información se presenta de manera consolidada para facilitar su seguimiento y control.');
+  assert.doesNotMatch(panel.textContent,/Supabase|Google Drive|PostgreSQL|Cloudflare/i);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('la descarga confirma el reporte solo después de prepararlo',async()=>{
+ const ui=await setup('jefe');try{
+  let downloaded='';ui.w.URL.createObjectURL=()=>"blob:reporte";ui.w.URL.revokeObjectURL=()=>{};
+  ui.w.HTMLAnchorElement.prototype.click=function(){downloaded=this.download};
+  await ui.click('Reportes');await ui.click('Exportar Excel');
+  await until(()=>ui.w.document.querySelector('.success-banner')?.textContent.includes('Reporte descargado correctamente'));
+  assert.match(downloaded,/^TecsurGo_jefe_.*\.xlsx$/);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('una descarga fallida no conserva una confirmación de éxito',async()=>{
+ const ui=await setup('jefe');try{
+  ui.w.URL.createObjectURL=()=>{throw new Error('Storage API endpoint unavailable')};
+  await ui.click('Reportes');await ui.click('Exportar Excel');
+  await until(()=>Boolean(ui.w.document.querySelector('.validation')));
+  assert.equal(ui.w.document.querySelector('.success-banner'),null);
+  assert.ok(!ui.w.document.body.textContent.includes('Storage API endpoint unavailable'));
+  assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
