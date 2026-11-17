@@ -129,7 +129,15 @@ export default function PendingPersonnelReview({user,departments,registration,on
     personnelData:official,dni,reason,identityConfirmed:confirmed});
    setNotice(`Usuario aprobado. Ficha ${result.personnel_code} vinculada correctamente.`);
    try{await onDecision('approve');}catch{setNotice('La aprobación se guardó en Supabase, pero la lista no se actualizó. Cierra y vuelve a abrir Administración.');}
-  }catch(e){setError(e instanceof Error?e.message:'No se pudo aprobar; no se guardaron cambios parciales.');}
+  }catch(e){
+  const msg = e instanceof Error ? e.message : 'No se pudo aprobar; no se guardaron cambios parciales.';
+  if (msg.includes('dejó de estar pendiente') || msg.includes('fue modificada')) {
+   await refresh();
+   setNotice('Esta cuenta ya había sido aprobada o modificada. Actualiza la ventana.');
+  } else {
+   setError(msg);
+  }
+ }
   finally{setSaving(false);}
  }
  async function otherAction(action:'observe'|'reject'){
