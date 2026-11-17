@@ -150,7 +150,15 @@ export default function PendingPersonnelReview({user,departments,registration,on
     else await manageUser(user,'reject',user.role,user.department_id,reason,user.full_name,user.dni||'');
     await onDecision('reject');
    }
-  }catch(e){setError(e instanceof Error?e.message:'No se pudo procesar la solicitud.');}
+  }catch(e){
+  const msg = e instanceof Error ? e.message : 'No se pudo procesar la solicitud.';
+  if (msg.includes('dejó de estar pendiente')) {
+    await refresh();
+    setNotice('Esta solicitud ya había sido procesada anteriormente.');
+  } else {
+    setError(msg);
+  }
+}
   finally{setSaving(false);}
  }
  return <section className="pending-personnel-review approval-wizard" aria-label="Revisión guiada de personal">

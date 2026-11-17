@@ -23,7 +23,16 @@ export default function PersonnelAdministration({departments,profiles,demo,onEna
  async function chooseFile(file:File|undefined){setPreview(null);setError('');if(!file)return;try{setPreview(await readPersonnelFile(file,departments))}catch(e){setError(e instanceof Error?e.message:'No se pudo leer el archivo.')}}
  async function importRows(){if(!preview?.rows.length||preview.errors.length||saving)return;setSaving(true);setError('');try{const result=await importPersonnel(preview.rows);setNotice(`Padrón actualizado: ${result.created} fichas nuevas y ${result.updated} existentes.`);setPreview(null);await refresh()}catch(e){setError(e instanceof Error?e.message:'No se pudo importar el padrón.')}finally{setSaving(false)}}
  async function saveCorrection(){if(!selected||!form||saving)return;setSaving(true);setError('');try{await correctPersonnel(selected,form,editReason);setNotice('Ficha corregida y permisos vinculados actualizados.');setSelected(null);setForm(null);onAccessCheck();await refresh()}catch(e){setError(e instanceof Error?e.message:'No se pudo corregir la ficha.')}finally{setSaving(false)}}
- async function decide(action:'approve'|'reject'){if(!review||saving)return;setSaving(true);setError('');try{await reviewPersonnelRequest(review.id,action==='approve'?candidate||null:null,action,reviewReason,identityVerified);setNotice(action==='approve'?'Vinculación aprobada.':'Solicitud rechazada.');setReview(null);onAccessCheck();await refresh()}catch(e){setError(e instanceof Error?e.message:'No se pudo revisar la solicitud.')}finally{setSaving(false)}}
+ async function decide(action:'approve'|'reject'){if(!review||saving)return;setSaving(true);setError('');try{await reviewPersonnelRequest(review.id,action==='approve'?candidate||null:null,action,reviewReason,identityVerified);setNotice(action==='approve'?'Vinculación aprobada.':'Solicitud rechazada.');setReview(null);onAccessCheck();await refresh()}catch(e){
+    const msg = e instanceof Error ? e.message : 'No se pudo revisar la solicitud.';
+    if (msg.includes('dejó de estar pendiente')) {
+      setReview(null);
+      await refresh();
+      setNotice('Esta solicitud ya fue atendida en otro momento.');
+    } else {
+      setError(msg);
+    }
+  }finally{setSaving(false)}}
  async function reopenRejected(){if(!reopen||saving)return;setSaving(true);setError('');try{await reopenPersonnelRequest(reopen.id,reopenReason);setNotice('Solicitud reabierta. La persona puede volver a solicitar vinculación.');setReopen(null);onAccessCheck();await refresh()}catch(e){setError(e instanceof Error?e.message:'No se pudo reabrir la solicitud.')}finally{setSaving(false)}}
  async function attach(){if(!attachPerson||!attachUser||saving)return;setSaving(true);setError('');try{await attachExistingPersonnel(attachPerson,attachUser,attachReason,attachVerified);setNotice('Cuenta existente vinculada al padrón.');setAttachPerson('');setAttachUser('');setAttachReason('');setAttachVerified(false);onAccessCheck();await refresh()}catch(e){setError(e instanceof Error?e.message:'No se pudo vincular la cuenta.')}finally{setSaving(false)}}
  if(demo)return <section className="personnel-admin"><h2>Padrón maestro</h2><p className="hint">La importación y vinculación requieren una sesión de administrador real.</p></section>;
