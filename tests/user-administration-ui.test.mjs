@@ -14,7 +14,7 @@ before(async()=>{
 const pause=()=>new Promise(resolve=>setTimeout(resolve,10));
 async function until(check,message='estado esperado'){for(let i=0;i<250;i++){if(check())return;await pause()}throw new Error('No llegó: '+message)}
 async function setup(role='admin',status='approved',development=false,authenticated=true,options={}){
-  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[];let departments=options.emptyDepartments?[]:[{...department}],departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
+  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[];let departments=options.emptyDepartments?[]:[{...department}],departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
  let registrationRequests=structuredClone(options.registrationRequests||(options.personnelFeature&&role==='admin'?[{auth_user_id:id(2),given_names:'MARÍA',paternal_surname:'QUISPE',maternal_surname:null,dni:null,requested_department_id:department.id,job_title:'Supervisora',claimed_code:'SUP-TEST',requested_role:'supervisor',comments:'Expediente sintético',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:0,submitted_at:'2026-11-15T12:00:00Z'}]:[]));
  if(options.legacy){delete current.approval_status;delete current.revision;delete current.approved_at;delete current.approved_by;}
  let people=[current,createProfile(2,'supervisor','pending'),createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected')];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
@@ -25,7 +25,7 @@ async function setup(role='admin',status='approved',development=false,authentica
  w.__supabase={
   auth:{
    getSession:async()=>{getSessionCalls++;return {data:{session:authenticated?{user:{id:current.id}}:null}}},
-   getUser:async()=>({data:{user:{id:current.id}},error:null}),
+   getUser:async()=>identityError?{data:{user:null},error:identityError}:{data:{user:{id:current.id}},error:null},
    onAuthStateChange:callback=>{
     authCallback=callback;
     const timer=w.setTimeout(()=>callback('INITIAL_SESSION',authenticated?{user:{id:current.id}}:null),options.initialDelayMs||0);
@@ -108,8 +108,22 @@ async function setup(role='admin',status='approved',development=false,authentica
  const fill=async(label,value)=>{const input=[...w.document.querySelectorAll('input,select,textarea')].find(x=>x.getAttribute('aria-label')===label)||[...w.document.querySelectorAll('label.field')].find(x=>x.querySelector('span')?.textContent===label)?.querySelector('input,select,textarea');assert.ok(input,'No existe campo '+label);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  const openAdmin=async()=>{await click('Administración de usuarios');await until(()=>body().includes('1 solicitudes pendientes'))};
  const review=async(email)=>{const row=[...w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes(email));assert.ok(row,email);row.querySelector('button').click();await until(()=>w.document.querySelector('[aria-labelledby="user-review-title"]'));};
- return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
+ return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
 }
+
+test('una falla temporal al verificar la sesión conserva el formulario abierto',async()=>{
+ const ui=await setup('supervisor','approved');try{
+  const tareo=[...ui.w.document.querySelectorAll('.quick-card')].find(button=>button.textContent.includes('Tareo diario'));assert.ok(tareo);tareo.click();await pause();
+  await ui.fill('Detalle de la tarea *','Trabajo en curso');
+  ui.setIdentityError(new Error('Fallo temporal de conexión'));
+  ui.w.dispatchEvent(new ui.w.Event('focus'));
+  await until(()=>ui.body().includes('No se pudo actualizar la verificación de sesión'));
+  assert.ok(ui.w.document.querySelector('.app-shell'));
+  assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal([...ui.w.document.querySelectorAll('textarea')].find(input=>input.placeholder==='Describe lo ejecutado').value,'Trabajo en curso');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
 
 test('el asistente de diagnóstico solo aparece para administrador en desarrollo',async()=>{
  const local=await setup('admin','approved',true);try{await local.openAdmin();assert.ok(local.body().includes('Diagnóstico local de Excel / CSV'));assert.deepEqual(local.errors,[])}finally{local.close()}
