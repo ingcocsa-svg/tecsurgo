@@ -97,7 +97,7 @@ export default function App(){
    const {data:identity,error:identityError}=await withTimeout(client.auth.getUser());
    if(!current())return;if(identityError){invalidSession=identityError.status===401||identityError.name==='AuthSessionMissingError';throw identityError}if(!identity.user||identity.user.id!==session.user.id){invalidSession=true;setProfile(null);clearAccess();throw new Error('No se pudo verificar tu sesión. Vuelve a iniciar sesión con Google.')}
    const {data:user,error:ue}=await withTimeout(client.from('profiles').select('*').eq('id',identity.user.id).maybeSingle());
-   if(!current())return;if(ue)throw ue;if(!user){invalidSession=true;setProfile(null);clearAccess();throw new Error('Tu perfil todavía no está disponible. Actualiza la solicitud.')}
+   if(!current())return;if(ue)throw new Error(ue.message);if(!user){invalidSession=true;setProfile(null);clearAccess();throw new Error('Tu perfil todavía no está disponible. Actualiza la solicitud.')}
    const real=user as Profile;
    if(!real.active||approvalStatus(real)!=='approved'){clearAccess();setProfile(real);setAuthWarning('');setAccessState(approvalStatus(real)==='pending'?'pending':'inactive');return}
    if(checkOnly&&profile?.active&&real.role===profile?.role&&real.department_id===profile?.department_id){setAuthWarning('');return}
