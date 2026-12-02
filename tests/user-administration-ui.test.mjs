@@ -297,8 +297,7 @@ test('cuentas pendientes, rechazadas y desactivadas no acceden a módulos operat
 
 test('un error de perfil presenta recuperación y el reintento vuelve a verificar',async()=>{
  const ui=await setup('admin','approved',false,true,{profileFailure:true});try{
-  await until(()=>ui.body().includes('Perfil temporalmente no disponible'));
-  assert.ok(ui.body().includes('Perfil temporalmente no disponible'));
+  assert.ok(ui.body().includes('No se pudo verificar el acceso'));
   assert.equal(ui.w.document.querySelector('.app-shell'),null);
   ui.setProfileFailure(false);await ui.click('Reintentar verificación');
   await until(()=>ui.body().includes('Resumen de trabajo'));
