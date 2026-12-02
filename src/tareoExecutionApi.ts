@@ -20,7 +20,7 @@ export async function listOwnerActivities(client:SupabaseClient,ownerId:string):
 export async function saveActivities(client:SupabaseClient,records:Report[],actor:Profile):Promise<Report[]>{
  const payload=records.map(record=>{
   const prepared=prepareActivity(record);
-  const error=validateOperationalRecord({...prepared,start_time:null,end_time:null},actor);if(error)throw new Error(error);
+  const error=validateOperationalRecord(prepared,actor);if(error)throw new Error(error);
   return {id:record.id||null,client_request_id:record.client_request_id,expected_revision:record.id?record.record_revision:null,
    work_date:prepared.work_date,jornada_date:prepared.jornada_date,status:prepared.status,execution_start:prepared.execution_start,execution_end:prepared.execution_end,
    unit_name:prepared.unit_name,service_name:prepared.service_name,sst:prepared.sst,task_detail:prepared.task_detail?.trim(),parameter:prepared.parameter,comments:prepared.comments};
