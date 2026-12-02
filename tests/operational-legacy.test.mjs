@@ -8,11 +8,21 @@ import {reviewId as id,reviewUser as user,reviewOwner as owner} from './fixtures
 
 const module={exports:{}};
 new Function('exports','module',ts.transpileModule(fs.readFileSync(new URL('../src/operationalRecords.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(module.exports,module);
-const {saveOperationalRecord}=module.exports;
+const {saveOperationalRecord,validateOperationalRecord}=module.exports;
 const admin=id(1),supervisor=id(2),other=id(3),pending=id(4),A=id(101),B=id(102);
 const db=new PGlite();let historical,teamRecord;
 const actor=(who,role='supervisor',department=A)=>({id:who,role,department_id:department,active:true});
 const draft=(who,department=A)=>({owner_id:who,department_id:department,kind:'tareo',work_date:'2026-11-12',status:'borrador',task_detail:'Validación sintética local',shift:'',start_time:'',end_time:'',duration_minutes:null,crew:null});
+test('tareo v1 valida ejecución real y conserva la validación horaria antigua',()=>{
+ const current={...draft(supervisor),execution_version:1,execution_start:null,execution_end:null};
+ assert.equal(validateOperationalRecord(current,actor(supervisor)),null);
+ assert.equal(validateOperationalRecord({...current,execution_start:'2026-11-12T09:00:00.000Z'},actor(supervisor)),null);
+ assert.match(validateOperationalRecord({...current,status:'enviado'},actor(supervisor)),/Completa el horario real/);
+ assert.equal(validateOperationalRecord({...current,status:'enviado',execution_start:'2026-11-12T09:00:00.000Z',execution_end:'2026-11-12T10:00:00.000Z'},actor(supervisor)),null);
+ assert.match(validateOperationalRecord({...current,execution_start:'fecha-inválida'},actor(supervisor)),/correctamente/);
+ assert.match(validateOperationalRecord({...current,execution_start:'2026-11-12T10:00:00.000Z',execution_end:'2026-11-12T09:00:00.000Z'},actor(supervisor)),/posterior/);
+ assert.match(validateOperationalRecord({...draft(supervisor),start_time:'09:00'},actor(supervisor)),/Completa inicio y fin/);
+});
 function clientFor(who,{denyRead=false}={}){
  const calls=[];return {calls,from(table){assert.equal(table,'work_records');let method='read',payload=null,target=null;
   const q={insert(value){method='insert';payload=value;return q},update(value){method='update';payload=value;return q},eq(column,value){assert.equal(column,'id');target=value;return q},select(){return q},async single(){
