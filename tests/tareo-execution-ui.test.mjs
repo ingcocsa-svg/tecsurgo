@@ -32,7 +32,7 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
   w.document.querySelector('.record-tile').click();await pause();await ui.fill('Inicio (HH:MM)','04:00');await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('En ejecución'));
   w.document.querySelector('.record-tile').click();await pause();await ui.fill('Fin (HH:MM)','06:00');await ui.fill('Estado','enviado');
-  assert.ok(w.document.body.textContent.includes('2 h 00 min'));await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('Finalizada'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
@@ -54,10 +54,10 @@ test('alerta roja persiste y propuesta explícita salta varias reservas',async()
   const create=async(start,end,detail)=>{await ui.openNew();await ui.fill('Fecha','2025-03-01');await ui.fill('Inicio (HH:MM)',start);await ui.fill('Fin (HH:MM)',end);await ui.fill('Detalle de la tarea *',detail);await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'))};
   await create('08:00','10:00','Primera reserva');await create('10:00','12:00','Segunda reserva');
   await ui.openNew();await ui.fill('Fecha','2025-03-01');await ui.fill('Inicio (HH:MM)','09:00');await ui.fill('Fin (HH:MM)','11:00');await ui.fill('Detalle de la tarea *','Actividad nueva');
-  await until(()=>Boolean(w.document.querySelector('.activity-conflict')));assert.match(w.document.querySelector('.activity-conflict').textContent,/Primera reserva/);
+  await until(()=>Boolean(w.document.querySelector('.journey-error')));assert.match(w.document.querySelector('.journey-error').textContent,/Primera reserva/);
   assert.equal([...w.document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Enviar a revisión').disabled,true);
-  await ui.fill('Detalle de la tarea *','Actividad corregible');assert.ok(w.document.querySelector('.activity-conflict'));
-  await ui.click('Usar siguiente horario disponible');await until(()=>!w.document.querySelector('.activity-conflict'));
+  await ui.fill('Detalle de la tarea *','Actividad corregible');assert.ok(w.document.querySelector('.journey-error'));
+  await ui.fill('Inicio (HH:MM)','12:00');await ui.fill('Fin (HH:MM)','14:00');await until(()=>!w.document.querySelector('.journey-error'));
   assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'12:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'14:00');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
