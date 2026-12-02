@@ -53,6 +53,11 @@ test('legado nocturno conserva interpretación del turno al abrirlo sin reescrib
  assert.equal(editor.work_date,'2025-03-02');assert.equal(editor.jornada_date,'2025-03-01');assert.equal(editor.end_date,'2025-03-02');assert.deepEqual(legacy,before);
  assert.equal(prepare(editor).duration_minutes,60);
 });
+test('la jornada agrupa solo actividades del mismo supervisor y fecha, ordenadas por inicio',()=>{
+ const one=prepare({id:'1',start_time:'09:00'}),two=prepare({id:'2',start_time:'07:00'});
+ const otherOwner={...one,id:'3',owner_id:'otro'},otherDay={...one,id:'4',jornada_date:'2025-03-02'};
+ assert.deepEqual(api.journeyActivities([one,otherDay,two,otherOwner],one).map(x=>x.id),['2','1']);
+});
 test('cierre configurable solo simula calendario validado y excepción independiente',()=>{
  assert.deepEqual(closing.previewClosing(closing.defaultClosingConfiguration,'2030-02',[],'s'),{enforced:false,deadline:null,wouldBeClosed:false});
  const days=[1,2,3,4,5,6].map(n=>({date:'2030-03-0'+n,working:![2,3,4].includes(n),validated:true,source:'Calendario sintético'}));
