@@ -91,3 +91,21 @@ export function suggestedStart(records:Report[],draft:Partial<Report>,now=new Da
  for(const occupied of intervals)if(occupied.start<=candidate&&candidate<occupied.end){if(!Number.isFinite(occupied.end))return null;candidate=occupied.end;}
  return peruNow(new Date(candidate));
 }
+
+export function journeyActivities(records:Report[],target:Pick<Report,'owner_id'|'work_date'|'jornada_date'>){
+ const jornada=target.jornada_date||target.work_date;
+ return records.filter(record=>record.kind==='tareo'&&record.owner_id===target.owner_id&&(record.jornada_date||record.work_date)===jornada)
+  .sort((a,b)=>(a.execution_start||a.created_at).localeCompare(b.execution_start||b.created_at));
+}
+export function groupTareoJourneys(records:Report[]){
+ const groups=new Map<string,Report[]>();
+ for(const record of records){const key=`${record.owner_id}|${record.jornada_date||record.work_date}`;groups.set(key,[...(groups.get(key)||[]),record])}
+ return [...groups.values()].map(group=>{
+  const ordered=[...group].sort((a,b)=>(a.execution_start||a.created_at).localeCompare(b.execution_start||b.created_at));
+  const first=ordered[0],last=ordered.at(-1)!;
+  const status:Report['status']=group.some(r=>r.status==='observado')?'observado':group.every(r=>r.status==='aprobado')?'aprobado':group.some(r=>r.status==='enviado')?'enviado':'borrador';
+  return {...first,work_date:first.jornada_date||first.work_date,jornada_date:first.jornada_date||first.work_date,status,
+   task_detail:group.length===1?first.task_detail:`${group.length} actividades en la jornada`,start_time:first.start_time,end_time:last.end_time,
+   execution_end:last.execution_end,duration_minutes:group.reduce((total,row)=>total+(row.duration_minutes||0),0),journey_activity_count:group.length} as Report;
+ });
+}

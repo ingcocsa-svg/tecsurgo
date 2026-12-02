@@ -14,4 +14,9 @@ test('selector de hora acepta 12:00 y 23:59',()=>{assert.equal(minutes('12:00'),
 test('turno nocturno 21:30 a 05:30 suma 480 minutos',()=>{assert.equal(duration('21:30','05:30'),480);assert.equal(formatDuration(480),'8 h 00 min')});
 test('intervalos consecutivos comparten frontera sin solaparse',()=>assert.equal(conflict([base],{kind:'tareo',owner_id:'u1',work_date:'2026-11-12',start_time:'05:30',end_time:'06:30'}),null));
 test('intervalos cruzados detectados',()=>assert.match(conflict([base],{kind:'tareo',owner_id:'u1',work_date:'2026-11-12',start_time:'04:45',end_time:'06:30'}),/Cruce/));
+test('acompañamientos del mismo supervisor no pueden solaparse',()=>{
+ const visit={...base,kind:'acompanamiento',start_time:'08:00',end_time:'10:00',task_detail:'Visita SST'};
+ assert.match(conflict([visit],{kind:'acompanamiento',owner_id:'u1',work_date:'2026-11-12',start_time:'09:30',end_time:'11:00'}),/Cruce/);
+ assert.equal(conflict([visit],{kind:'acompanamiento',owner_id:'u1',work_date:'2026-11-12',start_time:'10:00',end_time:'11:00'}),null);
+});
 test('suggestion inicia en final previo',()=>assert.equal(nextTareoStart([base],'u1','2026-11-12'),'05:30'));
