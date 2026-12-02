@@ -12,8 +12,8 @@ async function setup(){
  const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:4173',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
  w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.fetch=()=>{throw new Error('Sin red en pruebas')};w.eval(code);
- const click=async text=>{const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===text);assert.ok(b,text);b.click();await pause()};
- const fill=async(label,value)=>{const input=w.document.querySelector(`[aria-label="${label}"]`)||[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent===label)?.querySelector('input,textarea,select');assert.ok(input,label);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
+ const click=async text=>{let target=text;if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause()};
+ const fill=async(label,value)=>{const aliases={'Inicio (HH:MM)':'Inicio actividad 1','Fin (HH:MM)':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea'},resolved=aliases[label]||label;const input=w.document.querySelector(`[aria-label="${resolved}"]`)||[...w.document.querySelectorAll('label')].find(l=>l.querySelector('span')?.textContent===resolved)?.querySelector('input,textarea,select');assert.ok(input,resolved);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  await until(()=>w.document.querySelector('.demo-roles'));await click('Supervisor');await until(()=>w.document.querySelector('.app-shell'));
  const openNew=async()=>{const button=[...w.document.querySelectorAll('.quick-card')].find(b=>b.textContent.includes('Tareo diario'))||[...w.document.querySelectorAll('.head-tools button')].find(b=>b.textContent.includes('Nuevo'));assert.ok(button);button.click();await pause()};
  return {w,errors,click,fill,openNew,close:()=>dom.window.close()};
@@ -22,18 +22,18 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
  const ui=await setup();const {w}=ui;
  try{
   await ui.openNew();await ui.fill('Fecha','2025-03-01');
-  assert.equal(w.document.querySelector('[aria-label="Inicio (HH:MM)"]').value,'');assert.equal(w.document.querySelector('input[type="time"]'),null);
+  assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'');assert.equal(w.document.querySelector('input[type="time"]'),null);
   assert.ok(!w.document.body.textContent.includes('Iniciar con hora actual'));
-  const boxes=w.document.querySelectorAll('.planning-options input');assert.ok(boxes.length>=2);boxes[0].click();await pause();boxes[1].click();await pause();
+  await ui.click('Agregar otra actividad');assert.equal(w.document.querySelectorAll('.journey-card').length,2);
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   // Filter list to the planned date; no unrelated demo rows.
   const dateInput=w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(dateInput,'2025-03-01');dateInput.dispatchEvent(new w.Event('input',{bubbles:true}));await pause();
-  assert.equal(w.document.querySelectorAll('.record-tile').length,2);
+  assert.equal(w.document.querySelectorAll('.record-tile').length,1);
   w.document.querySelector('.record-tile').click();await pause();await ui.fill('Inicio (HH:MM)','04:00');await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  assert.equal(w.document.querySelectorAll('.record-tile').length,2);assert.ok(w.document.body.textContent.includes('En ejecución'));
+  assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('En ejecución'));
   w.document.querySelector('.record-tile').click();await pause();await ui.fill('Fin (HH:MM)','06:00');await ui.fill('Estado','enviado');
   assert.ok(w.document.body.textContent.includes('2 h 00 min'));await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  assert.equal(w.document.querySelectorAll('.record-tile').length,2);assert.ok(w.document.body.textContent.includes('Finalizada'));assert.deepEqual(ui.errors,[]);
+  assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('Finalizada'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
 test('envío incompleto conserva el editor y muestra mensaje sin fingir guardado',async()=>{
@@ -45,8 +45,8 @@ test('borrador sin detalle ni horario se guarda sin datos ejecutados',async()=>{
   await until(()=>!ui.w.document.querySelector('[aria-label="Editar registro"]'));
   const dateInput=ui.w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(ui.w.HTMLInputElement.prototype,'value').set.call(dateInput,'2025-07-09');dateInput.dispatchEvent(new ui.w.Event('input',{bubbles:true}));await pause();
   const tile=ui.w.document.querySelector('.record-tile');assert.ok(tile);assert.match(tile.textContent,/Borrador/);assert.match(tile.textContent,/Planificada/);
-  tile.click();await pause();assert.equal(ui.w.document.querySelector('[aria-label="Inicio (HH:MM)"]').value,'');assert.equal(ui.w.document.querySelector('[aria-label="Fin (HH:MM)"]').value,'');
-  assert.match(ui.w.document.querySelector('.execution-fields').textContent,/Registro creado:/);assert.deepEqual(ui.errors,[]);
+  tile.click();await pause();assert.equal(ui.w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'');assert.equal(ui.w.document.querySelector('[aria-label="Fin actividad 1"]').value,'');
+  assert.match(ui.w.document.querySelector('.journey-editor').textContent,/Resumen de jornada/);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
 test('alerta roja persiste y propuesta explícita salta varias reservas',async()=>{
@@ -55,10 +55,10 @@ test('alerta roja persiste y propuesta explícita salta varias reservas',async()
   await create('08:00','10:00','Primera reserva');await create('10:00','12:00','Segunda reserva');
   await ui.openNew();await ui.fill('Fecha','2025-03-01');await ui.fill('Inicio (HH:MM)','09:00');await ui.fill('Fin (HH:MM)','11:00');await ui.fill('Detalle de la tarea *','Actividad nueva');
   await until(()=>Boolean(w.document.querySelector('.activity-conflict')));assert.match(w.document.querySelector('.activity-conflict').textContent,/Primera reserva/);
-  assert.equal([...w.document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Guardar registro').disabled,true);
+  assert.equal([...w.document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Enviar a revisión').disabled,true);
   await ui.fill('Detalle de la tarea *','Actividad corregible');assert.ok(w.document.querySelector('.activity-conflict'));
   await ui.click('Usar siguiente horario disponible');await until(()=>!w.document.querySelector('.activity-conflict'));
-  assert.equal(w.document.querySelector('[aria-label="Inicio (HH:MM)"]').value,'12:00');assert.equal(w.document.querySelector('[aria-label="Fin (HH:MM)"]').value,'14:00');
+  assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'12:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'14:00');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
