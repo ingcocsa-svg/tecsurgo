@@ -33,7 +33,8 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
   assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('En ejecución'));
   w.document.querySelector('.record-tile').click();await pause();await ui.fill('Fin (HH:MM)','06:00');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('Finalizada'));assert.deepEqual(ui.errors,[]);
+  assert.equal(w.document.querySelectorAll('.record-tile').length,1);w.document.querySelector('.record-tile').click();await pause();
+  assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'04:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'06:00');assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
 test('envío incompleto conserva el editor y muestra mensaje sin fingir guardado',async()=>{
