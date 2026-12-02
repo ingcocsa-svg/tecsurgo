@@ -154,7 +154,7 @@ export default function App(){
      const activityDate=activity.work_date===activity.jornada_date?jornadaDate:activity.work_date;
      const activityEndDate=activity.end_date===activity.jornada_date?jornadaDate:activity.end_date;
      const d=prepareActivity({...editor,...activity,work_date:activityDate,end_date:activityEndDate,task_detail:task,kind:'tareo',jornada_date:jornadaDate,status:targetStatus||editor.status||'borrador',owner_id:editor.owner_id||profile.id,department_id:activity.id?activity.department_id:profile.department_id,client_request_id:activity.client_request_id||planningKeys.current.get(key)});
-    const invalid=validateOperationalRecord({...d,start_time:null,end_time:null},profile);if(invalid)throw new Error(invalid);
+    const invalid=validateOperationalRecord(d,profile);if(invalid)throw new Error(invalid);
      return d;
     });
     const validationDrafts=drafts.map(d=>({...d,id:d.id||d.client_request_id!})) as Report[];
