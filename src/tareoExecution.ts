@@ -109,3 +109,7 @@ export function groupTareoJourneys(records:Report[]){
    execution_end:last.execution_end,duration_minutes:group.reduce((total,row)=>total+(row.duration_minutes||0),0),journey_activity_count:group.length} as Report;
  });
 }
+
+export function reconcileTareoRevisionConflict(records:Report[],latest:Report[],pending:Partial<Report>[],ownerId:string){
+ return {records:[...latest,...records.filter(row=>row.kind!=='tareo'||row.owner_id!==ownerId)],reservations:latest,pending};
+}

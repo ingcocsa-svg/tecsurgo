@@ -73,3 +73,14 @@ test('capacidad ausente falla cerrada y guardado no recurre al esquema antiguo',
  assert.equal(await remote.executionAvailable(client),false);
  await assert.rejects(remote.saveActivities(client,[prepare({client_request_id:'test'})],{id:'s',department_id:'d',active:true,role:'supervisor'}),/no instalada/);
 });
+test('conflicto 40001 conserva código, formulario pendiente y adopta revisiones remotas sin reintentar',async()=>{
+ let calls=0;const client={rpc:async()=>{calls++;return {data:null,error:{code:'40001',message:'Otra sesión modificó la actividad.'}}}};
+ const draft=prepare({id:'1',record_revision:2,start_time:'04:00',task_detail:'Cambio local pendiente'});
+ await assert.rejects(remote.saveActivities(client,[draft],{id:'s',department_id:'d',active:true,role:'supervisor'}),error=>remote.isTareoRevisionConflict(error)&&error.code==='40001');
+ await assert.rejects(remote.reviewActivity(client,draft,'observado'),error=>remote.isTareoRevisionConflict(error)&&error.code==='40001');
+ assert.equal(calls,2);
+ const latest={...draft,record_revision:3,task_detail:'Cambio remoto'},other={...draft,id:'2',owner_id:'otro',record_revision:7};
+ const reconciled=api.reconcileTareoRevisionConflict([draft,other],[latest],[draft],'s');
+ assert.equal(reconciled.records.find(x=>x.id==='1').record_revision,3);assert.equal(reconciled.reservations[0].record_revision,3);
+ assert.equal(reconciled.pending[0].record_revision,2);assert.equal(reconciled.pending[0].task_detail,'Cambio local pendiente');assert.equal(reconciled.records.find(x=>x.id==='2').record_revision,7);
+});

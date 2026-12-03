@@ -19,8 +19,8 @@ import {approvalLabels,approvalStatus} from './userAdminPolicy';
 import OperationalModuleFields from './OperationalModuleFields';
 import TareoJourneyFields from './TareoJourneyFields';
 import OperationalRecordHeader from './OperationalRecordHeader';
-import {assessActivity,datePlus,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,peruNow,prepareActivity} from './tareoExecution';
-import {executionAvailable,listOwnerActivities,reviewActivity,saveActivities} from './tareoExecutionApi';
+import {assessActivity,datePlus,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,peruNow,prepareActivity,reconcileTareoRevisionConflict} from './tareoExecution';
+import {executionAvailable,isTareoRevisionConflict,listOwnerActivities,reviewActivity,saveActivities} from './tareoExecutionApi';
 
 type View='inicio'|'tareo'|'salida'|'acompanamiento'|'reportes'|'catalogos'|'personas';
 const statusText:Record<Status,string>={borrador:'Borrador',enviado:'Enviado',aprobado:'Aprobado',observado:'Observado'};
@@ -66,6 +66,7 @@ export default function App(){
  const [executionEnabled,setExecutionEnabled]=useState(false),[planningTasks,setPlanningTasks]=useState<string[]>([]);
  const [journeyActivities,setJourneyActivities]=useState<Partial<Report>[]>([]);
  const [reservationRecords,setReservationRecords]=useState<Report[]>([]),[reservationState,setReservationState]=useState<'loading'|'ready'|'error'>('loading'),[reservationError,setReservationError]=useState(''),[reservationOwner,setReservationOwner]=useState('');
+ const [executionConflict,setExecutionConflict]=useState<{ownerId:string;latest:Report[]}|null>(null);
  const planningKeys=useRef(new Map<string,string>());const savingActivity=useRef(false);
  const executionReady=demoMode||executionEnabled;
  useEffect(()=>{
@@ -143,8 +144,31 @@ export default function App(){
  try{const saved=await saveOperationalRecord(supabase,d,profile);setRecords(prev=>[saved,...prev.filter(r=>r.id!==saved.id)]);setNotice(`Registro guardado y leído en Supabase. ID: ${saved.id}`);setEditor(null);discardDraft();await load()}catch(e){setError(e instanceof Error?e.message:'No se pudo confirmar el guardado en Supabase.')}finally{setBusy(false)}}
  async function saveCatalog(){if(!catalogEditor||!isAdmin)return;const item={...catalogEditor,name:catalogEditor.name?.trim(),kind:catalogEditor.kind||'actividad',active:catalogEditor.active??true};if(!item.name)return setError('Indica el nombre del catálogo.');if(demoMode){const saved={...item,id:item.id||crypto.randomUUID(),department_id:item.department_id??null} as Catalog;setCatalog(prev=>[saved,...prev.filter(c=>c.id!==saved.id)]);setCatalogEditor(null);setNotice('Catálogo actualizado en demostración (solo temporal).');return}if(!supabase)return; const {error:e}=await supabase.from('catalog_items').upsert(item).select('id').single();if(e)setError(e.message);else{setCatalogEditor(null);setNotice('Catálogo actualizado.');await load()}}
 
+ async function captureExecutionConflict(ownerId:string){
+  if(!supabase)return;
+  try{
+   const latest=await listOwnerActivities(supabase,ownerId);
+   setReservationRecords(latest);setReservationOwner(ownerId);setReservationState('ready');
+   setRecords(previous=>reconcileTareoRevisionConflict(previous,latest,journeyActivities,ownerId).records);
+   setExecutionConflict({ownerId,latest});
+   setError('Otra sesión modificó este registro. Conservamos tus cambios, pero debes cargar la versión actual antes de volver a guardar.');
+  }catch(reason){
+   setReservationState('error');setReservationError(reason instanceof Error?reason.message:'No se pudo cargar la versión actualizada.');
+   setExecutionConflict({ownerId,latest:[]});
+   setError('Otra sesión modificó este registro. Tus cambios siguen en el formulario, pero no se pudo cargar la versión actual.');
+  }
+ }
+ function discardConflictedChanges(){
+  if(!executionConflict||!editor)return;
+  const current=executionConflict.latest.find(row=>row.id===editor.id);
+  if(!current){setEditor(null);setJourneyActivities([]);setExecutionConflict(null);setError('');return}
+  const jornada=current.jornada_date||current.work_date;
+  const grouped=groupJourneyActivities(executionConflict.latest,current).map(editActivity);
+  setJourneyActivities(grouped);setEditor({...editActivity(current),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});
+  setExecutionConflict(null);setError('');setNotice('Se descartaron tus cambios y se cargó la versión actualizada.');
+ }
  async function saveExecution(targetStatus?:Status){
-  if(!editor||!profile||savingActivity.current)return;setError('');savingActivity.current=true;setBusy(true);
+  if(!editor||!profile||savingActivity.current)return;if(executionConflict){setError('Carga la versión actualizada antes de volver a guardar.');return}setError('');savingActivity.current=true;setBusy(true);
   try{
     const source=journeyActivities.length?journeyActivities:[editor];
     const drafts=source.map((activity,index)=>{
@@ -170,10 +194,10 @@ export default function App(){
    if(demoMode)saved=drafts.map(d=>({...d,id:d.id||d.client_request_id!,record_revision:(d.record_revision??-1)+1,updated_at:new Date().toISOString(),created_at:d.created_at||new Date().toISOString()}));
    else{if(!supabase)throw new Error('Supabase no está configurado.');saved=await saveActivities(supabase,drafts,profile)}
     setRecords(prev=>[...saved,...prev.filter(r=>!saved.some(d=>d.id===r.id))]);setDate(saved[0].jornada_date||saved[0].work_date);setScope('dia');setNotice(demoMode?'Guardado en modo demostración (solo temporal).':`${saved.length} actividades de la jornada confirmadas en Supabase.`);setEditor(null);setJourneyActivities([]);discardDraft();if(!demoMode)await load();
-  }catch(e){const message=e instanceof Error?e.message:'No se pudo confirmar el guardado.';setError(message);if(!demoMode&&supabase&&message.includes('Cruce de horario')){void listOwnerActivities(supabase,editor.owner_id||profile.id).then(rows=>{setReservationRecords(rows);setReservationState('ready')}).catch(reason=>{setReservationState('error');setReservationError(reason instanceof Error?reason.message:'No se pudo actualizar la consulta')})}}finally{setBusy(false);savingActivity.current=false}
+  }catch(e){const message=e instanceof Error?e.message:'No se pudo confirmar el guardado.';if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(editor.owner_id||profile.id);else{setError(message);if(!demoMode&&supabase&&message.includes('Cruce de horario')){void listOwnerActivities(supabase,editor.owner_id||profile.id).then(rows=>{setReservationRecords(rows);setReservationState('ready')}).catch(reason=>{setReservationState('error');setReservationError(reason instanceof Error?reason.message:'No se pudo actualizar la consulta')})}}}finally{setBusy(false);savingActivity.current=false}
  }
  async function approve(r:Report,newStatus:Status){
-  if(busy)return;setError('');setBusy(true);
+  if(busy)return;if(executionConflict){setError('Carga la versión actualizada antes de revisar el registro.');return}setError('');setBusy(true);
   try{
    if(r.kind==='tareo'&&executionReady){
     const revised={...editActivity(r),status:newStatus} as Report;prepareActivity(revised);
@@ -182,10 +206,10 @@ export default function App(){
    }else if(demoMode)setRecords(p=>p.map(x=>x.id===r.id?{...x,status:newStatus}:x));
    else{if(!supabase)throw new Error('Supabase no está configurado.');const {error:e}=await supabase.from('work_records').update({status:newStatus}).eq('id',r.id);if(e)throw e;await load()}
    setEditor(null);
-  }catch(e){setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}finally{setBusy(false)}
+  }catch(e){if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(r.owner_id);else setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}finally{setBusy(false)}
  }
- function openEditor(r:Report){planningKeys.current.clear();setPlanningTasks([]);if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(records,r).map(editActivity);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});}else{setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')}
- function newEditor(kind:Kind){if(!profile)return;const e=blank(kind,date,profile.id,profile.department_id);planningKeys.current.clear();setPlanningTasks([]);if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}else setJourneyActivities([]);setEditor(e);setError('')}
+ function openEditor(r:Report){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(records,r).map(editActivity);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});}else{setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')}
+ function newEditor(kind:Kind){if(!profile)return;const e=blank(kind,date,profile.id,profile.department_id);planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}else setJourneyActivities([]);setEditor(e);setError('')}
  const nav:[View,string,typeof Activity][]=[['inicio','Inicio',LayoutDashboard],['tareo','Tareo diario',Clock3],['salida','Salidas',Truck],['acompanamiento','Acompañamiento',Users],['reportes','Reportes',BarChart3]];
  const pendingCount=profiles.filter(p=>approvalStatus(p)==='pending').length;
  if(isAdmin)nav.push(['catalogos','Catálogos',Settings2],['personas','Administración de usuarios',ShieldCheck]);
@@ -205,7 +229,7 @@ export default function App(){
  {editor.kind==='tareo'&&executionReady
   ?<TareoJourneyFields header={editor} activities={journeyActivities} records={reservationReady?reservationRecords:records} catalog={catalog} onChange={setJourneyActivities} reservationReady={reservationReady}/>
   :<OperationalModuleFields value={editor} records={records} catalog={catalog} onChange={setEditor} executionReady={executionReady} reservationRecords={reservationReady?reservationRecords:[]} planningTasks={planningTasks} onPlanningChange={setPlanningTasks} validation={activityCheck} reservationState={reservationReady?'ready':reservationState} reservationError={reservationError}/>}
- </fieldset>{authWarning&&<div className="validation" role="status">{authWarning}<button className="btn light" onClick={()=>void load(true)}>Reintentar</button><button aria-label="Cerrar aviso" onClick={()=>setAuthWarning('')}><X size={16}/></button></div>}{error&&<div className="validation">{error}</div>}{editor.id&&(isAdmin||isJefe)&&<div className="review-actions"><button className="btn good" disabled={busy} onClick={()=>void approve(editor as Report,'aprobado')}>Aprobar</button><button className="btn light" disabled={busy} onClick={()=>void approve(editor as Report,'observado')}>Observar</button></div>}</div><div className="drawer-footer"><button className="btn subtle" onClick={()=>{setEditor(null);setJourneyActivities([])}}>Cancelar</button>{!editorDetailsReadOnly&&<div className="editor-save-actions"><button className="btn light" disabled={busy} onClick={()=>void saveReport('borrador')}>Guardar borrador</button><button className="btn primary" disabled={busy||(editor.kind==='tareo'&&executionReady&&!reservationReady)} onClick={()=>void saveReport('enviado')}><Check size={17}/> Enviar a revisión</button></div>}</div></section></div>}
+ </fieldset>{authWarning&&<div className="validation" role="status">{authWarning}<button className="btn light" onClick={()=>void load(true)}>Reintentar</button><button aria-label="Cerrar aviso" onClick={()=>setAuthWarning('')}><X size={16}/></button></div>}{error&&<div className="validation">{error}{executionConflict&&<button className="btn light" disabled={!executionConflict.latest.length} onClick={discardConflictedChanges}>Descartar mis cambios y cargar versión actualizada</button>}</div>}{editor.id&&(isAdmin||isJefe)&&<div className="review-actions"><button className="btn good" disabled={busy||Boolean(executionConflict)} onClick={()=>void approve(editor as Report,'aprobado')}>Aprobar</button><button className="btn light" disabled={busy||Boolean(executionConflict)} onClick={()=>void approve(editor as Report,'observado')}>Observar</button></div>}</div><div className="drawer-footer"><button className="btn subtle" onClick={()=>{setEditor(null);setJourneyActivities([]);setExecutionConflict(null)}}>Cancelar</button>{!editorDetailsReadOnly&&<div className="editor-save-actions"><button className="btn light" disabled={busy||Boolean(executionConflict)} onClick={()=>void saveReport('borrador')}>Guardar borrador</button><button className="btn primary" disabled={busy||Boolean(executionConflict)||(editor.kind==='tareo'&&executionReady&&!reservationReady)} onClick={()=>void saveReport('enviado')}><Check size={17}/> Enviar a revisión</button></div>}</div></section></div>}
  {catalogEditor&&<div className="overlay"><section className="mini-modal"><div className="modal-title"><h2>Catálogo</h2><IconButton title="Cerrar" onClick={()=>setCatalogEditor(null)}><X/></IconButton></div><Field title="Tipo"><select value={catalogEditor.kind||'actividad'} onChange={e=>setCatalogEditor({...catalogEditor,kind:e.target.value})}>{['actividad','unidad','servicio','contratista','capataz','turno'].map(s=><option key={s}>{s}</option>)}</select></Field><Field title="Nombre"><input value={catalogEditor.name||''} onChange={e=>setCatalogEditor({...catalogEditor,name:e.target.value})}/></Field><Field title="Departamento"><select value={catalogEditor.department_id||''} onChange={e=>setCatalogEditor({...catalogEditor,department_id:e.target.value||null})}><option value="">Todos</option>{deps.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></Field><Field title="Estado"><select value={catalogEditor.active?'activo':'inactivo'} onChange={e=>setCatalogEditor({...catalogEditor,active:e.target.value==='activo'})}><option value="activo">Activo</option><option value="inactivo">Inactivo</option></select></Field><button className="btn primary full" onClick={()=>void saveCatalog()}>Guardar catálogo</button></section></div>}
 
  </div>

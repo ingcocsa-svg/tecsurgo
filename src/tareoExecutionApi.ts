@@ -3,6 +3,14 @@ import type {Profile,Report} from './types';
 import {validateOperationalRecord} from './operationalRecords';
 import {prepareActivity} from './tareoExecution';
 
+export class TareoExecutionApiError extends Error{
+ constructor(message:string,public readonly code?:string){super(message);this.name='TareoExecutionApiError'}
+}
+export function isTareoRevisionConflict(error:unknown):error is TareoExecutionApiError{
+ return error instanceof TareoExecutionApiError&&error.code==='40001';
+}
+function throwRpcError(error:{message:string;code?:string}):never{throw new TareoExecutionApiError(error.message,error.code)}
+
 export async function executionAvailable(client:SupabaseClient){
  try{const {data,error}=await client.rpc('tareo_execution_status');return !error&&data===1}catch{return false}
 }
@@ -26,13 +34,13 @@ export async function saveActivities(client:SupabaseClient,records:Report[],acto
    unit_name:prepared.unit_name,service_name:prepared.service_name,sst:prepared.sst,task_detail:prepared.task_detail?.trim(),parameter:prepared.parameter,comments:prepared.comments};
  });
  const {data,error}=await client.rpc('save_tareo_activities',{p_records:payload});
- if(error)throw new Error(error.message);
+ if(error)throwRpcError(error);
  if(!Array.isArray(data)||data.length!==records.length||data.some(r=>!r.id||r.execution_version!==1))throw new Error('No se pudo confirmar el guardado. Actualiza la consulta antes de reintentar.');
  return data as Report[];
 }
 export async function reviewActivity(client:SupabaseClient,record:Report,status:'aprobado'|'observado'){
  const {data,error}=await client.rpc('review_tareo_activity',{p_id:record.id,p_status:status,p_expected_revision:record.record_revision});
- if(error)throw new Error(error.message);
+ if(error)throwRpcError(error);
  if(!data?.id)throw new Error('No se pudo confirmar la revisión. Actualiza la consulta.');
  return data as Report;
 }
