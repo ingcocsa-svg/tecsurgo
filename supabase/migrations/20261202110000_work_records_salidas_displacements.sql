@@ -1,0 +1,67 @@
+-- Add multiple displacements to the existing production work_records model.
+-- Patch the exact authorization function already attached to the production trigger,
+-- preserving every existing validation and ACL.
+begin;
+set local lock_timeout='5s';
+set local statement_timeout='120s';
+
+do $preflight$
+declare function_oid oid; source text; new_crew_count integer; old_crew_count integer;
+begin
+ if to_regclass('public.work_records') is null then raise exception 'Falta public.work_records' using errcode='55000';end if;
+ if to_regnamespace('tareo_private') is null or to_regprocedure('tareo_private.prevent_unauthorized_record_change()') is null then
+  raise exception 'Falta tareo_private.prevent_unauthorized_record_change()' using errcode='55000';
+ end if;
+ select p.oid,p.prosrc into function_oid,source
+ from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='tareo_private' and p.proname='prevent_unauthorized_record_change'
+  and p.pronargs=0 and p.prorettype='trigger'::regtype and not p.proretset and p.prosecdef
+  and 'search_path=""'=any(coalesce(p.proconfig,array[]::text[]));
+ if function_oid is null then raise exception 'La función de autorización no coincide con la firma segura esperada' using errcode='55000';end if;
+ if not exists(select 1 from pg_trigger t where t.tgrelid='public.work_records'::regclass
+  and t.tgname='record_write_authorization' and not t.tgisinternal and t.tgenabled='O'
+  and t.tgfoid=function_oid and t.tgtype=23 and t.tgqual is null and t.tgnargs=0) then
+  raise exception 'El trigger record_write_authorization no usa la función privada esperada' using errcode='55000';
+ end if;
+ select count(*) into new_crew_count from regexp_matches(source,'\mnew\.crew\M','gi');
+ select count(*) into old_crew_count from regexp_matches(source,'\mold\.crew\M','gi');
+ if source ~* '\m(new|old)\.displacements\M' or new_crew_count<>1 or old_crew_count<>1 then
+  raise exception 'La comparación operativa cambió; revisar manualmente antes de aplicar' using errcode='55000';
+ end if;
+end;
+$preflight$;
+
+alter table public.work_records add column if not exists displacements jsonb not null default '[]'::jsonb;
+do $constraint$
+begin
+ if not exists(select 1 from pg_constraint where conrelid='public.work_records'::regclass
+  and conname='work_records_displacements_array' and contype='c') then
+  alter table public.work_records add constraint work_records_displacements_array check(jsonb_typeof(displacements)='array');
+ end if;
+end;
+$constraint$;
+
+do $patch_function$
+declare definition text; patched text;
+begin
+ select pg_get_functiondef('tareo_private.prevent_unauthorized_record_change()'::regprocedure) into definition;
+ patched:=regexp_replace(definition,'\mnew\.crew\M','new.crew,new.displacements','gi');
+ patched:=regexp_replace(patched,'\mold\.crew\M','old.crew,old.displacements','gi');
+ if patched=definition then raise exception 'No se pudo incorporar displacements a la función de autorización' using errcode='55000';end if;
+ execute patched;
+end;
+$patch_function$;
+
+do $postcheck$
+begin
+ if not exists(select 1 from pg_trigger t where t.tgrelid='public.work_records'::regclass
+  and t.tgname='record_write_authorization' and t.tgfoid='tareo_private.prevent_unauthorized_record_change()'::regprocedure
+  and not t.tgisinternal and t.tgenabled='O' and t.tgtype=23 and t.tgqual is null and t.tgnargs=0) or
+  (select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure) !~* '\mnew\.displacements\M' or
+  (select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure) !~* '\mold\.displacements\M' then
+  raise exception 'No se confirmó la protección de desplazamientos' using errcode='55000';
+ end if;
+end;
+$postcheck$;
+
+commit;

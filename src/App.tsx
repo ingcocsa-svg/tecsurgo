@@ -6,7 +6,7 @@ import ExcelJS from 'exceljs';
 import {supabase,configured} from './supabase';
 import type {Catalog,Department,Kind,Profile,Report,Role,Status} from './types';
 import {labels,roles} from './types';
-import {blank,conflict,day,duration,formatDuration,hhmm} from './utils';
+import {blank,conflict,day,duration,formatDuration,hhmm,salidaDisplacements} from './utils';
 import UserAdministration from './UserAdministration';
 import DepartmentAdministration from './DepartmentAdministration';
 import PersonnelAdministration from './PersonnelAdministration';
@@ -184,7 +184,7 @@ export default function App(){
    setEditor(null);
   }catch(e){setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}finally{setBusy(false)}
  }
- function openEditor(r:Report){planningKeys.current.clear();setPlanningTasks([]);if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(records,r).map(editActivity);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});}else{setJourneyActivities([]);setEditor({...r})}setError('')}
+ function openEditor(r:Report){planningKeys.current.clear();setPlanningTasks([]);if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(records,r).map(editActivity);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});}else{setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')}
  function newEditor(kind:Kind){if(!profile)return;const e=blank(kind,date,profile.id,profile.department_id);planningKeys.current.clear();setPlanningTasks([]);if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}else setJourneyActivities([]);setEditor(e);setError('')}
  const nav:[View,string,typeof Activity][]=[['inicio','Inicio',LayoutDashboard],['tareo','Tareo diario',Clock3],['salida','Salidas',Truck],['acompanamiento','Acompañamiento',Users],['reportes','Reportes',BarChart3]];
  const pendingCount=profiles.filter(p=>approvalStatus(p)==='pending').length;

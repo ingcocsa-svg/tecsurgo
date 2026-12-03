@@ -10,7 +10,7 @@ const module={exports:{}};
 new Function('exports','module',ts.transpileModule(fs.readFileSync(new URL('../src/operationalRecords.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(module.exports,module);
 const {saveOperationalRecord,validateOperationalRecord}=module.exports;
 const admin=id(1),supervisor=id(2),other=id(3),pending=id(4),A=id(101),B=id(102);
-const db=new PGlite();let historical,teamRecord;
+const db=new PGlite();let historical,teamRecord,authorizationSourceBefore;
 const actor=(who,role='supervisor',department=A)=>({id:who,role,department_id:department,active:true});
 const draft=(who,department=A)=>({owner_id:who,department_id:department,kind:'tareo',work_date:'2026-11-12',status:'borrador',task_detail:'Validación sintética local',shift:'',start_time:'',end_time:'',duration_minutes:null,crew:null});
 test('tareo v1 valida ejecución real y conserva la validación horaria antigua',()=>{
@@ -56,6 +56,9 @@ before(async()=>{
   assert.equal(actual.polcmd,{SELECT:'r',INSERT:'a',UPDATE:'w'}[policy.cmd]);assert.equal(actual.polpermissive,true);
   await db.exec(`alter policy ${policy.policyname} on public.${policy.tablename} to authenticated${policy.qual?' using ('+policy.qual+')':''}${policy.with_check?' with check ('+policy.with_check+')':''}`);
  }
+ await db.exec('alter function public.prevent_unauthorized_record_change() set schema tareo_private');
+ authorizationSourceBefore=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
+ await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261202110000_work_records_salidas_displacements.sql',import.meta.url),'utf8'));
  await db.exec('grant select,insert,update on all tables in schema public to authenticated');
  await owner(db,"insert into public.departments(id,name) values($1,'Área A local'),($2,'Área B local')",[A,B]);
  for(const n of [1,2,3,4])await owner(db,'insert into auth.users values($1,$2,$3)',[id(n),`legado${n}@example.invalid`,{full_name:'Prueba de compatibilidad local'}]);
@@ -137,4 +140,30 @@ test('el inventario operativo de solo lectura funciona sin instalar administraci
  const state=result.find(r=>r.fields.some(f=>f.name==='administration_rpc_installed')).rows[0];
  assert.equal(state.administration_rpc_installed,false);assert.equal(state.administration_columns_installed,false);
  assert.equal((await owner(db,'select 1 as ok')).rows[0].ok,1);
+});
+
+test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que un jefe altere los ajenos',async()=>{
+ const authorization=(await owner(db,"select n.nspname,p.prosrc from pg_trigger t join pg_proc p on p.oid=t.tgfoid join pg_namespace n on n.oid=p.pronamespace where t.tgrelid='public.work_records'::regclass and t.tgname='record_write_authorization'")).rows[0];
+ assert.equal(authorization.nspname,'tareo_private');
+ assert.equal(authorization.prosrc.replaceAll(',new.displacements','').replaceAll(',old.displacements',''),authorizationSourceBefore);
+ assert.equal((await owner(db,"select count(*)::int n from pg_constraint where conrelid='public.work_records'::regclass and conname='work_records_displacements_array'")).rows[0].n,1);
+ const movements=[
+  {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'Tráfico ligero'},
+  {scheduled_time:'10:00',start_time:'10:00',end_time:'10:45',incidents:''},
+  {scheduled_time:'13:15',start_time:'13:25',end_time:'14:05',incidents:'Acceso reprogramado'},
+ ];
+ const salida={...draft(other,B),kind:'salida',contractor:'Contratista local',sst:'SST-LOCAL',task_detail:'Tres frentes operativos',displacements:movements};
+ const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
+ assert.deepEqual(saved.displacements,movements);
+ assert.equal(saved.start_time,'07:35:00');assert.equal(saved.end_time,'08:10:00');
+ assert.deepEqual((await owner(db,"select new_data->'displacements' displacements from public.record_audit where record_id=$1 and action='INSERT'",[saved.id])).rows[0].displacements,movements);
+ const reopened=(await user(db,other,'select * from public.work_records where id=$1',[saved.id])).rows[0];
+ assert.deepEqual(reopened.displacements,movements);
+ reopened.work_date=reopened.work_date instanceof Date?reopened.work_date.toISOString().slice(0,10):reopened.work_date;
+ const edited=[{...movements[0],incidents:'Tráfico intenso'},movements[2]];
+ const revised=await saveOperationalRecord(clientFor(other),{...reopened,displacements:edited},actor(other,'supervisor',B));
+ assert.equal(revised.displacements.length,2);assert.equal(revised.displacements[0].incidents,'Tráfico intenso');assert.deepEqual(revised.displacements[1],movements[2]);
+ await owner(db,"update public.profiles set role='jefe',department_id=$1,active=true where id=$2",[B,supervisor]);
+ await assert.rejects(user(db,supervisor,"update public.work_records set displacements='[]'::jsonb where id=$1",[saved.id]),/solo puede revisar el estado/i);
+ assert.deepEqual((await owner(db,'select displacements from public.work_records where id=$1',[saved.id])).rows[0].displacements,edited);
 });

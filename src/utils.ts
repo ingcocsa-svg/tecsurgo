@@ -1,4 +1,4 @@
-import type {Report,Kind} from './types';
+import type {Displacement,Report,Kind} from './types';
 export function day(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 export function minutes(t:string|null){if(!t)return null;const m=t.match(/^(\d\d):(\d\d)/);return m?Number(m[1])*60+Number(m[2]):null}
 export function duration(a:string|null,b:string|null){const x=minutes(a),y=minutes(b);return x===null||y===null?null:(y-x+1440)%1440}
@@ -16,4 +16,10 @@ export function conflict(records:Report[], draft:Partial<Report>):string|null{
  return null;
 }
 export const emptyCrew=()=>({capataz:1,operario:0,conductor:0,empalmador:0,conductor_grua:0,tecnico:0,ayudante:0,otro:0});
-export function blank(kind:Kind,date:string,owner:string,dept:string|null):Partial<Report>{return {kind,owner_id:owner,department_id:dept,work_date:date,status:'borrador',shift:'',unit_name:'',service_name:'',sst:'',contractor:'',foreman:'',task_detail:'',parameter:'A',start_time:'',end_time:'',comments:'',crew:emptyCrew()}}
+export const emptyDisplacement=():Displacement=>({scheduled_time:'',start_time:'',end_time:'',incidents:''});
+export function salidaDisplacements(record:Partial<Report>):Displacement[]{
+ if(Array.isArray(record.displacements)&&record.displacements.length)return record.displacements.map(item=>({scheduled_time:item.scheduled_time||'',start_time:item.start_time||'',end_time:item.end_time||'',incidents:item.incidents||''}));
+ if(record.start_time||record.end_time||record.comments)return [{scheduled_time:'',start_time:record.start_time||'',end_time:record.end_time||'',incidents:record.comments||''}];
+ return [emptyDisplacement()];
+}
+export function blank(kind:Kind,date:string,owner:string,dept:string|null):Partial<Report>{return {kind,owner_id:owner,department_id:dept,work_date:date,status:'borrador',shift:'',unit_name:'',service_name:'',sst:'',contractor:'',foreman:'',task_detail:'',parameter:'A',start_time:'',end_time:'',comments:'',crew:emptyCrew(),...(kind==='salida'?{displacements:[emptyDisplacement()]}:{})}}
