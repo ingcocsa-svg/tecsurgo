@@ -11,17 +11,19 @@ async function until(predicate){for(let n=0;n<150;n++){if(predicate())return;awa
 async function setup(){
  const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:4173',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
- w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.fetch=()=>{throw new Error('Sin red en pruebas')};w.eval(code);
+ w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.structuredClone=structuredClone;w.fetch=()=>{throw new Error('Sin red en pruebas')};w.eval(code);
  const click=async text=>{let target=text;if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause()};
  const fill=async(label,value)=>{const aliases={'Inicio (HH:MM)':'Inicio actividad 1','Fin (HH:MM)':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea'},resolved=aliases[label]||label;const input=w.document.querySelector(`[aria-label="${resolved}"]`)||[...w.document.querySelectorAll('label')].find(l=>l.querySelector('span')?.textContent===resolved)?.querySelector('input,textarea,select');assert.ok(input,resolved);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  await until(()=>w.document.querySelector('.demo-roles'));await click('Supervisor');await until(()=>w.document.querySelector('.app-shell'));
  const openNew=async()=>{const button=[...w.document.querySelectorAll('.quick-card')].find(b=>b.textContent.includes('Tareo diario'))||[...w.document.querySelectorAll('.head-tools button')].find(b=>b.textContent.includes('Nuevo'));assert.ok(button);button.click();await pause()};
- return {w,errors,click,fill,openNew,close:()=>dom.window.close()};
+ const openFirstRecord=async()=>{const tile=w.document.querySelector('.record-tile');assert.ok(tile);tile.click();await until(()=>w.document.querySelector('[aria-label="Editar registro"]')&&w.document.querySelector('[aria-label="Inicio actividad 1"]'))};
+ return {w,errors,click,fill,openNew,openFirstRecord,close:()=>dom.window.close()};
 }
 test('una pantalla planifica varias actividades y completa el mismo registro retroactivo',async()=>{
  const ui=await setup();const {w}=ui;
  try{
-  await ui.openNew();await ui.fill('Fecha','2025-03-01');
+ await ui.openNew();await ui.fill('Fecha','2025-03-01');
+  await until(()=>w.document.querySelector('[aria-label="Inicio actividad 1"]'));
   assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'');assert.equal(w.document.querySelector('input[type="time"]'),null);
   assert.ok(!w.document.body.textContent.includes('Iniciar con hora actual'));
   await ui.click('Agregar otra actividad');assert.equal(w.document.querySelectorAll('.journey-card').length,2);
@@ -29,11 +31,12 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
   // Filter list to the planned date; no unrelated demo rows.
   const dateInput=w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(dateInput,'2025-03-01');dateInput.dispatchEvent(new w.Event('input',{bubbles:true}));await pause();
   assert.equal(w.document.querySelectorAll('.record-tile').length,1);
-  w.document.querySelector('.record-tile').click();await pause();await ui.fill('Inicio (HH:MM)','04:00');await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openFirstRecord();await ui.fill('Inicio (HH:MM)','04:00');await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('En ejecución'));
-  w.document.querySelector('.record-tile').click();await pause();await ui.fill('Fin (HH:MM)','06:00');
+  await ui.openFirstRecord();await ui.fill('Fin (HH:MM)','06:00');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  assert.equal(w.document.querySelectorAll('.record-tile').length,1);w.document.querySelector('.record-tile').click();await pause();
+  assert.equal(w.document.querySelectorAll('.record-tile').length,1);await ui.openFirstRecord();
+  await until(()=>w.document.querySelector('[aria-label="Inicio actividad 1"]')&&w.document.querySelector('[aria-label="Fin actividad 1"]'));
   assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'04:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'06:00');assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
@@ -46,7 +49,7 @@ test('borrador sin detalle ni horario se guarda sin datos ejecutados',async()=>{
   await until(()=>!ui.w.document.querySelector('[aria-label="Editar registro"]'));
   const dateInput=ui.w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(ui.w.HTMLInputElement.prototype,'value').set.call(dateInput,'2025-07-09');dateInput.dispatchEvent(new ui.w.Event('input',{bubbles:true}));await pause();
   const tile=ui.w.document.querySelector('.record-tile');assert.ok(tile);assert.match(tile.textContent,/Borrador/);assert.match(tile.textContent,/Planificada/);
-  tile.click();await pause();assert.equal(ui.w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'');assert.equal(ui.w.document.querySelector('[aria-label="Fin actividad 1"]').value,'');
+  await ui.openFirstRecord();assert.equal(ui.w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'');assert.equal(ui.w.document.querySelector('[aria-label="Fin actividad 1"]').value,'');
   assert.match(ui.w.document.querySelector('.journey-editor').textContent,/Resumen de jornada/);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });

@@ -113,3 +113,36 @@ export function groupTareoJourneys(records:Report[]){
 export function reconcileTareoRevisionConflict(records:Report[],latest:Report[],pending:Partial<Report>[],ownerId:string){
  return {records:[...latest,...records.filter(row=>row.kind!=='tareo'||row.owner_id!==ownerId)],reservations:latest,pending};
 }
+
+const mergeableActivityFields=(['work_date','jornada_date','end_date','status','unit_name','service_name','sst','task_detail','parameter','comments','start_time','end_time'] as const) satisfies readonly (keyof Report)[];
+const sameValue=(left:unknown,right:unknown)=>Object.is(left,right);
+export type TareoMergeConflict={id:string;fields:string[];deleted:boolean};
+export type TareoMergeResult={merged:Partial<Report>[];changed:Partial<Report>[];conflicts:TareoMergeConflict[]};
+
+// Three-way merge: the opening snapshot is the common ancestor. Server-owned
+// fields always come from the latest row and only actual local differences are saved.
+export function mergeTareoActivities(original:Partial<Report>[],pending:Partial<Report>[],latest:Partial<Report>[]):TareoMergeResult{
+ const baseById=new Map(original.filter(row=>row.id).map(row=>[row.id!,row]));
+ const latestById=new Map(latest.filter(row=>row.id).map(row=>[row.id!,row]));
+ const merged:Partial<Report>[]=[],changed:Partial<Report>[]=[],conflicts:TareoMergeConflict[]=[];
+ for(const local of pending){
+  if(!local.id){merged.push(local);changed.push(local);continue}
+  const base=baseById.get(local.id),remote=latestById.get(local.id);
+  if(base&&!remote){conflicts.push({id:local.id,fields:[],deleted:true});continue}
+  if(!base||!remote){conflicts.push({id:local.id,fields:[],deleted:false});continue}
+  const result:Partial<Report>={...remote};const conflicting:string[]=[];
+  for(const field of mergeableActivityFields){
+   const localChanged=!sameValue(local[field],base[field]);
+   const remoteChanged=!sameValue(remote[field],base[field]);
+   if(localChanged&&remoteChanged&&!sameValue(local[field],remote[field]))conflicting.push(field);
+   else if(localChanged)(result as Record<string,unknown>)[field]=local[field];
+  }
+  if(conflicting.length){conflicts.push({id:local.id,fields:conflicting,deleted:false});continue}
+  result.record_revision=remote.record_revision;
+  merged.push(result);
+  if(mergeableActivityFields.some(field=>!sameValue(result[field],remote[field])))changed.push(result);
+ }
+ const known=new Set(pending.map(row=>row.id).filter(Boolean));
+ for(const remote of latest)if(remote.id&&!known.has(remote.id)&&!baseById.has(remote.id))merged.push(remote);
+ return {merged,changed,conflicts};
+}

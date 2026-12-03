@@ -19,7 +19,7 @@ import {approvalLabels,approvalStatus} from './userAdminPolicy';
 import OperationalModuleFields from './OperationalModuleFields';
 import TareoJourneyFields from './TareoJourneyFields';
 import OperationalRecordHeader from './OperationalRecordHeader';
-import {assessActivity,datePlus,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,peruNow,prepareActivity,reconcileTareoRevisionConflict} from './tareoExecution';
+import {assessActivity,datePlus,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,mergeTareoActivities,peruNow,prepareActivity,reconcileTareoRevisionConflict} from './tareoExecution';
 import {executionAvailable,isTareoRevisionConflict,listOwnerActivities,reviewActivity,saveActivities} from './tareoExecutionApi';
 
 type View='inicio'|'tareo'|'salida'|'acompanamiento'|'reportes'|'catalogos'|'personas';
@@ -65,6 +65,7 @@ export default function App(){
  const [personnelEnabled,setPersonnelEnabled]=useState<boolean|null>(null);
  const [executionEnabled,setExecutionEnabled]=useState(false),[planningTasks,setPlanningTasks]=useState<string[]>([]);
  const [journeyActivities,setJourneyActivities]=useState<Partial<Report>[]>([]);
+ const originalJourneyActivities=useRef<Partial<Report>[]>([]);
  const [reservationRecords,setReservationRecords]=useState<Report[]>([]),[reservationState,setReservationState]=useState<'loading'|'ready'|'error'>('loading'),[reservationError,setReservationError]=useState(''),[reservationOwner,setReservationOwner]=useState('');
  const [executionConflict,setExecutionConflict]=useState<{ownerId:string;latest:Report[]}|null>(null);
  const planningKeys=useRef(new Map<string,string>());const savingActivity=useRef(false);
@@ -103,7 +104,6 @@ export default function App(){
    if(!current())return;if(ue)throw ue;if(!user){invalidSession=true;setProfile(null);clearAccess();throw new Error('Tu perfil todavía no está disponible. Actualiza la solicitud.')}
    const real=user as Profile;
    if(!real.active||approvalStatus(real)!=='approved'){clearAccess();setProfile(real);setAuthWarning('');setAccessState(approvalStatus(real)==='pending'?'pending':'inactive');return}
-   if(checkOnly&&profile?.active&&real.role===profile?.role&&real.department_id===profile?.department_id){setAuthWarning('');return}
    const [people,departments,cats,reports]=await withTimeout(Promise.all([client.from('profiles').select('*').order('full_name'),client.from('departments').select('*').order('name'),client.from('catalog_items').select('*').order('name'),client.from('work_records').select('*').order('created_at',{ascending:false}).limit(2000)]));
    if(!current())return;const failed=[people,departments,cats,reports].find(result=>result.error);if(failed?.error){if(!checkOnly)clearAccess();throw new Error(failed.error.message)}
    const execution=await withTimeout(executionAvailable(client)).catch(()=>false);if(!current())return;setExecutionEnabled(execution);
@@ -164,6 +164,7 @@ export default function App(){
   if(!current){setEditor(null);setJourneyActivities([]);setExecutionConflict(null);setError('');return}
   const jornada=current.jornada_date||current.work_date;
   const grouped=groupJourneyActivities(executionConflict.latest,current).map(editActivity);
+  originalJourneyActivities.current=structuredClone(grouped);
   setJourneyActivities(grouped);setEditor({...editActivity(current),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});
   setExecutionConflict(null);setError('');setNotice('Se descartaron tus cambios y se cargó la versión actualizada.');
  }
@@ -171,28 +172,42 @@ export default function App(){
   if(!editor||!profile||savingActivity.current)return;if(executionConflict){setError('Carga la versión actualizada antes de volver a guardar.');return}setError('');savingActivity.current=true;setBusy(true);
   try{
     const source=journeyActivities.length?journeyActivities:[editor];
-    const drafts=source.map((activity,index)=>{
+    const localForms=source.map((activity,index)=>{
      const task=activity.task_detail||'';if(!task.trim()&&editor.status!=='borrador')throw new Error(`Completa el detalle de la actividad ${index+1}.`);
      const key=String(index);if(!planningKeys.current.has(key))planningKeys.current.set(key,crypto.randomUUID());
      const jornadaDate=editor.jornada_date||editor.work_date;
      const activityDate=activity.work_date===activity.jornada_date?jornadaDate:activity.work_date;
      const activityEndDate=activity.end_date===activity.jornada_date?jornadaDate:activity.end_date;
-     const d=prepareActivity({...editor,...activity,work_date:activityDate,end_date:activityEndDate,task_detail:task,kind:'tareo',jornada_date:jornadaDate,status:targetStatus||editor.status||'borrador',owner_id:editor.owner_id||profile.id,department_id:activity.id?activity.department_id:profile.department_id,client_request_id:activity.client_request_id||planningKeys.current.get(key)});
-    const invalid=validateOperationalRecord(d,profile);if(invalid)throw new Error(invalid);
-     return d;
+     return {...editor,...activity,work_date:activityDate,end_date:activityEndDate,task_detail:task,kind:'tareo' as const,jornada_date:jornadaDate,status:targetStatus||activity.status||editor.status||'borrador',owner_id:editor.owner_id||profile.id,department_id:activity.id?activity.department_id:profile.department_id,client_request_id:activity.client_request_id||planningKeys.current.get(key)};
     });
+   let saved:Report[]=[];
+   if(demoMode){
+    const drafts=localForms.map(item=>{const draft=prepareActivity(item);const invalid=validateOperationalRecord(draft,profile);if(invalid)throw new Error(invalid);return draft});
     const validationDrafts=drafts.map(d=>({...d,id:d.id||d.client_request_id!})) as Report[];
-   if(!demoMode){
+    for(const draft of validationDrafts){const cross=assessActivity([...records,...validationDrafts],draft).conflict;if(cross)throw new Error(cross)}
+    saved=drafts.map(d=>({...d,id:d.id||d.client_request_id!,record_revision:(d.record_revision??-1)+1,updated_at:new Date().toISOString(),created_at:d.created_at||new Date().toISOString()}));
+   }else{
     if(!supabase)throw new Error('Supabase no está configurado.');
-    setReservationState('loading');
-    let latest:Report[];
-    try{latest=await listOwnerActivities(supabase,editor.owner_id||profile.id)}catch(e){setReservationState('error');setReservationError(e instanceof Error?e.message:'No se pudieron comprobar las reservas');throw e}
-    setReservationRecords(latest);setReservationOwner(editor.owner_id||profile.id);setReservationState('ready');
+    const ownerId=editor.owner_id||profile.id;setReservationState('loading');
+    for(let attempt=0;attempt<2;attempt++){
+     let latest:Report[];
+     try{latest=await listOwnerActivities(supabase,ownerId)}catch(e){setReservationState('error');setReservationError(e instanceof Error?e.message:'No se pudieron comprobar las reservas');throw e}
+     setReservationRecords(latest);setReservationOwner(ownerId);setReservationState('ready');
+     const latestJourney=groupJourneyActivities(latest,{owner_id:ownerId,work_date:editor.work_date||date,jornada_date:editor.jornada_date||editor.work_date||date}).map(editActivity);
+     const merge=mergeTareoActivities(originalJourneyActivities.current,localForms,latestJourney);
+     if(merge.conflicts.length){
+      setRecords(previous=>reconcileTareoRevisionConflict(previous,latest,journeyActivities,ownerId).records);setExecutionConflict({ownerId,latest});
+      setError(merge.conflicts.some(item=>item.deleted)?'Otra sesión eliminó una actividad que estabas editando. Conservamos tus cambios; carga la versión actualizada para continuar.':'Otra sesión modificó el mismo dato. Conservamos tus cambios y no sobrescribimos la versión remota.');return;
+     }
+     const allDrafts=merge.merged.map(item=>{const draft=prepareActivity(item);const invalid=validateOperationalRecord(draft,profile);if(invalid)throw new Error(invalid);return draft});
+     const changedIds=new Set(merge.changed.map(item=>item.id||item.client_request_id));
+     const drafts=allDrafts.filter(item=>changedIds.has(item.id||item.client_request_id));
+     const validationDrafts=allDrafts.map(d=>({...d,id:d.id||d.client_request_id!})) as Report[];
      for(const draft of validationDrafts){const cross=assessActivity([...latest,...validationDrafts],draft).conflict;if(cross)throw new Error(cross)}
-    }else for(const draft of validationDrafts){const cross=assessActivity([...records,...validationDrafts],draft).conflict;if(cross)throw new Error(cross)}
-   let saved:Report[];
-   if(demoMode)saved=drafts.map(d=>({...d,id:d.id||d.client_request_id!,record_revision:(d.record_revision??-1)+1,updated_at:new Date().toISOString(),created_at:d.created_at||new Date().toISOString()}));
-   else{if(!supabase)throw new Error('Supabase no está configurado.');saved=await saveActivities(supabase,drafts,profile)}
+     if(!drafts.length){setRecords(previous=>reconcileTareoRevisionConflict(previous,latest,journeyActivities,ownerId).records);setNotice('No hay cambios pendientes para guardar.');setEditor(null);setJourneyActivities([]);discardDraft();return}
+     try{saved=await saveActivities(supabase,drafts,profile);break}catch(e){if(isTareoRevisionConflict(e)&&attempt===0)continue;throw e}
+    }
+   }
     setRecords(prev=>[...saved,...prev.filter(r=>!saved.some(d=>d.id===r.id))]);setDate(saved[0].jornada_date||saved[0].work_date);setScope('dia');setNotice(demoMode?'Guardado en modo demostración (solo temporal).':`${saved.length} actividades de la jornada confirmadas en Supabase.`);setEditor(null);setJourneyActivities([]);discardDraft();if(!demoMode)await load();
   }catch(e){const message=e instanceof Error?e.message:'No se pudo confirmar el guardado.';if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(editor.owner_id||profile.id);else{setError(message);if(!demoMode&&supabase&&message.includes('Cruce de horario')){void listOwnerActivities(supabase,editor.owner_id||profile.id).then(rows=>{setReservationRecords(rows);setReservationState('ready')}).catch(reason=>{setReservationState('error');setReservationError(reason instanceof Error?reason.message:'No se pudo actualizar la consulta')})}}}finally{setBusy(false);savingActivity.current=false}
  }
@@ -208,8 +223,8 @@ export default function App(){
    setEditor(null);
   }catch(e){if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(r.owner_id);else setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}finally{setBusy(false)}
  }
- function openEditor(r:Report){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(records,r).map(editActivity);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});}else{setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')}
- function newEditor(kind:Kind){if(!profile)return;const e=blank(kind,date,profile.id,profile.department_id);planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}else setJourneyActivities([]);setEditor(e);setError('')}
+ function openEditor(r:Report){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(records,r).map(editActivity);originalJourneyActivities.current=structuredClone(grouped);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:grouped.some(x=>x.status==='observado')?'observado':grouped.every(x=>x.status==='aprobado')?'aprobado':grouped.some(x=>x.status==='enviado')?'enviado':'borrador'});}else{originalJourneyActivities.current=[];setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')}
+ function newEditor(kind:Kind){if(!profile)return;const e=blank(kind,date,profile.id,profile.department_id);planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);originalJourneyActivities.current=[];if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}else setJourneyActivities([]);setEditor(e);setError('')}
  const nav:[View,string,typeof Activity][]=[['inicio','Inicio',LayoutDashboard],['tareo','Tareo diario',Clock3],['salida','Salidas',Truck],['acompanamiento','Acompañamiento',Users],['reportes','Reportes',BarChart3]];
  const pendingCount=profiles.filter(p=>approvalStatus(p)==='pending').length;
  if(isAdmin)nav.push(['catalogos','Catálogos',Settings2],['personas','Administración de usuarios',ShieldCheck]);

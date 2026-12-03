@@ -84,3 +84,35 @@ test('conflicto 40001 conserva código, formulario pendiente y adopta revisiones
  assert.equal(reconciled.records.find(x=>x.id==='1').record_revision,3);assert.equal(reconciled.reservations[0].record_revision,3);
  assert.equal(reconciled.pending[0].record_revision,2);assert.equal(reconciled.pending[0].task_detail,'Cambio local pendiente');assert.equal(reconciled.records.find(x=>x.id==='2').record_revision,7);
 });
+
+const editable=(patch={})=>api.editActivity(prepare({id:'1',record_revision:1,start_time:'04:00',end_time:'05:00',...patch}));
+test('dos sesiones conservan cambios en actividades diferentes y solo guardan la local',()=>{
+ const first=editable(),second=editable({id:'2',task_detail:'Segunda'}),original=[first,second];
+ const local=[{...first,comments:'Cambio local'},second];
+ const latest=[first,{...second,task_detail:'Cambio remoto',record_revision:2}];
+ const result=api.mergeTareoActivities(original,local,latest);
+ assert.deepEqual(result.conflicts,[]);assert.deepEqual(result.changed.map(x=>x.id),['1']);
+ assert.equal(result.merged.find(x=>x.id==='2').task_detail,'Cambio remoto');assert.equal(result.merged.find(x=>x.id==='2').record_revision,2);
+});
+test('dos sesiones que cambian el mismo campo producen conflicto sin sobrescritura',()=>{
+ const original=editable(),local={...original,task_detail:'Cambio local'},latest={...original,task_detail:'Cambio remoto',record_revision:2};
+ const result=api.mergeTareoActivities([original],[local],[latest]);
+ assert.equal(result.changed.length,0);assert.deepEqual(result.conflicts,[{id:'1',fields:['task_detail'],deleted:false}]);
+});
+test('una actividad eliminada durante la edición no se recrea',()=>{
+ const original=editable(),local={...original,comments:'Pendiente'};
+ const result=api.mergeTareoActivities([original],[local],[]);
+ assert.equal(result.changed.length,0);assert.equal(result.merged.length,0);assert.deepEqual(result.conflicts,[{id:'1',fields:[],deleted:true}]);
+});
+test('guardar sin cambios no genera actividades para persistir',()=>{
+ const original=editable(),latest={...original,record_revision:2};
+ const result=api.mergeTareoActivities([original],[original],[latest]);
+ assert.equal(result.changed.length,0);assert.equal(result.merged[0].record_revision,2);
+});
+test('guardados simultáneos de supervisores permanecen aislados',()=>{
+ const first=editable({owner_id:'supervisor-a'}),second=editable({id:'2',owner_id:'supervisor-b'});
+ const a=api.mergeTareoActivities([first],[{...first,comments:'A'}],[{...first,record_revision:2}]);
+ const b=api.mergeTareoActivities([second],[{...second,comments:'B'}],[{...second,record_revision:4}]);
+ assert.deepEqual(a.changed.map(x=>x.owner_id),['supervisor-a']);assert.deepEqual(b.changed.map(x=>x.owner_id),['supervisor-b']);
+ assert.equal(a.changed[0].record_revision,2);assert.equal(b.changed[0].record_revision,4);
+});
