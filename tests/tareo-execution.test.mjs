@@ -84,6 +84,19 @@ test('las escrituras RPC envían la compilación aprobada para guardar y revisar
  assert.equal(calls[1].args.p_client_build,remote.TAREO_CLIENT_BUILD);
  assert.equal(calls[0].args.p_records.length,1);
 });
+test('el guardado colapsa duplicados idénticos y rechaza copias contradictorias',async()=>{
+ const calls=[];const client={rpc:async(name,args)=>{calls.push({name,args});return {data:args.p_records.map((row,index)=>({...row,id:row.id||'saved-'+index,execution_version:1})),error:null}}};
+ const draft=prepare({id:'same-row',record_revision:3,start_time:'04:00',end_time:'05:00'});
+ await remote.saveActivities(client,[draft,{...draft}],{id:'s',department_id:'d',active:true,role:'supervisor'});
+ assert.equal(calls.length,1);assert.equal(calls[0].args.p_records.length,1);
+ await assert.rejects(remote.saveActivities(client,[draft,{...draft,comments:'contradictory'}],{id:'s',department_id:'d',active:true,role:'supervisor'}),/misma actividad aparece más de una vez/);
+ assert.equal(calls.length,1);
+});
+test('el guardado exige identificador estable para cada actividad nueva',async()=>{
+ let calls=0;const client={rpc:async()=>{calls++;return {data:[],error:null}}};
+ await assert.rejects(remote.saveActivities(client,[prepare()],{id:'s',department_id:'d',active:true,role:'supervisor'}),/identificador/);
+ assert.equal(calls,0);
+});
 test('conflicto 40001 conserva código, formulario pendiente y adopta revisiones remotas sin reintentar',async()=>{
  let calls=0;const client={rpc:async()=>{calls++;return {data:null,error:{code:'40001',message:'Otra sesión modificó la actividad.'}}}};
  const draft=prepare({id:'1',record_revision:2,start_time:'04:00',task_detail:'Cambio local pendiente'});
