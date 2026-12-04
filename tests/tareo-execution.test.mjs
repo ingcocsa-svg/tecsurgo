@@ -73,6 +73,17 @@ test('capacidad ausente falla cerrada y guardado no recurre al esquema antiguo',
  assert.equal(await remote.executionAvailable(client),false);
  await assert.rejects(remote.saveActivities(client,[prepare({client_request_id:'test'})],{id:'s',department_id:'d',active:true,role:'supervisor'}),/no instalada/);
 });
+test('las escrituras RPC envían la compilación aprobada para guardar y revisar',async()=>{
+ const calls=[];
+ const client={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='save_tareo_activities'?[{id:'saved',execution_version:1}]:{id:'reviewed'},error:null}}};
+ const draft=prepare({client_request_id:'build-test'});
+ await remote.saveActivities(client,[draft],{id:'s',department_id:'d',active:true,role:'supervisor'});
+ await remote.reviewActivity(client,{...draft,id:'r',record_revision:4},'observado');
+ assert.equal(calls.length,2);
+ assert.equal(calls[0].args.p_client_build,remote.TAREO_CLIENT_BUILD);
+ assert.equal(calls[1].args.p_client_build,remote.TAREO_CLIENT_BUILD);
+ assert.equal(calls[0].args.p_records.length,1);
+});
 test('conflicto 40001 conserva código, formulario pendiente y adopta revisiones remotas sin reintentar',async()=>{
  let calls=0;const client={rpc:async()=>{calls++;return {data:null,error:{code:'40001',message:'Otra sesión modificó la actividad.'}}}};
  const draft=prepare({id:'1',record_revision:2,start_time:'04:00',task_detail:'Cambio local pendiente'});
