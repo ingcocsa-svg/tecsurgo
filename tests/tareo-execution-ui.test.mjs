@@ -73,3 +73,31 @@ test('alerta roja persiste y propuesta explícita salta varias reservas',async()
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+
+test('el supervisor puede quitar una actividad guardada sin perder comentarios generales ni incidencias',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();await ui.fill('Fecha','2025-08-12');
+  await ui.fill('Inicio actividad 1','08:00');await ui.fill('Fin actividad 1','09:00');
+  await ui.fill('Detalle de la tarea *','Actividad que permanece');
+  const comments=w.document.querySelectorAll('.journey-card .journey-detail textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(comments[1],'Incidencia propia del primer bloque');
+  comments[1].dispatchEvent(new w.Event('input',{bubbles:true}));
+  await ui.click('Agregar otra actividad');
+  await ui.fill('Inicio actividad 2','09:00');await ui.fill('Fin actividad 2','10:00');
+  const details=w.document.querySelectorAll('.journey-card .journey-detail textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(details[2],'Actividad que se quitará');
+  details[2].dispatchEvent(new w.Event('input',{bubbles:true}));
+  const general=w.document.querySelector('.journey-general textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(general,'Resumen general de la jornada');
+  general.dispatchEvent(new w.Event('input',{bubbles:true}));
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,2);
+  const remove=w.document.querySelectorAll('.journey-card')[1].querySelector('button[title="Quitar actividad"]');
+  assert.ok(remove&&!remove.disabled);remove.click();await pause();
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,1);
+  assert.equal(w.document.querySelectorAll('.journey-card .journey-detail textarea')[1].value,'Incidencia propia del primer bloque');
+  assert.equal(w.document.querySelector('.journey-general textarea').value,'Resumen general de la jornada');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
