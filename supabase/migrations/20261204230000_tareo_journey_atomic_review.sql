@@ -144,6 +144,22 @@ create policy records_tareo_delete_guard on public.work_records
   and status in ('borrador','observado')
   and current_setting('tareo360.execution_rpc',true)='authorized');
 
+CREATE OR REPLACE FUNCTION tareo_private.assert_client_build(p_client_build bigint)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v_required_build bigint;
+begin
+ select policy.required_build into v_required_build from tareo_private.client_build_policy policy where policy.app_key='tareo360';
+ if v_required_build is null or (p_client_build is distinct from v_required_build and p_client_build is distinct from 20261204230000) then
+  raise exception 'La versión de TAREO360 está desactualizada. Actualiza la página con Ctrl+F5 antes de registrar o revisar.' using errcode='55000';
+ end if;
+end
+$function$
+;
+
 -- The row-level writer is now an internal step of the atomic jornada RPC.
 CREATE OR REPLACE FUNCTION public.save_tareo_activities(p_records jsonb, p_client_build bigint)
  RETURNS jsonb
@@ -158,6 +174,8 @@ declare
  actor public.profiles;
  request uuid;
  detail text;
+ journey_date date;
+ journey_state_count integer;
 begin
  select * into actor
  from public.profiles
@@ -168,7 +186,6 @@ begin
  end if;
 
  perform tareo_private.assert_client_build(p_client_build);
- if current_setting('tareo360.journey_rpc',true) is distinct from 'authorized' then raise exception 'Usa el guardado atómico de la jornada' using errcode='42501';end if;
  perform set_config('tareo360.client_build',p_client_build::text,true);
 
  if jsonb_typeof(p_records)<>'array' or jsonb_array_length(p_records) not between 1 and 50 then
@@ -257,6 +274,12 @@ begin
   result:=result||jsonb_build_array(to_jsonb(written));
  end loop;
 
+ for journey_date in select distinct (x.value->>'jornada_date')::date from jsonb_array_elements(p_records) as x(value) loop
+  select count(distinct status)::integer into journey_state_count
+  from public.work_records where owner_id=actor.id and kind='tareo'
+   and coalesce(jornada_date,work_date)=journey_date;
+  if journey_state_count<>1 then raise exception 'Todas las actividades de una jornada deben compartir el mismo estado';end if;
+ end loop;
  return result;
 end
 $function$;
@@ -265,9 +288,26 @@ revoke all on function public.save_tareo_activities(jsonb,bigint) from public,an
 grant execute on function public.save_tareo_activities(jsonb,bigint) to authenticated,service_role;
 
 create or replace function public.review_tareo_activity(p_id uuid,p_status text,p_expected_revision bigint,p_client_build bigint)
-returns jsonb language plpgsql set search_path='' as $function$
+returns jsonb language plpgsql security invoker set search_path='' as $function$
+declare target public.work_records; expected jsonb; reviewed jsonb; selected jsonb;
 begin
- raise exception 'La revisión se realiza por jornada completa. Usa review_tareo_journey.' using errcode='42501';
+ if p_status='observado' then
+  raise exception 'Actualiza la página para escribir el motivo de observación de toda la jornada' using errcode='55000';
+ end if;
+ if p_status<>'aprobado' then raise exception 'Estado de revisión inválido';end if;
+ perform tareo_private.assert_client_build(p_client_build);
+ select * into target from public.work_records where id=p_id and kind='tareo';
+ if not found then raise exception 'Actividad no disponible o fuera de tu equipo';end if;
+ if target.record_revision is distinct from p_expected_revision then
+  raise exception 'Otra sesión modificó la actividad. Actualiza antes de revisar' using errcode='40001';
+ end if;
+ select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'record_revision',r.record_revision)),'[]'::jsonb)
+ into expected from public.work_records r
+ where r.owner_id=target.owner_id and r.kind='tareo'
+  and coalesce(r.jornada_date,r.work_date)=coalesce(target.jornada_date,target.work_date);
+ reviewed:=public.review_tareo_journey(target.owner_id,coalesce(target.jornada_date,target.work_date),p_status,null,expected,p_client_build);
+ select x.value into selected from jsonb_array_elements(reviewed) as x(value) where x.value->>'id'=p_id::text;
+ return selected;
 end
 $function$;
 revoke all on function public.review_tareo_activity(uuid,text,bigint,bigint) from public,anon;
@@ -506,7 +546,4 @@ $function$;
 revoke all on function public.review_tareo_journey(uuid,date,text,text,jsonb,bigint) from public,anon,authenticated;
 grant execute on function public.review_tareo_journey(uuid,date,text,text,jsonb,bigint) to authenticated;
 
-update tareo_private.client_build_policy
- set required_build=20261204230000,updated_at=now()
- where app_key='tareo360';
 commit;
