@@ -46,6 +46,16 @@ before(async()=>{
 });
 after(async()=>{await db?.close()});
 
+
+test('los RPC antiguos no permiten saltarse el guardado ni la revisión de jornada',async()=>{
+ await assert.rejects(user(db,supervisor,
+  'select public.save_tareo_activities($1::jsonb,$2::bigint)',
+  [JSON.stringify([record(300,'07:00','08:00')]),BUILD]),/guardado atómico de la jornada/);
+ await assert.rejects(user(db,chief,
+  'select public.review_tareo_activity($1,$2,$3,$4)',
+  [id(999),'aprobado',0,BUILD]),/jornada completa/);
+});
+
 test('una jornada guarda varias actividades y elimina una con auditoría y liberación de reserva',async()=>{
  const inserted=await save(supervisor,[record(301,'08:00','09:00'),record(302,'09:00','10:00'),record(303,'10:00','11:00')],[],'Comentario general');
  assert.equal(inserted.length,3);
