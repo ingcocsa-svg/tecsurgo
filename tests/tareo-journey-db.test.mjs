@@ -69,7 +69,10 @@ test('el jefe observa y aprueba la jornada completa en una sola transacción',as
  const observed=await review(chief,supervisor,'observado','Completar el detalle de la segunda actividad',sent);
  assert.equal(observed.length,2);
  assert.ok(observed.every(row=>row.status==='observado'&&row.review_comment==='Completar el detalle de la segunda actividad'));
- const corrected=await save(supervisor,patchStatus(observed,'enviado'),[],'Resumen corregido');
+ const expanded=await save(supervisor,[record(311,'17:00','18:00','observado')],[],'Resumen');
+ assert.equal(expanded.length,3);
+ assert.ok(expanded.every(row=>row.status==='observado'&&row.review_comment==='Completar el detalle de la segunda actividad'));
+ const corrected=await save(supervisor,patchStatus(expanded,'enviado'),[],'Resumen corregido');
  assert.ok(corrected.every(row=>row.status==='enviado'&&row.review_comment===null));
  const approved=await review(chief,supervisor,'aprobado','',corrected);
  assert.ok(approved.every(row=>row.status==='aprobado'&&row.review_comment===null));
