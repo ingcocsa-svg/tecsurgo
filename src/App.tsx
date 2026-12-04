@@ -209,12 +209,15 @@ export default function App(){
     const merge=mergeTareoActivities(originalJourneyActivities.current,localForms,latestJourney);
     if(merge.conflicts.length)throw new Error('Otra sesión modificó o quitó una actividad. Conservamos tus cambios; vuelve a abrir la jornada para actualizarla.');
     const allDrafts=merge.merged.map(item=>{const draft=prepareActivity(item);const invalid=validateOperationalRecord(draft,profile);if(invalid)throw new Error(invalid);return draft});
-    const changedIds=new Set(merge.changed.map(item=>item.id||item.client_request_id));
+    const activityFields=['work_date','jornada_date','end_date','status','unit_name','service_name','sst','task_detail','parameter','comments','start_time','end_time'] as const;
+    const changedIds=new Set(merge.changed.filter(item=>{const remote=latestJourney.find(row=>row.id===item.id);return !item.id||!remote||activityFields.some(field=>String(item[field]??'')!==String(remote[field]??''))}).map(item=>item.id||item.client_request_id));
     const drafts=allDrafts.filter(item=>changedIds.has(item.id||item.client_request_id));
+    const baseComment=originalJourneyActivities.current[0]?.journey_comment??null,localComment=localForms[0]?.journey_comment??editor.journey_comment??null,mergedComment=merge.merged[0]?.journey_comment??localComment;
+    const journeyCommentChanged=String(localComment??'')!==String(baseComment??'');
     const validationDrafts=allDrafts.map(item=>({...item,id:item.id||item.client_request_id!})) as Report[];
     for(const draft of validationDrafts){const cross=assessActivity([...records,...validationDrafts],draft).conflict;if(cross)throw new Error(cross)}
     deletedIds=merge.deleted.map(item=>item.id!).filter(Boolean);
-    saved=drafts.map(item=>({...item,id:item.id||item.client_request_id!,record_revision:(item.record_revision??-1)+1,updated_at:new Date().toISOString(),created_at:item.created_at||new Date().toISOString()}));
+    saved=(journeyCommentChanged?allDrafts:drafts).map(item=>({...item,id:item.id||item.client_request_id!,journey_comment:journeyCommentChanged?mergedComment:item.journey_comment,record_revision:(item.record_revision??-1)+1,updated_at:new Date().toISOString(),created_at:item.created_at||new Date().toISOString()}));
    }else{
     if(!supabase)throw new Error('Supabase no está configurado.');
     const ownerId=editor.owner_id||profile.id;setReservationState('loading');
@@ -229,16 +232,19 @@ export default function App(){
       setError(merge.conflicts.some(item=>item.deleted)?'Otra sesión eliminó una actividad que estabas editando. Conservamos tus cambios; carga la versión actualizada para continuar.':'Otra sesión modificó el mismo dato. Conservamos tus cambios y no sobrescribimos la versión remota.');return;
      }
      const allDrafts=merge.merged.map(item=>{const draft=prepareActivity(item);const invalid=validateOperationalRecord(draft,profile);if(invalid)throw new Error(invalid);return draft});
-     const changedIds=new Set(merge.changed.map(item=>item.id||item.client_request_id));
+     const activityFields=['work_date','jornada_date','end_date','status','unit_name','service_name','sst','task_detail','parameter','comments','start_time','end_time'] as const;
+     const changedIds=new Set(merge.changed.filter(item=>{const remote=latestJourney.find(row=>row.id===item.id);return !item.id||!remote||activityFields.some(field=>String(item[field]??'')!==String(remote[field]??''))}).map(item=>item.id||item.client_request_id));
      const drafts=allDrafts.filter(item=>changedIds.has(item.id||item.client_request_id));
+     const baseComment=originalJourneyActivities.current[0]?.journey_comment??null,localComment=localForms[0]?.journey_comment??editor.journey_comment??null,mergedComment=merge.merged[0]?.journey_comment??localComment;
+     const journeyCommentChanged=String(localComment??'')!==String(baseComment??'');
      const validationDrafts=allDrafts.map(item=>({...item,id:item.id||item.client_request_id!})) as Report[];
      for(const draft of validationDrafts){const cross=assessActivity([...latest,...validationDrafts],draft).conflict;if(cross)throw new Error(cross)}
      deletedIds=merge.deleted.map(item=>item.id!).filter(Boolean);
-     if(!drafts.length&&!merge.deleted.length){
+     if(!drafts.length&&!merge.deleted.length&&!journeyCommentChanged){
       setRecords(previous=>reconcileTareoRevisionConflict(previous,latest,journeyActivities,ownerId).records);
       setNotice('No hay cambios pendientes para guardar.');setEditor(null);setJourneyActivities([]);setExecutionConflict(null);discardDraft();return;
      }
-     try{saved=await saveJourney(supabase,ownerId,jornadaDate,drafts,merge.deleted,localForms[0]?.journey_comment??editor.journey_comment??'',profile);break}catch(e){if(isTareoRevisionConflict(e)&&attempt===0)continue;throw e}
+     try{saved=await saveJourney(supabase,ownerId,jornadaDate,drafts,merge.deleted,String(mergedComment??''),profile);break}catch(e){if(isTareoRevisionConflict(e)&&attempt===0)continue;throw e}
     }
    }
    setRecords(previous=>[...saved,...previous.filter(row=>!saved.some(item=>item.id===row.id)&&!deletedIds.includes(row.id))]);
