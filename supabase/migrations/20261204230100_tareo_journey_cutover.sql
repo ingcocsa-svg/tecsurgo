@@ -118,7 +118,7 @@ begin
   result:=result||jsonb_build_array(to_jsonb(written));
  end loop;
 
- for journey_date in select distinct (x.value->>'jornada_date')::date from jsonb_array_elements(p_records) as x(value) loop
+ for journey_date in select distinct coalesce(nullif(x.value->>'jornada_date','')::date,nullif(x.value->>'work_date','')::date) from jsonb_array_elements(p_records) as x(value) loop
   select count(distinct status)::integer into journey_state_count
   from public.work_records where owner_id=actor.id and kind='tareo'
    and coalesce(jornada_date,work_date)=journey_date;
