@@ -20,7 +20,7 @@ import {approvalLabels,approvalStatus} from './userAdminPolicy';
 import OperationalModuleFields from './OperationalModuleFields';
 import TareoJourneyFields from './TareoJourneyFields';
 import OperationalRecordHeader from './OperationalRecordHeader';
-import {assessActivity,datePlus,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,mergeTareoActivities,peruNow,prepareActivity,reconcileTareoRevisionConflict} from './tareoExecution';
+import {assessActivity,datePlus,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,mergeJourneyActivity,mergeTareoActivities,peruNow,prepareActivity,reconcileTareoRevisionConflict} from './tareoExecution';
 import {executionAvailable,isTareoRevisionConflict,listOwnerActivities,reviewActivity,saveActivities} from './tareoExecutionApi';
 
 type View='inicio'|'tareo'|'salida'|'acompanamiento'|'reportes'|'catalogos'|'personas';
@@ -194,7 +194,7 @@ export default function App(){
      const jornadaDate=editor.jornada_date||editor.work_date;
      const activityDate=activity.work_date===activity.jornada_date?jornadaDate:activity.work_date;
      const activityEndDate=activity.end_date===activity.jornada_date?jornadaDate:activity.end_date;
-     return {...editor,...activity,id:activity.id,work_date:activityDate,end_date:activityEndDate,task_detail:task,kind:'tareo' as const,jornada_date:jornadaDate,status:targetStatus||activity.status||editor.status||'borrador',owner_id:editor.owner_id||profile.id,department_id:activity.id?activity.department_id:profile.department_id,client_request_id:activity.client_request_id||planningKeys.current.get(key)};
+     return {...mergeJourneyActivity(editor,activity),work_date:activityDate,end_date:activityEndDate,task_detail:task,kind:'tareo' as const,jornada_date:jornadaDate,status:targetStatus||activity.status||editor.status||'borrador',owner_id:editor.owner_id||profile.id,department_id:activity.id?activity.department_id:profile.department_id,client_request_id:activity.client_request_id||planningKeys.current.get(key)};
     });
    let saved:Report[]=[];
    if(demoMode){
