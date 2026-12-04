@@ -110,6 +110,15 @@ test('conflicto 40001 conserva código, formulario pendiente y adopta revisiones
 });
 
 const editable=(patch={})=>api.editActivity(prepare({id:'1',record_revision:1,start_time:'04:00',end_time:'05:00',...patch}));
+test('una actividad nueva no hereda el ID de la primera actividad de la jornada',()=>{
+ const existing=editable({id:'persisted-first',client_request_id:'request-first'});
+ const added={client_request_id:'request-new',parameter:'B',task_detail:'Nuevo traslado'};
+ const merged=api.mergeJourneyActivity(existing,added);
+ assert.equal(merged.id,undefined);
+ assert.equal(merged.client_request_id,'request-new');
+ assert.equal(merged.parameter,'B');
+ assert.equal(api.mergeJourneyActivity(existing,{...added,id:'persisted-second'}).id,'persisted-second');
+});
 test('dos sesiones conservan cambios en actividades diferentes y solo guardan la local',()=>{
  const first=editable(),second=editable({id:'2',task_detail:'Segunda'}),original=[first,second];
  const local=[{...first,comments:'Cambio local'},second];

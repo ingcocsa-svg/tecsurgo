@@ -121,6 +121,12 @@ export type TareoMergeResult={merged:Partial<Report>[];changed:Partial<Report>[]
 
 // Three-way merge: the opening snapshot is the common ancestor. Server-owned
 // fields always come from the latest row and only actual local differences are saved.
+
+// A new activity must not inherit the journey header's persisted row ID.
+export function mergeJourneyActivity(header:Partial<Report>,activity:Partial<Report>):Partial<Report>{
+ return {...header,...activity,id:activity.id};
+}
+
 export function mergeTareoActivities(original:Partial<Report>[],pending:Partial<Report>[],latest:Partial<Report>[]):TareoMergeResult{
  const baseById=new Map(original.filter(row=>row.id).map(row=>[row.id!,row]));
  const latestById=new Map(latest.filter(row=>row.id).map(row=>[row.id!,row]));
