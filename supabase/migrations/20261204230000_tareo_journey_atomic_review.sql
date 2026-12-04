@@ -546,4 +546,5 @@ $function$;
 revoke all on function public.review_tareo_journey(uuid,date,text,text,jsonb,bigint) from public,anon,authenticated;
 grant execute on function public.review_tareo_journey(uuid,date,text,text,jsonb,bigint) to authenticated;
 
+notify pgrst,'reload schema';
 commit;
