@@ -1,0 +1,332 @@
+-- Atomic jornada editing, safe activity removal and whole-journey review.
+begin;
+set local lock_timeout='5s';
+set local statement_timeout='20s';
+
+alter table public.work_records
+ add column if not exists journey_comment text,
+ add column if not exists review_comment text;
+comment on column public.work_records.journey_comment is 'Observación general compartida por todas las actividades de una jornada.';
+comment on column public.work_records.review_comment is 'Motivo de observación del jefe, compartido por las actividades de la jornada.';
+
+create or replace function tareo360_execution.guard_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare actor public.profiles; operational_changed boolean;
+begin
+ select * into actor from public.profiles where id=(select auth.uid()) and active and approval_status='approved';
+ if actor.id is null then raise exception 'Cuenta no autorizada';end if;
+ if new.kind='tareo' then
+  perform tareo_private.assert_client_build(nullif(current_setting('tareo360.client_build',true),'')::bigint);
+ end if;
+ if tg_op='UPDATE' then new.record_revision:=old.record_revision+1;else new.record_revision:=0;end if;
+ if new.kind<>'tareo' then return new;end if;
+ if (new.execution_version=1 or (tg_op='UPDATE' and old.execution_version=1))
+    and current_setting('tareo360.execution_rpc',true) is distinct from 'authorized' then
+  raise exception 'Usa la RPC de tareo para registros con horario real' using errcode='42501';end if;
+ if tg_op='UPDATE' then
+  if new.client_request_id is distinct from old.client_request_id then raise exception 'No cambiar la clave de solicitud';end if;
+  if old.execution_version=1 and new.execution_version is distinct from 1 then raise exception 'No volver al formato antiguo';end if;
+  operational_changed:=(to_jsonb(new)-array['updated_at','record_revision','status','review_comment']) is distinct from (to_jsonb(old)-array['updated_at','record_revision','status']);
+  if new.owner_id<>actor.id and actor.role<>'admin' and operational_changed then raise exception 'El jefe solo revisa el estado del equipo asignado';end if;
+  if old.status='aprobado' and (actor.role='supervisor' or (operational_changed and new.status<>'observado')) then raise exception 'Registro aprobado: solicitar observación antes de corregir';end if;
+  if old.status='aprobado' and new.status<>'aprobado' and actor.role='admin' and length(btrim(coalesce(new.comments,'')))<10 then raise exception 'Documenta el motivo de reapertura';end if;
+ end if;
+ if new.execution_version=1 then
+  if new.jornada_date is null or new.jornada_date>new.work_date then raise exception 'Fecha de jornada inválida';end if;
+  if new.execution_start is null and new.execution_end is not null then raise exception 'Falta inicio de actividad';end if;
+  if new.execution_start is not null and (not isfinite(new.execution_start) or (new.execution_start at time zone 'America/Lima')::date<>new.work_date or date_trunc('minute',new.execution_start)<>new.execution_start or new.execution_start>now()) then raise exception 'Inicio real inválido o futuro';end if;
+  if new.execution_end is not null and (not isfinite(new.execution_end) or new.execution_end<=new.execution_start or date_trunc('minute',new.execution_end)<>new.execution_end or new.execution_end>now()) then raise exception 'Fin real inválido o futuro';end if;
+  new.start_time:=(new.execution_start at time zone 'America/Lima')::time;
+  new.end_time:=(new.execution_end at time zone 'America/Lima')::time;
+  new.duration_minutes:=extract(epoch from(new.execution_end-new.execution_start))/60;
+ end if;
+ if new.status in('enviado','aprobado') and (tg_op='INSERT' or new.status is distinct from old.status or new.execution_version=1) then
+  if nullif(btrim(new.task_detail),'') is null or new.start_time is null or new.end_time is null then raise exception 'Completa la actividad antes de enviarla o aprobarla';end if;
+ end if;
+ if tg_op='INSERT' or operational_changed or new.status in ('borrador','enviado') and new.status is distinct from old.status then
+  if tg_op='UPDATE' and old.work_date is distinct from new.work_date then
+   perform tareo360_execution.assert_month_open(new.owner_id,old.work_date);
+  end if;
+  perform tareo360_execution.assert_month_open(new.owner_id,new.work_date);
+ end if;
+ return new;
+end
+$function$;
+
+-- A delete is possible only inside the versioned journey RPC and only for
+-- the supervisor's own draft/observed execution activity. The audit trigger
+-- and reservation FK preserve history and free the occupied interval.
+create or replace function tareo360_execution.guard_activity_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare actor public.profiles;
+begin
+ select * into actor from public.profiles
+ where id=(select auth.uid()) and active and approval_status='approved';
+ if actor.id is null or actor.role<>'supervisor' or actor.id<>old.owner_id then
+  raise exception 'Solo el supervisor propietario puede quitar esta actividad';
+ end if;
+ if old.kind<>'tareo' or old.execution_version is distinct from 1 then
+  raise exception 'Solo se pueden quitar actividades nuevas del Tareo';
+ end if;
+ if old.status not in ('borrador','observado') then
+  raise exception 'Solo se pueden quitar actividades de jornadas en borrador u observadas';
+ end if;
+ if current_setting('tareo360.execution_rpc',true) is distinct from 'authorized' then
+  raise exception 'Usa el guardado de jornada para quitar una actividad' using errcode='42501';
+ end if;
+ perform tareo_private.assert_client_build(nullif(current_setting('tareo360.client_build',true),'')::bigint);
+ return old;
+end
+$function$;
+revoke all on function tareo360_execution.guard_activity_delete() from public,anon,authenticated;
+drop trigger if exists record_00_execution_delete_guard on public.work_records;
+create trigger record_00_execution_delete_guard before delete on public.work_records
+ for each row execute function tareo360_execution.guard_activity_delete();
+
+grant delete on public.work_records to authenticated;
+drop policy if exists records_tareo_delete_guard on public.work_records;
+create policy records_tareo_delete_guard on public.work_records
+ as restrictive for delete to authenticated
+ using (kind='tareo' and execution_version=1 and owner_id=(select auth.uid())
+  and status in ('borrador','observado')
+  and current_setting('tareo360.execution_rpc',true)='authorized');
+
+create or replace function public.save_tareo_journey(
+ p_owner_id uuid,
+ p_jornada_date date,
+ p_records jsonb,
+ p_delete_ids jsonb,
+ p_journey_comment text,
+ p_client_build bigint
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path=''
+as $function$
+declare
+ actor public.profiles;
+ item jsonb;
+ removed jsonb;
+ existing_count integer;
+ existing_states integer;
+ existing_status text;
+ existing_review_comment text;
+ target_status text;
+ final_count integer;
+ final_states integer;
+ final_status text;
+ v_comment text;
+ result jsonb;
+begin
+ select * into actor from public.profiles
+ where id=(select auth.uid()) and active and approval_status='approved';
+ if actor.id is null or actor.id<>p_owner_id or actor.role not in ('supervisor','admin') then
+  raise exception 'Solo puedes guardar tu propia jornada';
+ end if;
+ perform tareo_private.assert_client_build(p_client_build);
+ perform set_config('tareo360.client_build',p_client_build::text,true);
+ perform set_config('tareo360.execution_rpc','authorized',true);
+
+ if p_jornada_date is null then raise exception 'Indica la fecha de la jornada';end if;
+ if jsonb_typeof(p_records) is distinct from 'array' or jsonb_array_length(p_records)>50 then
+  raise exception 'La jornada admite hasta 50 actividades';
+ end if;
+ if p_delete_ids is null then p_delete_ids:='[]'::jsonb;end if;
+ if jsonb_typeof(p_delete_ids) is distinct from 'array' or jsonb_array_length(p_delete_ids)>49 then
+  raise exception 'La lista de actividades por quitar no es válida';
+ end if;
+ if jsonb_array_length(p_records)+jsonb_array_length(p_delete_ids)>50 then
+  raise exception 'La jornada admite hasta 50 cambios por guardado';
+ end if;
+
+ -- Serialize edits against the complete owner/date group.
+ perform 1 from public.work_records
+ where owner_id=p_owner_id and kind='tareo'
+  and coalesce(jornada_date,work_date)=p_jornada_date
+ order by id for update;
+ select count(*)::integer,count(distinct status)::integer,min(status),min(review_comment)
+ into existing_count,existing_states,existing_status,existing_review_comment
+ from public.work_records
+ where owner_id=p_owner_id and kind='tareo'
+  and coalesce(jornada_date,work_date)=p_jornada_date;
+ if existing_states>1 then
+  raise exception 'La jornada contiene estados históricos mixtos y requiere regularización antes de editarse';
+ end if;
+ if actor.role='supervisor' and existing_count>0 and existing_status not in ('borrador','observado') then
+  raise exception 'Solo puedes corregir jornadas en borrador u observadas';
+ end if;
+
+ for item in select value from jsonb_array_elements(p_records) loop
+  if (item->>'jornada_date')::date is distinct from p_jornada_date
+    or (item->>'work_date')::date<p_jornada_date then
+   raise exception 'Todas las actividades deben pertenecer a la fecha de esta jornada';
+  end if;
+  if item->>'status' not in ('borrador','enviado','observado') then
+   raise exception 'Estado no permitido para guardar una jornada';
+  end if;
+  if target_status is null then target_status:=item->>'status';
+  elsif target_status is distinct from item->>'status' then
+   raise exception 'Todas las actividades de una jornada deben compartir el mismo estado';
+  end if;
+  if nullif(item->>'id','') is not null then
+   perform 1 from public.work_records
+   where id=(item->>'id')::uuid and owner_id=p_owner_id and kind='tareo'
+    and coalesce(jornada_date,work_date)=p_jornada_date;
+   if not found then raise exception 'Una actividad no pertenece a esta jornada';end if;
+  end if;
+ end loop;
+ if existing_status='observado' and target_status='borrador' then
+  raise exception 'Conserva el estado observado hasta reenviar la jornada';
+ end if;
+
+ for removed in select value from jsonb_array_elements(p_delete_ids) loop
+  if nullif(removed->>'id','') is null or nullif(removed->>'expected_revision','') is null then
+   raise exception 'Falta la versión de una actividad que se va a quitar';
+  end if;
+  if exists(select 1 from jsonb_array_elements(p_records) x where x->>'id'=removed->>'id') then
+   raise exception 'Una actividad no puede guardarse y quitarse en la misma operación';
+  end if;
+  delete from public.work_records
+  where id=(removed->>'id')::uuid and owner_id=p_owner_id and kind='tareo'
+   and coalesce(jornada_date,work_date)=p_jornada_date
+   and record_revision=(removed->>'expected_revision')::bigint
+   and status in ('borrador','observado');
+  if not found then
+   raise exception 'Otra sesión modificó la actividad o ya no se puede quitar'
+    using errcode='40001';
+  end if;
+ end loop;
+
+ if jsonb_array_length(p_records)>0 then
+  perform public.save_tareo_activities(p_records,p_client_build);
+ end if;
+
+ select count(*)::integer,count(distinct status)::integer,min(status)
+ into final_count,final_states,final_status
+ from public.work_records
+ where owner_id=p_owner_id and kind='tareo'
+  and coalesce(jornada_date,work_date)=p_jornada_date;
+ if final_count=0 then raise exception 'La jornada debe conservar al menos una actividad';end if;
+ if final_states<>1 then raise exception 'No se pudo unificar el estado de la jornada';end if;
+ if final_status='enviado' and exists(
+  select 1 from public.work_records
+  where owner_id=p_owner_id and kind='tareo'
+   and coalesce(jornada_date,work_date)=p_jornada_date
+   and (nullif(btrim(task_detail),'') is null or execution_start is null or execution_end is null)
+ ) then raise exception 'Completa todas las actividades antes de enviar la jornada';end if;
+
+ v_comment:=nullif(btrim(coalesce(p_journey_comment,'')),'');
+ update public.work_records
+ set journey_comment=v_comment,
+  review_comment=case when final_status='observado' then coalesce(review_comment,existing_review_comment) else null end
+ where owner_id=p_owner_id and kind='tareo'
+  and coalesce(jornada_date,work_date)=p_jornada_date
+  and (journey_comment is distinct from v_comment
+   or (final_status<>'observado' and review_comment is not null)
+   or (final_status='observado' and review_comment is null and existing_review_comment is not null));
+
+ select coalesce(jsonb_agg(to_jsonb(r) order by coalesce(r.execution_start,r.created_at),r.id),'[]'::jsonb)
+ into result from public.work_records r
+ where r.owner_id=p_owner_id and r.kind='tareo'
+  and coalesce(r.jornada_date,r.work_date)=p_jornada_date;
+ return result;
+end
+$function$;
+revoke all on function public.save_tareo_journey(uuid,date,jsonb,jsonb,text,bigint) from public,anon,authenticated;
+grant execute on function public.save_tareo_journey(uuid,date,jsonb,jsonb,text,bigint) to authenticated;
+
+create or replace function public.review_tareo_journey(
+ p_owner_id uuid,
+ p_jornada_date date,
+ p_status text,
+ p_comment text,
+ p_expected_revisions jsonb,
+ p_client_build bigint
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path=''
+as $function$
+declare
+ actor public.profiles;
+ row_count integer;
+ row_states integer;
+ current_status text;
+ result jsonb;
+begin
+ select * into actor from public.profiles
+ where id=(select auth.uid()) and active and approval_status='approved';
+ if actor.id is null or actor.role not in ('jefe','admin') or actor.id=p_owner_id then
+  raise exception 'No tienes permiso para revisar esta jornada';
+ end if;
+ if p_status not in ('aprobado','observado') then raise exception 'Estado de revisión inválido';end if;
+ if p_status='observado' and nullif(btrim(coalesce(p_comment,'')),'') is null then
+  raise exception 'Escribe el motivo de observación antes de continuar';
+ end if;
+ if jsonb_typeof(p_expected_revisions) is distinct from 'array' then
+  raise exception 'Falta la versión de todas las actividades';
+ end if;
+ perform tareo_private.assert_client_build(p_client_build);
+ perform set_config('tareo360.client_build',p_client_build::text,true);
+ perform set_config('tareo360.execution_rpc','authorized',true);
+
+ perform 1 from public.work_records
+ where owner_id=p_owner_id and kind='tareo'
+  and coalesce(jornada_date,work_date)=p_jornada_date
+ order by id for update;
+ select count(*)::integer,count(distinct status)::integer,min(status)
+ into row_count,row_states,current_status
+ from public.work_records
+ where owner_id=p_owner_id and kind='tareo'
+  and coalesce(jornada_date,work_date)=p_jornada_date;
+ if row_count=0 then raise exception 'Jornada no disponible o fuera de tu ámbito';end if;
+ if row_states<>1 or current_status<>'enviado' then
+  raise exception 'Solo se revisan jornadas completas y enviadas';
+ end if;
+ if (select count(*) from jsonb_to_recordset(p_expected_revisions) as e(id uuid,record_revision bigint))<>row_count
+  or exists(
+   select 1 from public.work_records r
+   left join jsonb_to_recordset(p_expected_revisions) as e(id uuid,record_revision bigint) on e.id=r.id
+   where r.owner_id=p_owner_id and r.kind='tareo'
+    and coalesce(r.jornada_date,r.work_date)=p_jornada_date
+    and (e.id is null or e.record_revision is distinct from r.record_revision)
+  ) then
+  raise exception 'Otra sesión modificó la jornada. Actualiza antes de revisar'
+   using errcode='40001';
+ end if;
+ if exists(
+  select 1 from public.work_records
+  where owner_id=p_owner_id and kind='tareo'
+   and coalesce(jornada_date,work_date)=p_jornada_date
+   and (nullif(btrim(task_detail),'') is null or execution_start is null or execution_end is null)
+ ) then raise exception 'La jornada tiene actividades incompletas y no puede revisarse';end if;
+
+ update public.work_records
+ set status=p_status,review_comment=case when p_status='observado' then btrim(p_comment) else null end
+ where owner_id=p_owner_id and kind='tareo'
+  and coalesce(jornada_date,work_date)=p_jornada_date;
+
+ select coalesce(jsonb_agg(to_jsonb(r) order by coalesce(r.execution_start,r.created_at),r.id),'[]'::jsonb)
+ into result from public.work_records r
+ where r.owner_id=p_owner_id and r.kind='tareo'
+  and coalesce(r.jornada_date,r.work_date)=p_jornada_date;
+ return result;
+end
+$function$;
+revoke all on function public.review_tareo_journey(uuid,date,text,text,jsonb,bigint) from public,anon,authenticated;
+grant execute on function public.review_tareo_journey(uuid,date,text,text,jsonb,bigint) to authenticated;
+
+update tareo_private.client_build_policy
+ set required_build=20261204230000,updated_at=now()
+ where app_key='tareo360';
+commit;
