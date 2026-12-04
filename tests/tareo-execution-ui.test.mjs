@@ -48,7 +48,7 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
  }finally{ui.close()}
 });
 test('envío incompleto conserva el editor y muestra mensaje sin fingir guardado',async()=>{
- const ui=await setup();try{await ui.openNew();await ui.fill('Fecha','2025-03-04');await ui.fill('Detalle de la tarea *','Plan sintético');await ui.fill('Estado','enviado');await ui.click('Guardar registro');assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));assert.match(ui.w.document.querySelector('.validation').textContent,/Completa/);assert.deepEqual(ui.errors,[])}finally{ui.close()}
+ const ui=await setup();try{await ui.openNew();await ui.fill('Fecha','2025-03-04');await ui.fill('Detalle de la tarea *','Plan sintético');await ui.click('Enviar a revisión');assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));assert.match(ui.w.document.querySelector('.validation').textContent,/Completa/);assert.deepEqual(ui.errors,[])}finally{ui.close()}
 });
 test('borrador sin detalle ni horario se guarda sin datos ejecutados',async()=>{
  const ui=await setup();try{
