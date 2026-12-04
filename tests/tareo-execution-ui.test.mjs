@@ -22,7 +22,9 @@ async function setup(){
 test('la verificación periódica consulta solo identidad y perfil propio',async()=>{
  const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function load(checkOnly=false)'),light=source.indexOf('if(checkOnly){',start),full=source.indexOf("client.from('profiles').select('*')",light);
  assert.ok(start>=0&&light>start&&full>light);assert.match(source.slice(light,full),/setProfile\(real\);setAccessState\('active'\);return/);
- assert.match(source,/loadInFlight\.current/);assert.equal((source.match(/load\(true\)/g)||[]).length,1);
+ assert.match(source,/loadInFlight\.current/);assert.match(source,/\.abortSignal\(signal\)/);assert.match(source,/canStartAccessCheck\(started,lastAccessCheck\.current,accessRetryAt\.current/);assert.equal((source.match(/load\(true\)/g)||[]).length,1);
+ assert.match(source,/select\('id,active,approval_status,role,department_id,revision'\)/);assert.doesNotMatch(source.slice(light,full),/from\('departments'\)|from\('catalog_items'\)|from\('work_records'\)/);
+ assert.match(source,/accessFailures\.current=0;accessRetryAt\.current=0/);assert.match(source,/!invalidSession&&\(checkOnly\|\|profile\)/);
 });
 test('una pantalla planifica varias actividades y completa el mismo registro retroactivo',async()=>{
  const ui=await setup();const {w}=ui;

@@ -4,6 +4,7 @@ import type {Session} from '@supabase/supabase-js';
 import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,Settings2,ShieldCheck,Truck,Users,X} from 'lucide-react';
 import ExcelJS from 'exceljs';
 import {supabase,configured} from './supabase';
+import {ACCESS_POLL_INTERVAL,abortableRequest,accessCooldown,canStartAccessCheck,isAccessPoolTimeout} from './accessPolling';
 import type {Catalog,Department,Kind,Profile,Report,Role,Status} from './types';
 import {labels,roles} from './types';
 import {blank,conflict,day,duration,formatDuration,hhmm,salidaDisplacements} from './utils';
@@ -54,7 +55,7 @@ function withTimeout<T>(work:PromiseLike<T>,milliseconds=15000):Promise<T>{retur
 export default function App(){
  const [session,setSession]=useState<Session|null>(null),[demo,setDemo]=useState(false),[demoRole,setDemoRole]=useState<Role>('supervisor');
  const loadVersion=useRef(0);
- const loadInFlight=useRef(false);
+ const loadInFlight=useRef(false),lastAccessCheck=useRef(0),accessRetryAt=useRef(0),accessFailures=useRef(0);
  const lastAuthUser=useRef<string|null>(null);
  const menuHistory=useRef(false);
  const [accessState,setAccessState]=useState<AccessState>(configured?'initializing':'signedOut');
@@ -87,23 +88,32 @@ export default function App(){
  useEffect(()=>{if(!mobileMenu)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[mobileMenu]);
  function openMobileMenu(){if(mobileMenu)return;window.history.pushState({tareo360Menu:true},'');menuHistory.current=true;setMobileMenu(true)}
  function closeMobileMenu(){setMobileMenu(false);if(menuHistory.current){menuHistory.current=false;if(window.history.state?.tareo360Menu)window.history.back()}}
- useEffect(()=>{if(!session||demoMode)return;const recheck=()=>{if(document.visibilityState==='visible'&&!busy)void load(true)};const timer=window.setInterval(recheck,30000);window.addEventListener('focus',recheck);return()=>{window.clearInterval(timer);window.removeEventListener('focus',recheck)}},[session?.user.id,demoMode,profile?.active,profile?.role,profile?.department_id,busy]);
+ useEffect(()=>{if(!session||demoMode)return;const recheck=()=>{const now=Date.now();if(document.visibilityState==='visible'&&!busy&&canStartAccessCheck(now,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current))void load(true)};const timer=window.setInterval(recheck,ACCESS_POLL_INTERVAL);window.addEventListener('focus',recheck);return()=>{window.clearInterval(timer);window.removeEventListener('focus',recheck)}},[session?.user.id,demoMode,profile?.active,profile?.role,profile?.department_id,busy]);
  useEffect(()=>{if(!demoMode||!profile)return;try{setDraftAvailable(Boolean(localStorage.getItem(`tareo360_draft_${profile.id}`)))}catch{}},[profile?.id]);
  useEffect(()=>{if(!demoMode||!editor||!profile)return;try{localStorage.setItem(`tareo360_draft_${profile.id}`,JSON.stringify(editor));setDraftAvailable(true)}catch{}},[editor,profile?.id]);
  function discardDraft(){if(!profile)return;try{localStorage.removeItem(`tareo360_draft_${profile.id}`)}catch{}setDraftAvailable(false)}
  function restoreDraft(){if(!demoMode||!profile)return;try{const saved=localStorage.getItem(`tareo360_draft_${profile.id}`);if(saved)setEditor(JSON.parse(saved))}catch{}}
 
  async function load(checkOnly=false){
-  if(demoMode||!supabase||!session||loadInFlight.current)return;loadInFlight.current=true;const client=supabase;const version=++loadVersion.current;if(!checkOnly){setBusy(true);setError('');setAuthWarning('')}
+  const started=Date.now();if(demoMode||!supabase||!session||loadInFlight.current||(checkOnly&&!canStartAccessCheck(started,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current)))return;loadInFlight.current=true;if(checkOnly)lastAccessCheck.current=started;const client=supabase;const version=++loadVersion.current;if(!checkOnly){setBusy(true);setError('');setAuthWarning('')}
   const current=()=>version===loadVersion.current;
   const clearAccess=()=>{setRecords([]);setProfiles([]);setDeps([]);setCatalog([]);setEditor(null);setCatalogEditor(null);setDraftAvailable(false)};
   let invalidSession=false;
   try{
-   const {data:identity,error:identityError}=await withTimeout(client.auth.getUser());
+   // auth-js 2.57 getUser() has no AbortSignal API. Keep this load locked until it settles;
+   // a local timeout would only hide a still-running Auth request.
+   const {data:identity,error:identityError}=await client.auth.getUser();
    if(!current())return;if(identityError){invalidSession=identityError.status===401||identityError.name==='AuthSessionMissingError';throw identityError}if(!identity.user||identity.user.id!==session.user.id){invalidSession=true;setProfile(null);clearAccess();throw new Error('No se pudo verificar tu sesión. Vuelve a iniciar sesión con Google.')}
-   const {data:user,error:ue}=await withTimeout(client.from('profiles').select('*').eq('id',identity.user.id).maybeSingle());
-   if(!current())return;if(ue)throw ue;if(!user){invalidSession=true;setProfile(null);clearAccess();throw new Error('Tu perfil todavía no está disponible. Actualiza la solicitud.')}
-   const real=user as Profile;
+   const profileResult=await abortableRequest(signal=>{
+    const query=checkOnly
+     ?client.from('profiles').select('id,active,approval_status,role,department_id,revision').eq('id',identity.user.id)
+     :client.from('profiles').select('*').eq('id',identity.user.id);
+    return typeof query.abortSignal==='function'?query.abortSignal(signal).maybeSingle():query.maybeSingle();
+   });
+   const {data:user,error:ue,status:profileStatus}=profileResult;
+   if(!current())return;if(ue)throw Object.assign(new Error(ue.message),ue,{status:profileStatus});if(!user){invalidSession=true;setProfile(null);clearAccess();throw new Error('Tu perfil todavía no está disponible. Actualiza la solicitud.')}
+   const real=(checkOnly?{...profile,...user}:user) as Profile;
+   if(checkOnly){accessFailures.current=0;accessRetryAt.current=0}
    if(!real.active||approvalStatus(real)!=='approved'){clearAccess();setProfile(real);setAuthWarning('');setAccessState(approvalStatus(real)==='pending'?'pending':'inactive');return}
    if(checkOnly){
     const accessChanged=Boolean(profile?.active&&(real.role!==profile.role||real.department_id!==profile.department_id));
@@ -111,10 +121,10 @@ export default function App(){
     setProfile(real);setAccessState('active');return;
    }
    const [people,departments,cats,reports]=await withTimeout(Promise.all([client.from('profiles').select('*').order('full_name'),client.from('departments').select('*').order('name'),client.from('catalog_items').select('*').order('name'),client.from('work_records').select('*').order('created_at',{ascending:false}).limit(2000)]));
-   if(!current())return;const failed=[people,departments,cats,reports].find(result=>result.error);if(failed?.error){if(!checkOnly)clearAccess();throw new Error(failed.error.message)}
+   if(!current())return;const failed=[people,departments,cats,reports].find(result=>result.error);if(failed?.error)throw new Error(failed.error.message)
    const execution=await withTimeout(executionAvailable(client)).catch(()=>false);if(!current())return;setExecutionEnabled(execution);
    setProfile(real);setProfiles((people.data||[]) as Profile[]);setDeps((departments.data||[]) as Department[]);setCatalog((cats.data||[]) as Catalog[]);setRecords((reports.data||[]) as Report[]);setAuthWarning('');setAccessState('active');
-  }catch(e){if(current()){if(checkOnly&&!invalidSession){setAuthWarning('No se pudo actualizar la verificación de sesión. El formulario sigue abierto; comprueba tu conexión e inténtalo de nuevo.')}else{setProfile(null);clearAccess();setAccessState('error');setError(e instanceof Error?e.message:'No se pudo cargar tu perfil.')}}}
+  }catch(e){if(current()){if(!invalidSession&&(checkOnly||profile)){if(checkOnly&&isAccessPoolTimeout(e)){accessFailures.current++;accessRetryAt.current=Date.now()+accessCooldown(accessFailures.current)}setAccessState('active');setAuthWarning('No se pudo actualizar la verificación de sesión. El formulario sigue abierto; comprueba tu conexión e inténtalo de nuevo.')}else{setProfile(null);clearAccess();setAccessState('error');setError(e instanceof Error?e.message:'No se pudo cargar tu perfil.')}}}
   finally{loadInFlight.current=false;if(current()&&!checkOnly)setBusy(false)}
  }
  const role=profile?.role||'supervisor',isAdmin=role==='admin',isJefe=role==='jefe';
