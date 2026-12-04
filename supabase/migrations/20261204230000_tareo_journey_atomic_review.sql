@@ -429,7 +429,7 @@ create or replace function public.review_tareo_journey(
 )
 returns jsonb
 language plpgsql
-security invoker
+security definer
 set search_path=''
 as $function$
 declare
@@ -444,6 +444,12 @@ begin
  if actor.id is null or actor.role not in ('jefe','admin') or actor.id=p_owner_id then
   raise exception 'No tienes permiso para revisar esta jornada';
  end if;
+ if actor.role='jefe' and exists(
+  select 1 from public.work_records r
+  where r.owner_id=p_owner_id and r.kind='tareo'
+   and coalesce(r.jornada_date,r.work_date)=p_jornada_date
+   and not tareo360_team.can_access_record(r.owner_id,r.department_id,r.work_date,true)
+ ) then raise exception 'La jornada incluye actividades fuera de tu equipo';end if;
  if coalesce(p_status,'') not in ('aprobado','observado') then raise exception 'Estado de revisión inválido';end if;
  if p_status='observado' and nullif(btrim(coalesce(p_comment,'')),'') is null then
   raise exception 'Escribe el motivo de observación antes de continuar';
