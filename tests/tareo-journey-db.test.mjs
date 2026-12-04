@@ -1,4 +1,4 @@
-import {test,before,after} from 'node:test';
+import {test,beforeEach,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
@@ -26,7 +26,7 @@ const patchStatus=(rows,status)=>rows.map(row=>({
  unit_name:row.unit_name,service_name:row.service_name,sst:row.sst,
  task_detail:row.task_detail,parameter:row.parameter,comments:row.comments
 }));
-before(async()=>{
+beforeEach(async()=>{
  db=await createReviewFixture({pgliteOptions:{extensions:{btree_gist}}});
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
  for(const n of [5,6]){
@@ -45,7 +45,7 @@ before(async()=>{
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204170000_require_current_tareo_client_build.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230000_tareo_journey_atomic_review.sql',import.meta.url),'utf8'));
 });
-after(async()=>{await db?.close()});
+afterEach(async()=>{await db?.close();db=undefined});
 
 
 test('los clientes anteriores mantienen compatibilidad sin permitir estados ni revisiones parciales',async()=>{
