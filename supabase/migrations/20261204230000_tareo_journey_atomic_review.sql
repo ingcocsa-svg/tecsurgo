@@ -30,7 +30,7 @@ begin
  if tg_op='UPDATE' then
   if new.client_request_id is distinct from old.client_request_id then raise exception 'No cambiar la clave de solicitud';end if;
   if old.execution_version=1 and new.execution_version is distinct from 1 then raise exception 'No volver al formato antiguo';end if;
-  operational_changed:=(to_jsonb(new)-array['updated_at','record_revision','status','review_comment']) is distinct from (to_jsonb(old)-array['updated_at','record_revision','status']);
+  operational_changed:=(to_jsonb(new)-array['updated_at','record_revision','status','review_comment']) is distinct from (to_jsonb(old)-array['updated_at','record_revision','status','review_comment']);
   if new.owner_id<>actor.id and actor.role<>'admin' and operational_changed then raise exception 'El jefe solo revisa el estado del equipo asignado';end if;
   if old.status='aprobado' and (actor.role='supervisor' or (operational_changed and new.status<>'observado')) then raise exception 'Registro aprobado: solicitar observación antes de corregir';end if;
   if old.status='aprobado' and new.status<>'aprobado' and actor.role='admin' and length(btrim(coalesce(new.comments,'')))<10 then raise exception 'Documenta el motivo de reapertura';end if;
@@ -73,7 +73,8 @@ begin
   new.created_at := now();
   new.updated_at := now();
   if new.owner_id<>auth.uid() then raise exception 'Solo puedes crear tus propios registros';end if;
-  if new.status in('aprobado','observado') then raise exception 'Un registro nuevo no puede iniciar aprobado u observado';end if;
+  if new.status='aprobado' then raise exception 'Un registro nuevo no puede iniciar aprobado';end if;
+  if new.status='observado' and not exists(select 1 from public.work_records r where r.owner_id=new.owner_id and r.kind='tareo' and coalesce(r.jornada_date,r.work_date)=coalesce(new.jornada_date,new.work_date) and r.status='observado') then raise exception 'Una actividad nueva solo puede añadirse a una jornada ya observada';end if;
  else
   if new.created_at is distinct from old.created_at then
    raise exception 'La fecha de creacion no se puede modificar';
@@ -182,13 +183,11 @@ begin
  perform set_config('tareo360.execution_rpc','authorized',true);
 
  if p_jornada_date is null then raise exception 'Indica la fecha de la jornada';end if;
- if jsonb_typeof(p_records) is distinct from 'array' or jsonb_array_length(p_records)>50 then
-  raise exception 'La jornada admite hasta 50 actividades';
- end if;
+ if jsonb_typeof(p_records) is distinct from 'array' then raise exception 'Envía una lista de actividades';end if;
+ if jsonb_array_length(p_records)>50 then raise exception 'La jornada admite hasta 50 actividades';end if;
  if p_delete_ids is null then p_delete_ids:='[]'::jsonb;end if;
- if jsonb_typeof(p_delete_ids) is distinct from 'array' or jsonb_array_length(p_delete_ids)>49 then
-  raise exception 'La lista de actividades por quitar no es válida';
- end if;
+ if jsonb_typeof(p_delete_ids) is distinct from 'array' then raise exception 'La lista de actividades por quitar no es válida';end if;
+ if jsonb_array_length(p_delete_ids)>49 then raise exception 'La lista de actividades por quitar no es válida';end if;
  if jsonb_array_length(p_records)+jsonb_array_length(p_delete_ids)>50 then
   raise exception 'La jornada admite hasta 50 cambios por guardado';
  end if;
@@ -211,11 +210,12 @@ begin
  end if;
 
  for item in select value from jsonb_array_elements(p_records) loop
-  if (item->>'jornada_date')::date is distinct from p_jornada_date
+  if nullif(item->>'jornada_date','') is null or nullif(item->>'work_date','') is null
+    or (item->>'jornada_date')::date is distinct from p_jornada_date
     or (item->>'work_date')::date<p_jornada_date then
    raise exception 'Todas las actividades deben pertenecer a la fecha de esta jornada';
   end if;
-  if item->>'status' not in ('borrador','enviado','observado') then
+  if coalesce(item->>'status','') not in ('borrador','enviado','observado') then
    raise exception 'Estado no permitido para guardar una jornada';
   end if;
   if target_status is null then target_status:=item->>'status';
