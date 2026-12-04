@@ -367,7 +367,7 @@ begin
   if nullif(removed->>'id','') is null or nullif(removed->>'expected_revision','') is null then
    raise exception 'Falta la versión de una actividad que se va a quitar';
   end if;
-  if exists(select 1 from jsonb_array_elements(p_records) x where x->>'id'=removed->>'id') then
+  if exists(select 1 from jsonb_array_elements(p_records) as x(value) where x.value->>'id'=removed->>'id') then
    raise exception 'Una actividad no puede guardarse y quitarse en la misma operación';
   end if;
   delete from public.work_records
@@ -444,7 +444,7 @@ begin
  if actor.id is null or actor.role not in ('jefe','admin') or actor.id=p_owner_id then
   raise exception 'No tienes permiso para revisar esta jornada';
  end if;
- if p_status not in ('aprobado','observado') then raise exception 'Estado de revisión inválido';end if;
+ if coalesce(p_status,'') not in ('aprobado','observado') then raise exception 'Estado de revisión inválido';end if;
  if p_status='observado' and nullif(btrim(coalesce(p_comment,'')),'') is null then
   raise exception 'Escribe el motivo de observación antes de continuar';
  end if;
