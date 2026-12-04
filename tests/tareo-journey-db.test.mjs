@@ -87,11 +87,11 @@ test('una jornada guarda varias actividades y elimina una con auditoría y liber
 });
 
 test('el borrado directo queda bloqueado y solo se permite dentro del guardado atómico',async()=>{
- const [row]=await save(supervisor,[record(298,'07:00','08:00')]);
+ const [row,keep]=await save(supervisor,[record(298,'07:00','08:00'),record(299,'08:00','09:00')]);
  await assert.rejects(user(db,supervisor,'delete from public.work_records where id=$1',[row.id]),/guardado de jornada|quitar esta actividad/);
- assert.equal((await current()).length,1);
+ assert.equal((await current()).length,2);
  const remaining=await save(supervisor,[],[{id:row.id,expected_revision:row.record_revision}]);
- assert.equal(remaining.length,0);
+ assert.equal(remaining.length,1);assert.equal(remaining[0].id,keep.id);
 });
 test('la jornada nunca queda vacía y una actividad enviada no se puede eliminar',async()=>{
  const inserted=await save(supervisor,[record(304,'12:00','13:00'),record(305,'13:00','14:00')]);
