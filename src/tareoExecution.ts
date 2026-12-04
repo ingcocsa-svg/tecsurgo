@@ -102,9 +102,12 @@ export function groupTareoJourneys(records:Report[]){
  for(const record of records){const key=`${record.owner_id}|${record.jornada_date||record.work_date}`;groups.set(key,[...(groups.get(key)||[]),record])}
  return [...groups.values()].map(group=>{
   const ordered=[...group].sort((a,b)=>(a.execution_start||a.created_at).localeCompare(b.execution_start||b.created_at));
-  const first=ordered[0],last=ordered.at(-1)!;
-  const status:Report['status']=group.some(r=>r.status==='observado')?'observado':group.every(r=>r.status==='aprobado')?'aprobado':group.some(r=>r.status==='enviado')?'enviado':'borrador';
+  const first=ordered[0],last=ordered.at(-1)!,states=new Set(group.map(row=>row.status));
+  const status:Report['status']=states.size===1?first.status:'borrador';
   return {...first,work_date:first.jornada_date||first.work_date,jornada_date:first.jornada_date||first.work_date,status,
+   journey_status_mixed:states.size>1,
+   journey_comment:group.find(row=>row.journey_comment!==null&&row.journey_comment!==undefined)?.journey_comment||null,
+   review_comment:group.find(row=>row.review_comment)?.review_comment||null,
    task_detail:group.length===1?first.task_detail:`${group.length} actividades en la jornada`,start_time:first.start_time,end_time:last.end_time,
    execution_end:last.execution_end,duration_minutes:group.reduce((total,row)=>total+(row.duration_minutes||0),0),journey_activity_count:group.length} as Report;
  });
@@ -114,10 +117,10 @@ export function reconcileTareoRevisionConflict(records:Report[],latest:Report[],
  return {records:[...latest,...records.filter(row=>row.kind!=='tareo'||row.owner_id!==ownerId)],reservations:latest,pending};
 }
 
-const mergeableActivityFields=(['work_date','jornada_date','end_date','status','unit_name','service_name','sst','task_detail','parameter','comments','start_time','end_time'] as const) satisfies readonly (keyof Report)[];
+const mergeableActivityFields=(['work_date','jornada_date','end_date','status','unit_name','service_name','sst','task_detail','parameter','comments','journey_comment','start_time','end_time'] as const) satisfies readonly (keyof Report)[];
 const sameValue=(left:unknown,right:unknown)=>Object.is(left,right);
 export type TareoMergeConflict={id:string;fields:string[];deleted:boolean};
-export type TareoMergeResult={merged:Partial<Report>[];changed:Partial<Report>[];conflicts:TareoMergeConflict[]};
+export type TareoMergeResult={merged:Partial<Report>[];changed:Partial<Report>[];deleted:Partial<Report>[];conflicts:TareoMergeConflict[]};
 
 // Three-way merge: the opening snapshot is the common ancestor. Server-owned
 // fields always come from the latest row and only actual local differences are saved.
@@ -130,7 +133,8 @@ export function mergeJourneyActivity(header:Partial<Report>,activity:Partial<Rep
 export function mergeTareoActivities(original:Partial<Report>[],pending:Partial<Report>[],latest:Partial<Report>[]):TareoMergeResult{
  const baseById=new Map(original.filter(row=>row.id).map(row=>[row.id!,row]));
  const latestById=new Map(latest.filter(row=>row.id).map(row=>[row.id!,row]));
- const merged:Partial<Report>[]=[],changed:Partial<Report>[]=[],conflicts:TareoMergeConflict[]=[];
+ const pendingIds=new Set(pending.map(row=>row.id).filter((id):id is string=>Boolean(id)));
+ const merged:Partial<Report>[]=[],changed:Partial<Report>[]=[],deleted:Partial<Report>[]=[],conflicts:TareoMergeConflict[]=[];
  for(const local of pending){
   if(!local.id){merged.push(local);changed.push(local);continue}
   const base=baseById.get(local.id),remote=latestById.get(local.id);
@@ -148,7 +152,17 @@ export function mergeTareoActivities(original:Partial<Report>[],pending:Partial<
   merged.push(result);
   if(mergeableActivityFields.some(field=>!sameValue(result[field],remote[field])))changed.push(result);
  }
+ for(const [id,base] of baseById){
+  if(pendingIds.has(id))continue;
+  const remote=latestById.get(id);
+  if(!remote)continue;
+  if(remote.record_revision!==base.record_revision){
+   conflicts.push({id,fields:['record_revision'],deleted:false});
+   continue;
+  }
+  deleted.push(remote);
+ }
  const known=new Set(pending.map(row=>row.id).filter(Boolean));
  for(const remote of latest)if(remote.id&&!known.has(remote.id)&&!baseById.has(remote.id))merged.push(remote);
- return {merged,changed,conflicts};
+ return {merged,changed,deleted,conflicts};
 }
