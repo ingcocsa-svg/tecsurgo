@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
 import {createReviewFixture,reviewId as id,reviewOwner as owner,reviewUser as user} from './fixtures/migration-review-db.mjs';
 
-const admin=id(1),supervisor=id(3),chief=id(5),otherChief=id(6),dept=id(101),date='2025-03-01',BUILD=20261204230000;
+const admin=id(1),supervisor=id(3),chief=id(5),otherChief=id(6),dept=id(101),date='2025-03-01',OLD_BUILD=20261204170000,BUILD=20261204230000;
 let db;
 const at=(time)=>date+'T'+time+':00-05:00';
 const record=(n,start,end,status='borrador')=>({
@@ -47,10 +47,27 @@ before(async()=>{
 after(async()=>{await db?.close()});
 
 
-test('los RPC antiguos no permiten saltarse el guardado ni la revisión de jornada',async()=>{
+test('los clientes anteriores mantienen compatibilidad sin permitir estados ni revisiones parciales',async()=>{
+ const inserted=await save(supervisor,[record(300,'04:00','05:00'),record(301,'05:00','06:00')]);
  await assert.rejects(user(db,supervisor,
   'select public.save_tareo_activities($1::jsonb,$2::bigint)',
-  [JSON.stringify([record(300,'07:00','08:00')]),BUILD]),/guardado atómico de la jornada/);
+  [JSON.stringify(patchStatus([inserted[0]],'enviado')),OLD_BUILD]),/Todas las actividades de una jornada/);
+ assert.ok((await current()).every(row=>row.status==='borrador'));
+ const sent=await save(supervisor,patchStatus(inserted,'enviado'));
+ const legacyReview=await user(db,chief,
+  'select public.review_tareo_activity($1,$2,$3,$4) result',
+  [sent[0].id,'aprobado',sent[0].record_revision,OLD_BUILD]);
+ assert.equal(legacyReview.rows[0].result.status,'aprobado');
+ assert.ok((await current()).every(row=>row.status==='aprobado'));
+});
+test('el corte final bloquea clientes antiguos y RPC directos por actividad',async()=>{
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230100_tareo_journey_cutover.sql',import.meta.url),'utf8'));
+ await assert.rejects(user(db,supervisor,
+  'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6)',
+  [supervisor,date,'[]','[]','',OLD_BUILD]));
+ await assert.rejects(user(db,supervisor,
+  'select public.save_tareo_activities($1::jsonb,$2::bigint)',
+  [JSON.stringify([record(399,'06:00','07:00')]),BUILD]),/guardado atómico de la jornada/);
  await assert.rejects(user(db,chief,
   'select public.review_tareo_activity($1,$2,$3,$4)',
   [id(999),'aprobado',0,BUILD]),/jornada completa/);
