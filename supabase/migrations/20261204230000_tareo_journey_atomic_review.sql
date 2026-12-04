@@ -100,8 +100,7 @@ begin
   end if;
  end if;
  return new;
-end;$function$
-
+end;$function$;
 
 -- A delete is possible only inside the versioned journey RPC and only for
 -- the supervisor's own draft/observed execution activity. The audit trigger
