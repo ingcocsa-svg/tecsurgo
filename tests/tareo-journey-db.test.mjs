@@ -29,13 +29,13 @@ const patchStatus=(rows,status)=>rows.map(row=>({
 before(async()=>{
  db=await createReviewFixture({pgliteOptions:{extensions:{btree_gist}}});
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
- await db.exec(await fs.readFile(new URL('../supabase/migrations/20261112214849_user_administration.sql',import.meta.url),'utf8'));
  for(const n of [5,6]){
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`journey${n}@example.invalid`,{full_name:`Jefe ${n}`}]);
-  await owner(db,"update public.profiles set role='jefe',active=true,approval_status='approved',department_id=$2 where id=$1",[id(n),dept]);
+  await owner(db,"update public.profiles set role='jefe',active=true,department_id=$2 where id=$1",[id(n),dept]);
  }
- await owner(db,"update public.profiles set role='supervisor',active=true,approval_status='approved',department_id=$2 where id=$1",[supervisor,dept]);
- await db.exec(await fs.readFile(new URL('../supabase/migrations/20261113162103_personnel_directory.sql',import.meta.url),'utf8'));
+ await owner(db,"update public.profiles set role='supervisor',active=true,department_id=$2 where id=$1",[supervisor,dept]);
+ for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
+  await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
  for(const boss of [chief,otherChief])await owner(db,
