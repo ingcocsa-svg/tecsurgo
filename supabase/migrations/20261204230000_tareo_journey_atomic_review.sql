@@ -260,7 +260,7 @@ begin
 
  return result;
 end
-$function$
+$function$;
 
 revoke all on function public.save_tareo_activities(jsonb,bigint) from public,anon;
 grant execute on function public.save_tareo_activities(jsonb,bigint) to authenticated,service_role;
