@@ -12,7 +12,7 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
  const jornada=header.jornada_date||header.work_date||'';
  const rows=activities.length?activities:[header];
  const update=(index:number,patch:Partial<Report>)=>onChange(rows.map((row,i)=>i===index?{...row,...patch}:row));
- const add=(parameter='A')=>onChange([...rows,{kind:'tareo',owner_id:header.owner_id,department_id:header.department_id,work_date:jornada,jornada_date:jornada,end_date:jornada,status:header.status||'borrador',unit_name:header.unit_name||'',service_name:'',sst:'',parameter,task_detail:parameter==='F'?'Almuerzo':'',start_time:'',end_time:'',comments:'',journey_comment:header.journey_comment||null,review_comment:header.review_comment||null,client_request_id:crypto.randomUUID()}]);
+ const add=(parameter='A')=>onChange([...rows,{kind:'tareo',owner_id:header.owner_id,department_id:header.department_id,work_date:jornada,jornada_date:jornada,end_date:jornada,status:header.status||'borrador',unit_name:header.unit_name||'',service_name:'',sst:'',parameter,task_detail:parameter==='F'?'Almuerzo':'',start_time:'',end_time:'',comments:'',journey_comment:rows[0]?.journey_comment??header.journey_comment??null,review_comment:header.review_comment||null,client_request_id:crypto.randomUUID()}]);
  const canEdit=['borrador','observado'].includes(header.status||'borrador')&&!header.journey_status_mixed;
  const remove=(index:number)=>{if(!canEdit||rows.length===1)return;onChange(rows.filter((_,i)=>i!==index))};
  const checks=rows.map(row=>assessActivity(records,{...header,...row,kind:'tareo',jornada_date:jornada,work_date:jornada,status:header.status||'borrador'}));
@@ -31,6 +31,6 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
   </article>})}</div><datalist id="journey-services">{catalog.filter(c=>c.active&&['actividad','servicio'].includes(c.kind)).map(c=><option key={c.id} value={c.name}/>)}</datalist>
   <button type="button" className="btn light journey-add" onClick={()=>add()}><Plus size={16}/> Agregar otra actividad</button>
   <div className="journey-summary"><Clock3 size={17}/><div><b>Resumen de jornada</b><span>{rows.filter(r=>r.start_time&&r.end_time).length} actividades con horario · {formatDuration(total)} registradas</span></div></div>
-  <label className="field journey-general"><span>Observación general de la jornada</span><textarea rows={2} value={header.journey_comment||rows[0]?.journey_comment||''} onChange={e=>onChange(rows.map(row=>({...row,journey_comment:e.target.value}))) } placeholder="Incidencia o aclaración aplicable a toda la jornada"/></label>
+  <label className="field journey-general"><span>Observación general de la jornada</span><textarea rows={2} value={rows[0]?.journey_comment??header.journey_comment??''} onChange={e=>onChange(rows.map(row=>({...row,journey_comment:e.target.value}))) } placeholder="Incidencia o aclaración aplicable a toda la jornada"/></label>
  </section>;
 }
