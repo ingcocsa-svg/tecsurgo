@@ -137,6 +137,13 @@ create trigger record_00_execution_delete_guard before delete on public.work_rec
  for each row execute function tareo360_execution.guard_activity_delete();
 
 grant delete on public.work_records to authenticated;
+-- PostgreSQL requires at least one permissive DELETE policy; the restrictive
+-- guard below then narrows it to the atomic journey RPC only.
+drop policy if exists records_tareo_delete_allow on public.work_records;
+create policy records_tareo_delete_allow on public.work_records
+ as permissive for delete to authenticated
+ using (kind='tareo' and execution_version=1 and owner_id=(select auth.uid())
+  and status in ('borrador','observado'));
 drop policy if exists records_tareo_delete_guard on public.work_records;
 create policy records_tareo_delete_guard on public.work_records
  as restrictive for delete to authenticated

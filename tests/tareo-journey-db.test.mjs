@@ -85,6 +85,13 @@ test('una jornada guarda varias actividades y elimina una con auditoría y liber
  assert.equal((await owner(db,'select count(*)::int n from tareo360_execution.reservations where record_id=$1',[remove.id])).rows[0].n,0);
 });
 
+test('el borrado directo queda bloqueado y solo se permite dentro del guardado atómico',async()=>{
+ const [row]=await save(supervisor,[record(298,'07:00','08:00')]);
+ await assert.rejects(user(db,supervisor,'delete from public.work_records where id=$1',[row.id]),/guardado de jornada|quitar esta actividad/);
+ assert.equal((await current()).length,1);
+ const remaining=await save(supervisor,[],[{id:row.id,expected_revision:row.record_revision}]);
+ assert.equal(remaining.length,0);
+});
 test('la jornada nunca queda vacía y una actividad enviada no se puede eliminar',async()=>{
  const inserted=await save(supervisor,[record(304,'12:00','13:00'),record(305,'13:00','14:00')]);
  await assert.rejects(save(supervisor,[],inserted.map(row=>({id:row.id,expected_revision:row.record_revision}))),/conservar al menos una actividad/);
