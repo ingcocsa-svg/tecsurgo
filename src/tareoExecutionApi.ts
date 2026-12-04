@@ -28,16 +28,28 @@ export async function listOwnerActivities(client:SupabaseClient,ownerId:string):
  }
 }
 export async function saveActivities(client:SupabaseClient,records:Report[],actor:Profile):Promise<Report[]>{
- const payload=records.map(record=>{
-  const prepared=prepareActivity(record);
-  const error=validateOperationalRecord(prepared,actor);if(error)throw new Error(error);
+ const prepared=records.map(record=>{
+  const item=prepareActivity(record);
+  const error=validateOperationalRecord(item,actor);if(error)throw new Error(error);
   return {id:record.id||null,client_request_id:record.client_request_id,expected_revision:record.id?record.record_revision:null,
-   work_date:prepared.work_date,jornada_date:prepared.jornada_date,status:prepared.status,execution_start:prepared.execution_start,execution_end:prepared.execution_end,
-   unit_name:prepared.unit_name,service_name:prepared.service_name,sst:prepared.sst,task_detail:prepared.task_detail?.trim(),parameter:prepared.parameter,comments:prepared.comments};
+   work_date:item.work_date,jornada_date:item.jornada_date,status:item.status,execution_start:item.execution_start,execution_end:item.execution_end,
+   unit_name:item.unit_name,service_name:item.service_name,sst:item.sst,task_detail:item.task_detail?.trim(),parameter:item.parameter,comments:item.comments};
  });
+ // A jornada must contain each persisted row only once. Exact retries are
+ // collapsed; contradictory copies are rejected before reaching PostgreSQL.
+ const unique=new Map<string,typeof prepared[number]>();
+ for(const item of prepared){
+  const key=item.id? `id:${item.id}`:item.client_request_id?`request:${item.client_request_id}`:null;
+  if(!key)throw new Error('Falta el identificador de una actividad nueva.');
+  const previous=unique.get(key);
+  if(previous&&JSON.stringify(previous)!==JSON.stringify(item))
+   throw new Error('La misma actividad aparece más de una vez con datos diferentes. Actualiza la jornada antes de guardar.');
+  if(!previous)unique.set(key,item);
+ }
+ const payload=[...unique.values()];
  const {data,error}=await client.rpc('save_tareo_activities',{p_records:payload,p_client_build:TAREO_CLIENT_BUILD});
  if(error)throwRpcError(error);
- if(!Array.isArray(data)||data.length!==records.length||data.some(r=>!r.id||r.execution_version!==1))throw new Error('No se pudo confirmar el guardado. Actualiza la consulta antes de reintentar.');
+ if(!Array.isArray(data)||data.length!==payload.length||data.some(r=>!r.id||r.execution_version!==1))throw new Error('No se pudo confirmar el guardado. Actualiza la consulta antes de reintentar.');
  return data as Report[];
 }
 export async function reviewActivity(client:SupabaseClient,record:Report,status:'aprobado'|'observado'){
