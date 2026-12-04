@@ -29,7 +29,7 @@ const patchStatus=(rows,status)=>rows.map(row=>({
 before(async()=>{
  db=await createReviewFixture({pgliteOptions:{extensions:{btree_gist}}});
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
- for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
+ for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql','20261115194124_user_registration_requests.sql','20261115211925_simplified_atomic_user_approval.sql'])
   await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
