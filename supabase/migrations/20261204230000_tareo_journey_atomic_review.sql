@@ -57,6 +57,51 @@ begin
 end
 $function$;
 
+-- Allow saving corrections without clearing OBSERVADO before resubmission.
+CREATE OR REPLACE FUNCTION tareo_private.prevent_unauthorized_record_change()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare editor_role text; editor_dept uuid;
+begin
+ select role,department_id into editor_role,editor_dept from public.profiles where id=auth.uid() and active;
+ if editor_role is null then raise exception 'Cuenta no autorizada';end if;
+ if tg_op='INSERT' then
+  -- La hora de creacion no puede ser fijada por el navegador.
+  new.created_at := now();
+  new.updated_at := now();
+  if new.owner_id<>auth.uid() then raise exception 'Solo puedes crear tus propios registros';end if;
+  if new.status in('aprobado','observado') then raise exception 'Un registro nuevo no puede iniciar aprobado u observado';end if;
+ else
+  if new.created_at is distinct from old.created_at then
+   raise exception 'La fecha de creacion no se puede modificar';
+  end if;
+  if new.owner_id<>old.owner_id or new.department_id is distinct from old.department_id or new.kind<>old.kind then
+   raise exception 'La propiedad, departamento y tipo no se pueden reasignar';
+  end if;
+  if editor_role='supervisor' and old.status='aprobado' then raise exception 'Registro aprobado: solo lectura'; end if;
+  if editor_role='supervisor' and new.status in('aprobado','observado') and not (old.status='observado' and new.status='observado') then raise exception 'Solo un revisor puede aprobar u observar'; end if;
+  if editor_role='jefe' and new.department_id is distinct from editor_dept then raise exception 'Departamento no autorizado';end if;
+  if editor_role='jefe' and new.owner_id<>auth.uid() then
+    -- El jefe no puede volver al estado borrador ni enviar por el supervisor.
+    if new.status not in ('aprobado','observado') then
+      raise exception 'El jefe solo puede aprobar u observar registros ajenos';
+    end if;
+    if old.status not in ('enviado','observado') then
+      raise exception 'Solo se revisan registros previamente enviados u observados';
+    end if;
+    if row(new.work_date,new.shift,new.unit_name,new.service_name,new.sst,new.contractor,new.foreman,new.task_detail,new.parameter,new.start_time,new.end_time,new.duration_minutes,new.comments,new.crew,new.displacements)
+       is distinct from row(old.work_date,old.shift,old.unit_name,old.service_name,old.sst,old.contractor,old.foreman,old.task_detail,old.parameter,old.start_time,old.end_time,old.duration_minutes,old.comments,old.crew,old.displacements) then
+       raise exception 'El jefe solo puede revisar el estado de registros del equipo';
+    end if;
+  end if;
+ end if;
+ return new;
+end;$function$
+
+
 -- A delete is possible only inside the versioned journey RPC and only for
 -- the supervisor's own draft/observed execution activity. The audit trigger
 -- and reservation FK preserve history and free the occupied interval.
