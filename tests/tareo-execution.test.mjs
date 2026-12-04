@@ -75,17 +75,18 @@ test('capacidad ausente falla cerrada y guardado no recurre al esquema antiguo',
 });
 test('las escrituras RPC envían la compilación aprobada para guardar y revisar',async()=>{
  const calls=[];
- const client={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='save_tareo_activities'?[{id:'saved',execution_version:1}]:{id:'reviewed'},error:null}}};
+ const client={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='save_tareo_journey'?[{id:'saved',execution_version:1,owner_id:'s',jornada_date:'2025-03-01'}]:[{id:'reviewed',execution_version:1,owner_id:'s',jornada_date:'2025-03-01',status:'observado'}],error:null}}};
  const draft=prepare({client_request_id:'build-test'});
  await remote.saveActivities(client,[draft],{id:'s',department_id:'d',active:true,role:'supervisor'});
- await remote.reviewActivity(client,{...draft,id:'r',record_revision:4},'observado');
+ await remote.reviewJourney(client,'s','2025-03-01',[{...draft,id:'r',owner_id:'s',jornada_date:'2025-03-01',record_revision:4}],'observado','Motivo de prueba');
  assert.equal(calls.length,2);
  assert.equal(calls[0].args.p_client_build,remote.TAREO_CLIENT_BUILD);
  assert.equal(calls[1].args.p_client_build,remote.TAREO_CLIENT_BUILD);
+ assert.equal(calls[1].name,'review_tareo_journey');
  assert.equal(calls[0].args.p_records.length,1);
 });
 test('el guardado colapsa duplicados idénticos y rechaza copias contradictorias',async()=>{
- const calls=[];const client={rpc:async(name,args)=>{calls.push({name,args});return {data:args.p_records.map((row,index)=>({...row,id:row.id||'saved-'+index,execution_version:1})),error:null}}};
+ const calls=[];const client={rpc:async(name,args)=>{calls.push({name,args});return {data:args.p_records.map((row,index)=>({...row,id:row.id||'saved-'+index,owner_id:'s',jornada_date:'2025-03-01',execution_version:1})),error:null}}};
  const draft=prepare({id:'same-row',record_revision:3,start_time:'04:00',end_time:'05:00'});
  await remote.saveActivities(client,[draft,{...draft}],{id:'s',department_id:'d',active:true,role:'supervisor'});
  assert.equal(calls.length,1);assert.equal(calls[0].args.p_records.length,1);
@@ -101,7 +102,7 @@ test('conflicto 40001 conserva código, formulario pendiente y adopta revisiones
  let calls=0;const client={rpc:async()=>{calls++;return {data:null,error:{code:'40001',message:'Otra sesión modificó la actividad.'}}}};
  const draft=prepare({id:'1',record_revision:2,start_time:'04:00',task_detail:'Cambio local pendiente'});
  await assert.rejects(remote.saveActivities(client,[draft],{id:'s',department_id:'d',active:true,role:'supervisor'}),error=>remote.isTareoRevisionConflict(error)&&error.code==='40001');
- await assert.rejects(remote.reviewActivity(client,draft,'observado'),error=>remote.isTareoRevisionConflict(error)&&error.code==='40001');
+ await assert.rejects(remote.reviewJourney(client,'s','2025-03-01',[{...draft,id:'1',record_revision:2}],'observado','Motivo'),error=>remote.isTareoRevisionConflict(error)&&error.code==='40001');
  assert.equal(calls,2);
  const latest={...draft,record_revision:3,task_detail:'Cambio remoto'},other={...draft,id:'2',owner_id:'otro',record_revision:7};
  const reconciled=api.reconcileTareoRevisionConflict([draft,other],[latest],[draft],'s');
