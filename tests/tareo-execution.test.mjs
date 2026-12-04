@@ -149,3 +149,48 @@ test('guardados simultáneos de supervisores permanecen aislados',()=>{
  assert.deepEqual(a.changed.map(x=>x.owner_id),['supervisor-a']);assert.deepEqual(b.changed.map(x=>x.owner_id),['supervisor-b']);
  assert.equal(a.changed[0].record_revision,2);assert.equal(b.changed[0].record_revision,4);
 });
+
+test('la jornada indica estados mixtos sin ocultar comentarios compartidos',()=>{
+ const first={...editable({id:'journey-1'}),status:'enviado',created_at:'2025-03-01T10:00:00Z',journey_comment:'Observación general',review_comment:'Completar detalle'};
+ const second={...editable({id:'journey-2'}),status:'aprobado',created_at:'2025-03-01T11:00:00Z'};
+ const [journey]=api.groupTareoJourneys([first,second]);
+ assert.equal(journey.journey_status_mixed,true);
+ assert.equal(journey.journey_comment,'Observación general');
+ assert.equal(journey.review_comment,'Completar detalle');
+ assert.equal(journey.journey_activity_count,2);
+});
+test('quitar una actividad guardada genera borrado solo si no cambió en remoto',()=>{
+ const first=editable({id:'delete-1'}),second=editable({id:'keep-2'});
+ const result=api.mergeTareoActivities([first,second],[second],[first,second]);
+ assert.deepEqual(result.conflicts,[]);
+ assert.deepEqual(result.deleted.map(row=>row.id),['delete-1']);
+ assert.deepEqual(result.merged.map(row=>row.id),['keep-2']);
+});
+test('quitar una actividad modificada en otra sesión requiere resolver conflicto',()=>{
+ const first=editable({id:'delete-1'}),second=editable({id:'keep-2'});
+ const remote={...first,record_revision:2,comments:'Cambio remoto'};
+ const result=api.mergeTareoActivities([first,second],[second],[remote,second]);
+ assert.deepEqual(result.deleted,[]);
+ assert.deepEqual(result.conflicts,[{id:'delete-1',fields:['record_revision'],deleted:false}]);
+});
+test('guardar y revisar una jornada usan RPC atómicas con todas las revisiones',async()=>{
+ const calls=[];
+ const client={rpc:async(name,args)=>{
+  calls.push({name,args});
+  if(name==='save_tareo_journey')return {data:[{id:'saved',execution_version:1,owner_id:'s',jornada_date:'2025-03-01'}],error:null};
+  return {data:[{id:'saved',execution_version:1,owner_id:'s',jornada_date:'2025-03-01',status:'observado'}],error:null};
+ }};
+ const actor={id:'s',department_id:'d',active:true,role:'supervisor'};
+ const draft=prepare({client_request_id:'journey-request'});
+ await remote.saveJourney(client,'s','2025-03-01',[draft],[], 'Comentario general',actor);
+ assert.equal(calls[0].name,'save_tareo_journey');
+ assert.equal(calls[0].args.p_client_build,remote.TAREO_CLIENT_BUILD);
+ assert.equal(calls[0].args.p_journey_comment,'Comentario general');
+ assert.equal(calls[0].args.p_records.length,1);
+ const row={...draft,id:'saved',owner_id:'s',jornada_date:'2025-03-01',record_revision:4};
+ await remote.reviewJourney(client,'s','2025-03-01',[row],'observado','Corregir detalle');
+ assert.equal(calls[1].name,'review_tareo_journey');
+ assert.deepEqual(calls[1].args.p_expected_revisions,[{id:'saved',record_revision:4}]);
+ assert.equal(calls[1].args.p_comment,'Corregir detalle');
+ await assert.rejects(remote.reviewJourney(client,'s','2025-03-01',[row],'observado',''),/motivo/);
+});
