@@ -38,9 +38,9 @@ before(async()=>{
   await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
- for(const boss of [chief,otherChief])await owner(db,
+ await owner(db,
   "insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Asignación sintética de jornada')",
-  [supervisor,boss,dept,admin]);
+  [supervisor,chief,dept,admin]);
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204170000_require_current_tareo_client_build.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230000_tareo_journey_atomic_review.sql',import.meta.url),'utf8'));
 });
