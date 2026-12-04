@@ -115,7 +115,7 @@ declare actor public.profiles;
 begin
  select * into actor from public.profiles
  where id=(select auth.uid()) and active and approval_status='approved';
- if actor.id is null or actor.role<>'supervisor' or actor.id<>old.owner_id then
+ if actor.id is null or actor.role not in ('supervisor','admin') or actor.id<>old.owner_id then
   raise exception 'Solo el supervisor propietario puede quitar esta actividad';
  end if;
  if old.kind<>'tareo' or old.execution_version is distinct from 1 then
