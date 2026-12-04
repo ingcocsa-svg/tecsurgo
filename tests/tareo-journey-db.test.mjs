@@ -64,7 +64,7 @@ test('la jornada nunca queda vacía y una actividad enviada no se puede eliminar
 
 test('el jefe observa y aprueba la jornada completa en una sola transacción',async()=>{
  const inserted=await save(supervisor,[record(306,'15:00','16:00'),record(307,'16:00','17:00')],[],'Resumen');
- const sent=await save(supervisor,patchStatus(inserted,'enviado'),'','Resumen');
+ const sent=await save(supervisor,patchStatus(inserted,'enviado'),[],'Resumen');
  assert.equal(sent.length,2);
  const observed=await review(chief,supervisor,'observado','Completar el detalle de la segunda actividad',sent);
  assert.equal(observed.length,2);
@@ -87,7 +87,8 @@ test('la revisión fuera de la asignación y las revisiones obsoletas se rechaza
 
 test('una jornada histórica con estados mixtos se conserva y no se normaliza automáticamente',async()=>{
  const inserted=await save(supervisor,[record(309,'20:00','21:00'),record(310,'21:00','22:00')]);
- await owner(db,"update public.work_records set status='enviado' where id=$1",[inserted[1].id]);
+ await user(db,supervisor,"select set_config('tareo360.client_build',$1,false),set_config('tareo360.execution_rpc','authorized',false)",[String(BUILD)]);
+ await user(db,supervisor,"update public.work_records set status='enviado' where id=$1",[inserted[1].id]);
  await assert.rejects(save(supervisor,[],[],'No sobrescribir'),/estados históricos mixtos/);
  const rows=await current();
  assert.deepEqual(rows.map(row=>row.status).sort(),['borrador','enviado']);
