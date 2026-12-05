@@ -24,6 +24,8 @@ test('registro Google declarado: borrador, observación, subsanación, verificac
   assert.equal((await reviewOwner(db,'select count(*)::int n from public.organizational_sections')).rows[0].n,10);
   const section=(await reviewOwner(db,'insert into public.organizational_sections(department_id,name) values($1,$2) returning id',[department,'SECCIÓN DE PRUEBA'])).rows[0].id;
   const declared={...registration,requested_section_id:section};
+  await assert.rejects(save(db,worker,{...registration},true,null),{code:'22023'});
+  await assert.rejects(reviewUser(db,other,'select * from public.registration_active_sections($1)',[department]),{code:'42501'});
   const wrongSection=(await reviewOwner(db,'select id from public.organizational_sections where department_id=$1 limit 1',[reviewId(102)])).rows[0].id;
   await assert.rejects(save(db,worker,{...declared,requested_section_id:wrongSection},true,null),{code:'22023'});
   const areas=(await reviewUser(db,worker,'select * from public.registration_active_departments()')).rows;assert.ok(areas.some(x=>x.id===department));
