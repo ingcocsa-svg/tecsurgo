@@ -38,7 +38,7 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
   // Filter list to the planned date; no unrelated demo rows.
   const dateInput=w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(dateInput,'2025-03-01');dateInput.dispatchEvent(new w.Event('input',{bubbles:true}));await pause();
   assert.equal(w.document.querySelectorAll('.record-tile').length,1);
-  await ui.openFirstRecord();await ui.fill('Inicio (HH:MM)','04:00');await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openFirstRecord();assert.equal(w.document.querySelector('.record-header-card input[aria-label="Fecha"]').disabled,true);await ui.fill('Inicio (HH:MM)','04:00');await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.ok(w.document.body.textContent.includes('En ejecución'));
   await ui.openFirstRecord();await ui.fill('Fin (HH:MM)','06:00');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
@@ -107,6 +107,19 @@ test('crear Tareo en una fecha con borrador reabre la jornada en vez de crear ot
   await ui.openNew();await until(()=>Boolean(w.document.querySelector('[aria-label="Editar registro"]')));
   assert.equal(w.document.querySelectorAll('.journey-card').length,1);
   assert.equal(w.document.querySelector('.journey-card .journey-detail textarea').value,'Borrador existente');
+  assert.match(w.document.querySelector('.success-banner')?.textContent||'Ya existe un Tareo para esta fecha',/Ya existe un Tareo/i);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('cambiar la fecha de un Tareo nuevo reabre el borrador existente en vez de duplicarlo',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();await ui.fill('Fecha','2025-08-12');await ui.fill('Detalle de la tarea *','Borrador existente');
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openNew();await ui.fill('Fecha','2025-08-13');
+  await until(()=>w.document.querySelector('.record-header-card input[aria-label="Fecha"]')?.value==='2025-08-13');
+  await ui.fill('Fecha','2025-08-12');
+  await until(()=>w.document.querySelector('[aria-label="Editar registro"]')&&w.document.querySelector('.journey-card .journey-detail textarea')?.value==='Borrador existente');
+  assert.equal(w.document.querySelectorAll('.journey-card').length,1);
   assert.match(w.document.querySelector('.success-banner')?.textContent||'Ya existe un Tareo para esta fecha',/Ya existe un Tareo/i);
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
