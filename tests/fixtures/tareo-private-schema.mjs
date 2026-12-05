@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 
-export const canonicalHelpers=['is_admin()','is_active()','is_manager_of(uuid)','touch_updated_at()','create_pending_profile()'];
+export const canonicalHelpers=['is_admin()','is_active()','is_manager_of(uuid)','touch_updated_at()','create_pending_profile()','prevent_unauthorized_record_change()'];
 
 // Synthetic fixture ONLY: relocate the known historical LOCAL definitions by
 // OID. These bodies are not a copy or verification of the hosted functions.
