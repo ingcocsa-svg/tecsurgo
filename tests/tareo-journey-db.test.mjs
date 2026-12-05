@@ -210,7 +210,7 @@ test('el corte V9 valida parámetros, almuerzo, actividad A y fechas futuras en 
  await assert.rejects(saveAt('2025-03-03',[atDate(902,'2025-03-03',{parameter:'X'})]),/Parámetro Tareo inválido/i);
  await assert.rejects(saveAt('2025-03-04',[atDate(903,'2025-03-04',{parameter:'F',task_detail:'Almuerzo',service_name:'Actividad no permitida'})]),/no admite actividad operativa ni SST\/INC/i);
  await assert.rejects(saveAt('2025-03-05',[atDate(904,'2025-03-05',{parameter:'F',task_detail:'Almuerzo',sst:'5040887'})]),/no admite actividad operativa ni SST\/INC/i);
- await assert.rejects(saveAt('2025-03-06',[atDate(905,'2025-03-06',{parameter:'F',task_detail:'')]),/detalle debe ser Almuerzo/i);
+ await assert.rejects(saveAt('2025-03-06',[atDate(905,'2025-03-06',{parameter:'F',task_detail:''})]),/detalle debe ser Almuerzo/i);
 
  const lunch=await saveAt('2025-03-07',[atDate(906,'2025-03-07',{parameter:'F',task_detail:'Almuerzo'})]);
  assert.equal(lunch.length,1);
