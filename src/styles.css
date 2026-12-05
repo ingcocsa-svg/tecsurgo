@@ -51,3 +51,12 @@
 @media(max-width:700px){.journey-heading{flex-direction:column}.journey-total{align-items:flex-start}.journey-time{grid-template-columns:1fr}.journey-card{padding:11px}.journey-card>header{align-items:flex-start}.journey-quick>span{width:100%}.journey-quick button{flex:1;justify-content:center}.editor-save-actions{width:100%;flex-direction:column}.editor-save-actions .btn{width:100%}}
 
 .status.mixed{background:#fff4df;color:#9a5b00}.journey-warning,.journey-observation{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:11px 13px;border-radius:9px;font-size:10px;line-height:1.5}.journey-warning{background:#fff7e6;border:1px solid #f0dfb5;color:#8a5a09}.journey-observation{background:#fff0f0;border:1px solid #f2cccc;color:#9d2626}.journey-warning span,.journey-observation span{white-space:pre-wrap}.review-comment-field{margin:14px 0}.review-comment-field label{display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:750;color:#475569}.review-comment-field label span{font-size:9px;font-weight:500;color:#9d2626}.review-comment-field textarea{width:100%;min-height:76px;border:1px solid #ccd6e2;border-radius:9px;padding:10px 11px;font:inherit;font-size:12px;resize:vertical}
+
+/* V9 Tareo parity: reference input, lunch block and unclassified time gaps. */
+.journey-reference-control{display:flex;align-items:stretch;min-width:0}
+.journey-reference-control input{min-width:0;flex:1}
+.journey-reference-prefix{display:flex;align-items:center;padding:0 10px;border:1px solid #dce5e8;border-right:0;border-radius:9px 0 0 9px;background:#f2f6f8;color:#425f6a;font-size:10px;font-weight:800}
+.journey-reference-prefix+input{border-radius:0 9px 9px 0}
+.journey-lunch-note{display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:70px;padding:11px 13px;border:1px solid #dfe7f1;border-radius:9px;background:#f7f9fc;color:#17365d;font-size:11px}
+.journey-lunch-note span{color:#64748b;font-size:9px;line-height:1.5}
+.journey-gap-warning{margin-top:10px;padding:9px 11px;border:1px solid #f0dfb5;border-radius:9px;background:#fff7e6;color:#8a5a09;font-size:10px;line-height:1.5}
