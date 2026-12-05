@@ -130,7 +130,7 @@ test('alerta roja persiste y propuesta explícita salta varias reservas',async()
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   await ui.openNew();await ui.click('Agregar otra actividad');
   await ui.fill('Inicio actividad 3','09:00');await ui.fill('Fin actividad 3','11:00');await ui.fill('Detalle de la tarea *','Actividad nueva');
-  await until(()=>Boolean(w.document.querySelector('.journey-error')));assert.match(w.document.querySelector('.journey-error').textContent,/Primera reserva/);
+  await until(()=>Boolean(w.document.querySelector('.journey-error')));assert.match(w.document.querySelector('.journey-error').textContent,/Cruce con otra actividad/);
   assert.ok([...w.document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Enviar a revisión'));
   await ui.fill('Detalle de la tarea *','Actividad corregible');assert.ok(w.document.querySelector('.journey-error'));
   await ui.fill('Inicio actividad 3','12:00');await ui.fill('Fin actividad 3','14:00');await until(()=>!w.document.querySelector('.journey-error'));
