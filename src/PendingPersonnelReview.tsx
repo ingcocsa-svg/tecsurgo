@@ -178,7 +178,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
   </div>
   {step===1&&<>
    <div className="approval-description"><strong>Paso 1: revisa los datos</strong><p>El formulario se precarga desde la solicitud y busca coincidencias en el Padrón maestro. Corrige lo necesario; todavía no se guarda ningún cambio.</p></div>
-   {registration&&<div className="approval-claim"><strong>Declaró:</strong> {[registration.given_names,registration.paternal_surname,registration.maternal_surname].filter(Boolean).join(' ')} · {departments.find(d=>d.id===registration.requested_department_id)?.name||'Sin departamento'} · {registration.job_title||'Sin cargo'} <p>Comentario: {registration.comments||'Sin observaciones'}</p></div>}
+   {registration&&<div className="approval-claim"><strong>Declaró:</strong> {[registration.given_names,registration.paternal_surname,registration.maternal_surname].filter(Boolean).join(' ')} · {departments.find(d=>d.id===registration.requested_department_id)?.name||'Sin departamento'} · {registration.requested_section_id?'Sección solicitada':'Sin sección'} · {registration.job_title||'Sin cargo'} <p>Sección solicitada: <strong>{registration.requested_section_id||'No seleccionada'}</strong></p><p>Comentario: {registration.comments||'Sin observaciones'}</p></div>}
    <div className="personnel-search">
     <label>Buscar ficha existente<input aria-label="Buscar ficha del Padrón" placeholder="Nombre, código o correo" value={query} onChange={e=>setQuery(e.target.value)} disabled={loading||saving}/></label>
     <label>Ficha oficial<select aria-label="Ficha del Padrón" value={mode==='existing'?personId:''} disabled={loading||saving} onChange={e=>e.target.value?selectPerson(e.target.value):newPerson()}><option value="">Crear ficha nueva si no existe</option>{options.map(p=><option key={p.id} value={p.id}>{p.personnel_code} · {officialName(p)} · {p.link_status==='linked'?'Ya vinculada':p.authorized_email||'Sin correo'}</option>)}</select></label>
@@ -212,6 +212,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
    <p><strong>Documento:</strong> {dni||'No declarado'} · <strong>Google:</strong> {gmail}</p>
    <p><strong>Código:</strong> {official.personnel_code} · <strong>Rol:</strong> {official.authorized_role==='jefe'?'Jefe de Área':'Supervisor'}</p>
    <p><strong>Departamento:</strong> {departments.find(d=>d.id===official.department_id)?.name||'No seleccionado'}</p>
+   <p><strong>Sección:</strong> {registration?.requested_section_id||'No seleccionada'}</p>
    <p><strong>Ficha:</strong> {mode==='existing'?'Se reutilizará la existente':'Se creará durante la aprobación'}</p>
    <p>Una única transacción de Supabase guardará los cambios, comprobará Google, vinculará la ficha, aprobará el perfil y registrará las auditorías. Si falla, se desharán todos los cambios.</p>
    {needsReason&&<p className="validation">Existen diferencias o correcciones: indica cómo las verificaste.</p>}
