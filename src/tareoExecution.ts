@@ -28,7 +28,12 @@ export function normalizeTareoReference(value:string|null|undefined,type:'SST'|'
 export function tareoActivityProblem(record:Partial<Report>,requireComplete=true):string|null{
  const parameter=record.parameter||'A';
  if(!['A','B','C','D','E','F'].includes(parameter))return 'Selecciona un parámetro válido para la actividad.';
- if(!requireComplete||parameter==='F')return null;
+ if(parameter==='F'){
+  if(record.service_name?.trim()||record.sst?.trim())return 'El parámetro F es almuerzo y no admite actividad operativa ni SST/INC.';
+  if(record.task_detail?.trim()!=='Almuerzo')return 'El parámetro F debe registrarse automáticamente como Almuerzo.';
+  return null;
+ }
+ if(!requireComplete)return null;
  if(parameter==='A'&&!record.service_name?.trim())return 'Completa la actividad operativa del bloque A antes de enviar.';
  if(!record.task_detail?.trim()){
   const guidance:Record<string,string>={A:'Describe el frente, cuadrilla o labor supervisada.',B:'Indica el punto de salida y el destino del traslado.',C:'Indica el documento, coordinación o gestión realizada.',D:'Indica el tema tratado o propósito de la reunión.',E:'Indica la inspección, charla, hallazgo o gestión QHSE realizada.'};

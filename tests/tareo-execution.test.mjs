@@ -20,6 +20,8 @@ test('reglas de parámetros permiten borradores y exigen actividad A y detalle a
  assert.equal(api.tareoActivityProblem({...blank,parameter:'A',service_name:'Supervisión',task_detail:'Frente BT',status:'enviado'},true),null);
  assert.match(api.tareoActivityProblem({...blank,parameter:'B',task_detail:'',status:'enviado'},true),/punto de salida y el destino/i);
  assert.equal(api.tareoActivityProblem({...blank,parameter:'F',task_detail:'Almuerzo',status:'enviado'},true),null);
+ assert.match(api.tareoActivityProblem({...blank,parameter:'F',task_detail:'Almuerzo',sst:'5040887'},false),/no admite actividad operativa ni SST\/INC/i);
+ assert.match(api.tareoActivityProblem({...blank,parameter:'F',task_detail:'',status:'borrador'},false),/automáticamente como Almuerzo/i);
 });
 test('cambiar la fecha de jornada conserva el desplazamiento de fecha de fin',()=>{
  assert.equal(api.rebaseJourneyEndDate('2025-03-01','2025-03-01','2025-03-10'),'2025-03-10');
@@ -101,6 +103,12 @@ test('las escrituras RPC envían la compilación aprobada para guardar y revisar
  assert.equal(calls[1].args.p_client_build,remote.TAREO_CLIENT_BUILD);
  assert.equal(calls[1].name,'review_tareo_journey');
  assert.equal(calls[0].args.p_records.length,1);
+});
+test('el RPC rechaza almuerzo con referencia SST/INC antes de llamar Supabase',async()=>{
+ let calls=0;const client={rpc:async()=>{calls++;return {data:[],error:null}}};
+ const draft=prepare({client_request_id:'lunch-with-reference',status:'enviado',parameter:'F',task_detail:'Almuerzo',sst:'5040887',start_time:'04:00',end_time:'05:00'});
+ await assert.rejects(remote.saveJourney(client,'s','2025-03-01',[draft],[],'',{id:'s',department_id:'d',active:true,role:'supervisor'}),/no admite actividad operativa ni SST\/INC/i);
+ assert.equal(calls,0);
 });
 test('el RPC no recibe una jornada enviada con parámetro A sin actividad operativa',async()=>{
  let calls=0;const client={rpc:async()=>{calls++;return {data:[],error:null}}};
