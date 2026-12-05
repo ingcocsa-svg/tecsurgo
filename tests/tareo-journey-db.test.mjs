@@ -72,7 +72,7 @@ beforeEach(async()=>{
  await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionB,supervisorB]);
  await owner(db,"insert into public.personnel_directory(personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,authorized_email,employment_status,link_status,auth_user_id) values('AST-7','Asistente','Operativo','Asistente operativo','asistente_operativo',$1,'journey7@example.invalid','active','linked',$2)",[dept,assistant]);
  await owner(db,"update public.profiles set full_name='Asistente Operativo',role='asistente_operativo',active=true,approval_status='approved',department_id=$2 where id=$1",[assistant,dept]);
- recordB=(await user(db,supervisorB,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'salida',$3,'Registro de sección B') returning id",[supervisorB,dept,date])).rows[0].id;
+ recordB=(await user(db,supervisorB,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail,contractor,sst) values($1,$2,'salida',$3,'Registro de sección B','Contratista de prueba','SST-001') returning id",[supervisorB,dept,date])).rows[0].id;
 
 });
 afterEach(async()=>{await db?.close();db=undefined});

@@ -15,9 +15,9 @@ before(async()=>{
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`team${n}@example.invalid`,{full_name:`Persona sintética ${n}`}]);
   await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`team${n}@example.invalid`]);
   const role=n===5||n===6||n===9?'jefe':'supervisor',department=n>=9?autoDept:dept;
-  await owner(db,'update public.profiles set active=true,role=$2,department_id=$3,full_name=$4 where id=$1',[id(n),role,department,'Persona Sintética Prueba']);
+  await owner(db,'update public.profiles set active=true,role=$2,department_id=$3,full_name=$4 where id=$1',[id(n),role,department,'Persona Sintética']);
  }
- await owner(db,"update public.profiles set full_name='Persona Sintética Prueba' where id=$1",[supA]);
+ await owner(db,"update public.profiles set full_name='Persona Sintética' where id=$1",[supA]);
  for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql','20261115194124_user_registration_requests.sql','20261115211925_simplified_atomic_user_approval.sql'])
   await db.exec(await fs.readFile(path(file),'utf8'));
  for(const [key,who] of Object.entries({a:supA,b:supB,peer})){
