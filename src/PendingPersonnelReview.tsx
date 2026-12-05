@@ -31,7 +31,7 @@ function checkForm(f:PersonnelInput,departments:Department[]){
  const x=normalize(f);
  if(!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(x.personnel_code))return 'Indica el código oficial del trabajador (2 a 32 caracteres).';
  if(!x.given_names||!x.paternal_surname||!x.job_title)return 'Completa nombres, apellido paterno y cargo.';
- if(!['jefe','supervisor'].includes(x.authorized_role))return 'Selecciona Supervisor o Jefe de Área.';
+ if(!['jefe','supervisor'].includes(x.authorized_role))return 'Selecciona Supervisor o Jefe de sección.';
  if(!departments.some(d=>d.id===x.department_id&&d.active!==false))return 'Selecciona un departamento activo.';
  if(x.employment_status!=='active')return 'La ficha laboral debe estar activa para aprobar.';
  if(x.authorized_email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.authorized_email))return 'Corrige el correo oficial.';
@@ -194,7 +194,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
     <label>DNI (8 dígitos)<input aria-label="DNI de la solicitud" inputMode="numeric" maxLength={8} value={dni} onChange={e=>{setDni(e.target.value.replace(/\D/g,''));setConfirmed(false);}} disabled={saving}/></label>
     <label>Cargo<input aria-label="Cargo oficial" value={form.job_title} onChange={e=>setField('job_title',e.target.value)} disabled={saving}/></label>
     <label>Correo autorizado<input aria-label="Correo autorizado" type="email" value={form.authorized_email||''} onChange={e=>setField('authorized_email',e.target.value)} disabled={saving}/></label>
-    <label>Rol autorizado<select aria-label="Rol de la ficha" value={form.authorized_role} onChange={e=>setField('authorized_role',e.target.value as PersonnelInput['authorized_role'])} disabled={saving}><option value="supervisor">Supervisor</option><option value="jefe">Jefe de Área</option></select></label>
+    <label>Rol autorizado<select aria-label="Rol de la ficha" value={form.authorized_role} onChange={e=>setField('authorized_role',e.target.value as PersonnelInput['authorized_role'])} disabled={saving}><option value="supervisor">Supervisor</option><option value="jefe">Jefe de sección</option></select></label>
     <label>Departamento oficial<select aria-label="Departamento de la ficha" value={form.department_id} onChange={e=>setField('department_id',e.target.value)} disabled={saving}><option value="">Seleccionar</option>{departments.filter(d=>d.active!==false).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
    </div>
   </>}
@@ -211,7 +211,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
    <strong>Paso 3: guardar y aprobar</strong>
    <p><strong>Trabajador:</strong> {[official.given_names,official.paternal_surname,official.maternal_surname].filter(Boolean).join(' ')}</p>
    <p><strong>Documento:</strong> {dni||'No declarado'} · <strong>Google:</strong> {gmail}</p>
-   <p><strong>Código:</strong> {official.personnel_code} · <strong>Rol:</strong> {official.authorized_role==='jefe'?'Jefe de Área':'Supervisor'}</p>
+   <p><strong>Código:</strong> {official.personnel_code} · <strong>Rol:</strong> {official.authorized_role==='jefe'?'Jefe de sección':'Supervisor'}</p>
    <p><strong>Departamento:</strong> {departments.find(d=>d.id===official.department_id)?.name||'No seleccionado'}</p>
    <p><strong>Sección:</strong> {sectionName||'No seleccionada'}</p>
    <p><strong>Ficha:</strong> {mode==='existing'?'Se reutilizará la existente':'Se creará durante la aprobación'}</p>
