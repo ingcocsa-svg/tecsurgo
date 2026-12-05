@@ -195,6 +195,7 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
 });
 
 test('el corte V9 valida parámetros, almuerzo, actividad A y fechas futuras en PostgreSQL',async()=>{
+ await owner(db,'select 1');
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230100_tareo_journey_cutover.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261205230000_enforce_tareo_v9_business_rules.sql',import.meta.url),'utf8'));
  const saveAt=(jornada,rows)=>user(db,supervisor,
