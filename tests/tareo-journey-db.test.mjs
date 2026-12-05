@@ -221,6 +221,6 @@ test('el corte V9 valida parámetros, almuerzo, actividad A y fechas futuras en 
  const submitted=await saveAt('2025-03-09',[atDate(908,'2025-03-09',{status:'enviado',service_name:'Supervisión efectiva en campo'})]);
  assert.equal(submitted[0].status,'enviado');
 
- const future=(await owner(db,"select ((now() at time zone 'America/Lima')::date+1)::text day")).rows[0].day;
+ const future=(await owner(db,"select ((now() at time zone 'America/Lima')::date+1)::text as future_date")).rows[0].future_date;
  await assert.rejects(saveAt(future,[atDate(909,future,{execution_start:null,execution_end:null,task_detail:''})]),/fecha de inicio del Tareo no puede ser futura/i);
 });
