@@ -231,12 +231,12 @@ test('el corte V9 conserva datos históricos y exige las reglas nuevas en regist
 
  // Each legacy field can be corrected incrementally; untouched legacy values survive.
  const serviceFixed=await saveAt(draftDate,[{...edited[0],service_name:null}]);
- assert.equal(serviceFixed[0].sst,'5040887');
+ assert.equal(serviceFixed.find(row=>row.id===edited[0].id)?.sst,'5040887');
  const sstFixed=await saveAt(draftDate,[{...serviceFixed[0],sst:null}]);
- assert.equal(sstFixed[0].service_name,null);
- assert.equal(sstFixed[0].sst,null);
+ assert.equal(sstFixed.find(row=>row.id===edited[0].id)?.service_name,null);
+ assert.equal(sstFixed.find(row=>row.id===edited[0].id)?.sst,null);
  const detailFixed=await saveAt(draftDate,[{...edited[1],task_detail:'Almuerzo'}]);
- assert.equal(detailFixed[0].task_detail,'Almuerzo');
+ assert.equal(detailFixed.find(row=>row.id===edited[1].id)?.task_detail,'Almuerzo');
 
  // New rows remain strict: F cannot carry operational data and A needs service when submitted.
  await assert.rejects(saveAt('2025-03-03',[atDate(914,'2025-03-03',{parameter:'F',task_detail:'Almuerzo',service_name:'Actividad no permitida'})]),/no admite actividad operativa ni SST\\/INC/i);
