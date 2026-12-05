@@ -268,8 +268,8 @@ begin
  if patched=definition then raise exception 'No se pudo guardar section_id en correct_personnel';end if;
  definition:=patched;
  patched:=replace(definition,
-  $oldreason',p_reason,'previous_name',old_name,'new_name',official_name$old$,
-  $newreason',p_reason,'previous_name',old_name,'new_name',official_name,'previous_section_id',old_section,'new_section_id',section$new$);
+  $old$reason',p_reason,'previous_name',old_name,'new_name',official_name$old$,
+  $new$reason',p_reason,'previous_name',old_name,'new_name',official_name,'previous_section_id',old_section,'new_section_id',section$new$);
  if patched=definition then raise exception 'No se pudo auditar section_id en correct_personnel';end if;
  execute patched;
 end
