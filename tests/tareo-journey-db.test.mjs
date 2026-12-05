@@ -139,7 +139,7 @@ test('la revisión fuera de la asignación y las revisiones obsoletas se rechaza
  const inserted=await save(supervisor,[record(308,'18:00','19:00')]);
  const sent=await save(supervisor,patchStatus(inserted,'enviado'));
  await assert.rejects(review(otherChief,supervisor,'aprobado','',sent));
- await user(db,supervisor,`with build as materialized (select set_config('tareo360.client_build',$2,true)) update public.work_records set record_revision=record_revision+1 from build where id=$1`,[sent[0].id,String(BUILD)]);
+ await user(db,supervisor,`with context as materialized (select set_config('tareo360.client_build',$2,true),set_config('tareo360.execution_rpc','authorized',true)) update public.work_records set record_revision=record_revision+1 from context where id=$1`,[sent[0].id,String(BUILD)]);
  await assert.rejects(review(chief,supervisor,'aprobado','',sent),{code:'40001'});
  assert.equal((await current())[0].status,'enviado');
 });
