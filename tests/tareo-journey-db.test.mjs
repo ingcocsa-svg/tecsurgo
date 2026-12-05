@@ -47,7 +47,7 @@ beforeEach(async()=>{
   await owner(db,"update public.profiles set full_name=$2,role=$3,active=true,approval_status='approved',department_id=$4 where id=$1",[userId,name,role,dept]);
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
- await owner(db,"create schema tareo360_team; create function tareo360_team.can_access_record(uuid,uuid,date,boolean) returns boolean language sql stable as $stub$ select tareo360_team_review.can_access_record($1,$2,$3,$4) $stub$");
+ await db.exec("create schema tareo360_team; create function tareo360_team.can_access_record(uuid,uuid,date,boolean) returns boolean language sql stable as $stub$ select tareo360_team_review.can_access_record($1,$2,$3,$4) $stub$");
  await owner(db,
   "insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Asignación sintética de jornada')",
   [supervisor,chief,dept,admin]);
