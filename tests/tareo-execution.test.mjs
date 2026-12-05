@@ -8,6 +8,23 @@ before(async()=>{
 });
 const blank={id:'',kind:'tareo',owner_id:'s',department_id:'d',work_date:'2025-03-01',jornada_date:'2025-03-01',end_date:'2025-03-01',task_detail:'Sintético',status:'borrador',start_time:'',end_time:''};
 const prepare=(patch={})=>api.prepareActivity({...blank,...patch});
+test('referencia de Tareo cambia a INC en Emergencia y conserva SST en otros departamentos',()=>{
+ assert.equal(api.tareoReferenceInfo('Emergencia Redes BT-MT').type,'INC');
+ assert.equal(api.tareoReferenceInfo('Obras BT').type,'SST');
+ assert.equal(api.normalizeTareoReference('INC 1901684968','INC'),'1901684968');
+ assert.equal(api.normalizeTareoReference(' 5040887 ','SST'),'5040887');
+});
+test('reglas de parámetros permiten borradores y exigen actividad A y detalle al enviar',()=>{
+ assert.equal(api.tareoActivityProblem({...blank,parameter:'A',status:'borrador'},false),null);
+ assert.match(api.tareoActivityProblem({...blank,parameter:'A',task_detail:'Supervisión',status:'enviado'},true),/actividad operativa/i);
+ assert.equal(api.tareoActivityProblem({...blank,parameter:'A',service_name:'Supervisión',task_detail:'Frente BT',status:'enviado'},true),null);
+ assert.match(api.tareoActivityProblem({...blank,parameter:'B',task_detail:'',status:'enviado'},true),/punto de salida y el destino/i);
+ assert.equal(api.tareoActivityProblem({...blank,parameter:'F',task_detail:'Almuerzo',status:'enviado'},true),null);
+});
+test('cambiar la fecha de jornada conserva el desplazamiento de fecha de fin',()=>{
+ assert.equal(api.rebaseJourneyEndDate('2025-03-01','2025-03-01','2025-03-10'),'2025-03-10');
+ assert.equal(api.rebaseJourneyEndDate('2025-03-03','2025-03-01','2025-03-10'),'2025-03-12');
+});
 test('planificada, abierta y finalizada derivan estados independientes de revisión',()=>{
  const planned=prepare();assert.equal(planned.execution_start,null);assert.equal(api.executionState(planned),'planned');
  const running=prepare({start_time:'04:00'});assert.equal(running.execution_start,'2025-03-01T09:00:00.000Z');assert.equal(running.duration_minutes,null);assert.equal(api.executionState(running),'running');
@@ -84,6 +101,12 @@ test('las escrituras RPC envían la compilación aprobada para guardar y revisar
  assert.equal(calls[1].args.p_client_build,remote.TAREO_CLIENT_BUILD);
  assert.equal(calls[1].name,'review_tareo_journey');
  assert.equal(calls[0].args.p_records.length,1);
+});
+test('el RPC no recibe una jornada enviada con parámetro A sin actividad operativa',async()=>{
+ let calls=0;const client={rpc:async()=>{calls++;return {data:[],error:null}}};
+ const draft=prepare({client_request_id:'missing-service',status:'enviado',start_time:'04:00',end_time:'05:00',task_detail:'Supervisión sin actividad'});
+ await assert.rejects(remote.saveJourney(client,'s','2025-03-01',[draft],[],'',{id:'s',department_id:'d',active:true,role:'supervisor'}),/actividad operativa/i);
+ assert.equal(calls,0);
 });
 test('el guardado colapsa duplicados idénticos y rechaza copias contradictorias',async()=>{
  const calls=[];const client={rpc:async(name,args)=>{calls.push({name,args});return {data:args.p_records.map((row,index)=>({...row,id:row.id||'saved-'+index,owner_id:'s',jornada_date:'2025-03-01',execution_version:1})),error:null}}};

@@ -47,6 +47,34 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
   assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'04:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'06:00');assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+test('Tareo V9 mantiene una sola cabecera, permite fecha de fin editable y aplica el bloque almuerzo',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();
+  assert.equal(w.document.querySelectorAll('.record-header-card input[aria-label="Fecha"]').length,1);
+  assert.equal(w.document.querySelectorAll('.record-fields > label.field').length,0);
+  await ui.fill('Fecha','2025-03-04');
+  assert.ok(w.document.querySelector('[aria-label="Número INC actividad 1"]'));
+  const next=w.document.querySelector('.journey-card input[type="checkbox"]');assert.ok(next);next.click();await pause();
+  assert.ok(w.document.querySelector('[aria-label="Fecha de fin actividad 1"]'));
+  await ui.fill('Fecha de fin actividad 1','2025-03-06');
+  const parameter=w.document.querySelector('[aria-label="Parámetro actividad 1"]');
+  Object.getOwnPropertyDescriptor(w.HTMLSelectElement.prototype,'value').set.call(parameter,'F');parameter.dispatchEvent(new w.Event('change',{bubbles:true}));await pause();
+  assert.equal(w.document.querySelector('[aria-label="Actividad operativa 1"]'),null);
+  assert.equal(w.document.querySelector('[aria-label="Número INC actividad 1"]'),null);
+  assert.match(w.document.querySelector('.journey-lunch-note').textContent,/Almuerzo/);
+  assert.equal(w.document.querySelector('[aria-label="Fecha de fin actividad 1"]').value,'2025-03-06');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('envío de parámetro A exige actividad operativa antes de enviar',async()=>{
+ const ui=await setup();try{
+  await ui.openNew();await ui.fill('Fecha','2025-03-04');await ui.fill('Inicio (HH:MM)','08:00');await ui.fill('Fin (HH:MM)','09:00');await ui.fill('Detalle de la tarea *','Supervisión del frente');
+  await ui.click('Enviar a revisión');
+  assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.match(ui.w.document.querySelector('.validation').textContent,/actividad operativa/i);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
 test('envío incompleto conserva el editor y muestra mensaje sin fingir guardado',async()=>{
  const ui=await setup();try{await ui.openNew();await ui.fill('Fecha','2025-03-04');await ui.fill('Detalle de la tarea *','Plan sintético');await ui.click('Enviar a revisión');assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));assert.match(ui.w.document.querySelector('.validation').textContent,/Completa/);assert.deepEqual(ui.errors,[])}finally{ui.close()}
 });

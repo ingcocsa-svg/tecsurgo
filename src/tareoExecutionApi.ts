@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Profile,Report} from './types';
 import {validateOperationalRecord} from './operationalRecords';
-import {prepareActivity} from './tareoExecution';
+import {prepareActivity,tareoActivityProblem} from './tareoExecution';
 
 export const TAREO_CLIENT_BUILD=20261204230000;
 
@@ -30,7 +30,7 @@ export async function listOwnerActivities(client:SupabaseClient,ownerId:string):
 export async function saveActivities(client:SupabaseClient,records:Report[],actor:Profile):Promise<Report[]>{
  const unique=new Map<string,Report>();
  for(const record of records){
-  const item=prepareActivity(record),problem=validateOperationalRecord(item,actor);if(problem)throw new Error(problem);
+  const item=prepareActivity(record),fieldProblem=tareoActivityProblem(item,item.status!=='borrador');if(fieldProblem)throw new Error(fieldProblem);const problem=validateOperationalRecord(item,actor);if(problem)throw new Error(problem);
   const key=record.id?`id:${record.id}`:record.client_request_id?`request:${record.client_request_id}`:null;
   if(!key)throw new Error('Falta el identificador de una actividad nueva.');
   const previous=unique.get(key);
@@ -47,7 +47,7 @@ export async function saveActivities(client:SupabaseClient,records:Report[],acto
 }
 export async function saveJourney(client:SupabaseClient,ownerId:string,jornadaDate:string,records:Report[],deleted:Partial<Report>[],journeyComment:string,actor:Profile):Promise<Report[]>{
  const payload=records.map(record=>{
-  const item=prepareActivity(record),problem=validateOperationalRecord(item,actor);if(problem)throw new Error(problem);
+  const item=prepareActivity(record),fieldProblem=tareoActivityProblem(item,item.status!=='borrador');if(fieldProblem)throw new Error(fieldProblem);const problem=validateOperationalRecord(item,actor);if(problem)throw new Error(problem);
   return {id:record.id||null,client_request_id:record.client_request_id,expected_revision:record.id?record.record_revision:null,
    work_date:item.work_date,jornada_date:item.jornada_date,status:item.status,execution_start:item.execution_start,execution_end:item.execution_end,
    unit_name:item.unit_name,service_name:item.service_name,sst:item.sst,task_detail:item.task_detail?.trim(),parameter:item.parameter,comments:item.comments};
