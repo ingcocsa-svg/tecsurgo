@@ -239,7 +239,7 @@ begin
  if patched=definition then raise exception 'No se pudo ampliar el rol en correct_personnel';end if;
  definition:=patched;
  patched:=replace(definition,
-  $old$if not exists(select 1 from public.departments where id=dept and (state='inactive' or active)) then
+  $old$if not exists(select 1 from public.departments where id=dept and active) then
   raise exception 'Departamento inexistente o inactivo' using errcode='22023';end if;$old$,
   $new$if not exists(select 1 from public.departments where id=dept and active) then
   raise exception 'Departamento inexistente o inactivo' using errcode='22023';end if;
@@ -289,7 +289,7 @@ create index team_assignments_section_period_idx
  on public.team_assignments(chief_id,section_id,valid_from,valid_until);
 
 create or replace function tareo360_team.sync_assignment_section()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $$
 declare chief_section uuid; personnel_id uuid; personnel_section uuid; profile_section uuid;
 begin
  if tg_op='UPDATE' then
@@ -330,13 +330,13 @@ begin
  end if;
  new.section_id:=chief_section;
  return new;
-end $;
+end $$;
 revoke all on function tareo360_team.sync_assignment_section() from public,anon,authenticated;
 create trigger team_assignment_section_sync before insert or update on public.team_assignments
  for each row execute function tareo360_team.sync_assignment_section();
 
 create or replace function tareo360_team.can_access_record(p_owner uuid,p_department uuid,p_work_date date,p_write boolean default false)
-returns boolean language plpgsql stable security definer set search_path='' as $
+returns boolean language plpgsql stable security definer set search_path='' as $$
 declare actor public.profiles;
 begin
  select * into actor from public.profiles p where p.id=auth.uid() and p.active and p.approval_status='approved';
@@ -355,14 +355,14 @@ begin
    and daterange(a.valid_from,a.valid_until,'[)') @> (current_timestamp at time zone 'America/Lima')::date
    and daterange(a.valid_from,a.valid_until,'[)') @> p_work_date
  );
-end $;
+end $$;
 revoke all on function tareo360_team.can_access_record(uuid,uuid,date,boolean) from public,anon,authenticated;
 grant execute on function tareo360_team.can_access_record(uuid,uuid,date,boolean) to authenticated;
 
 -- Automatically distribute only departments with exactly one active jefe and one active section.
 -- Ambiguous departments and conflicting existing sections are reported, never guessed.
 create or replace function public.admin_auto_assign_unambiguous_teams()
-returns jsonb language plpgsql security definer set search_path='' as $
+returns jsonb language plpgsql security definer set search_path='' as $$
 declare d record; v_chief_id uuid; v_chief_section uuid; v_section_id uuid; s record;
  v_today date:=(clock_timestamp() at time zone 'America/Lima')::date;
  v_assigned integer:=0; v_sectioned_chiefs integer:=0; v_sectioned_supervisors integer:=0;
@@ -445,14 +445,14 @@ begin
  return jsonb_build_object('assigned_count',v_assigned,'sectioned_chiefs',v_sectioned_chiefs,
   'sectioned_supervisors',v_sectioned_supervisors,'skipped_departments',v_skipped_departments,
   'skipped_supervisors',v_skipped_supervisors);
-end $;
+end $$;
 revoke all on function public.admin_auto_assign_unambiguous_teams() from public,anon,authenticated;
 grant execute on function public.admin_auto_assign_unambiguous_teams() to authenticated;
 
 create or replace function public.organizational_sections_status()
-returns integer language sql stable security definer set search_path='' as $
+returns integer language sql stable security definer set search_path='' as $$
  select case when tareo360_user_admin.personnel_is_admin() then 1 else 0 end
-$;
+$$;
 revoke all on function public.organizational_sections_status() from public,anon;
 grant execute on function public.organizational_sections_status() to authenticated;
 

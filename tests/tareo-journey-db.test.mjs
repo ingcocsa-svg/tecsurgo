@@ -37,7 +37,7 @@ beforeEach(async()=>{
   await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`journey${n}@example.invalid`]);
  }
  // Apply migrations before touching approval_status, which they introduce.
- for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql','20261115194124_user_registration_requests.sql'])
+ for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
   await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  await owner(db,`insert into public.personnel_directory
   (personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,authorized_email,employment_status,link_status,auth_user_id)
@@ -49,6 +49,7 @@ beforeEach(async()=>{
   [dept,supervisor,chief,otherChief,supervisorB]);
  for(const [userId,name,role] of [[chief,'Jefe 5','jefe'],[otherChief,'Jefe 6','jefe'],[supervisor,'Persona sintética 3','supervisor'],[supervisorB,'Persona sintética 8','supervisor']])
   await owner(db,"update public.profiles set full_name=$2,role=$3,active=true,approval_status='approved',department_id=$4 where id=$1",[userId,name,role,dept]);
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261115194124_user_registration_requests.sql',import.meta.url),'utf8'));
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
  await db.exec("create schema tareo360_team; create function tareo360_team.can_access_record(uuid,uuid,date,boolean) returns boolean language sql stable as $stub$ select tareo360_team_review.can_access_record($1,$2,$3,$4) $stub$");
@@ -171,6 +172,7 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
  assert.equal((await user(db,chief,'select id from public.work_records where id=$1',[recordB])).rows.length,0);
  assert.equal((await user(db,otherChief,'select id from public.work_records where id=$1',[recordB])).rows.length,1);
  assert.equal((await user(db,assistant,'select id from public.work_records where id=$1',[recordB])).rows.length,1);
+ await assert.rejects(user(db,assistant,'update public.work_records set task_detail=$2 where id=$1',[recordB,'No editar salida']),/asistente|permiso|autoriz|devolver/i);
  const own=await save(supervisor,[record(810,'07:00','08:00')]);
  const sent=await save(supervisor,patchStatus(own,'enviado'));
  assert.equal((await user(db,assistant,'select id from public.work_records where id=$1',[sent[0].id])).rows.length,1);
