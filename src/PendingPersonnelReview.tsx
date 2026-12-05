@@ -76,13 +76,13 @@ export default function PendingPersonnelReview({user,departments,registration,on
    const selected=candidates.find(p=>p.id===reserved?.candidate_personnel_id)
     ||candidates.find(p=>p.authorized_email?.toLowerCase()===email)
     ||(registration?.claimed_code?candidates.find(p=>p.personnel_code===registration.claimed_code):undefined);
-   if(selected){setMode('existing');setPersonId(selected.id);setForm(officialForm(selected));}
+   if(selected){setMode('existing');setPersonId(selected.id);setForm({...officialForm(selected),section_id:selected.section_id??registration?.requested_section_id??null});}
    else{setMode('new');setPersonId('');setForm(fromRegistration(registration,email));
     if(people.some(p=>p.link_status==='linked'&&p.authorized_email?.toLowerCase()===email))setError('El correo ya está asociado a una ficha vinculada. Revisa esa ficha antes de aprobar.');}
   }).catch(e=>{if(live)setError(e instanceof Error?e.message:'No se pudo cargar el Padrón maestro.');})
   .finally(()=>{if(live)setLoading(false)});
   return()=>{live=false};
- },[user.id,user.email,registration?.auth_user_id]);
+ },[user.id,user.email,registration?.auth_user_id,registration?.requested_section_id]);
  useEffect(()=>{let live=true;setAvailableSections([]);if(form.department_id)getRegistrationSections(form.department_id).then(rows=>{if(live)setAvailableSections(rows)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'No se pudieron consultar las secciones')});return()=>{live=false}},[form.department_id]);
  const request=requests.find(x=>x.auth_user_id===user.id&&x.status==='pending');
  const selected=mode==='existing'?roster.find(p=>p.id===personId):undefined;
