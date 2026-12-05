@@ -47,10 +47,11 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
   assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'04:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'06:00');assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
-test('la fecha de Tareo limita el calendario a hoy y no permite guardar fechas futuras',async()=>{
+test('la fecha de Tareo limita el calendario a hoy y no acepta cambiar una jornada a fecha futura',async()=>{
  const ui=await setup();try{
   await ui.openNew();const date=ui.w.document.querySelector('.record-header-card input[aria-label="Fecha"]');assert.ok(date.max);
-  await ui.fill('Fecha','2035-03-01');await ui.click('Guardar registro');
+  const original=date.value;await ui.fill('Fecha','2035-03-01');
+  assert.equal(date.value,original);
   assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));
   assert.match(ui.w.document.querySelector('.validation').textContent,/no puede ser futura/i);
   assert.deepEqual(ui.errors,[]);
@@ -115,8 +116,8 @@ test('cambiar la fecha de un Tareo nuevo reabre el borrador existente en vez de 
  const ui=await setup(),{w}=ui;try{
   await ui.openNew();await ui.fill('Fecha','2025-08-12');await ui.fill('Detalle de la tarea *','Borrador existente');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  await ui.openNew();await ui.fill('Fecha','2025-08-13');
-  await until(()=>w.document.querySelector('.record-header-card input[aria-label="Fecha"]')?.value==='2025-08-13');
+  const filter=w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(filter,'2025-08-13');filter.dispatchEvent(new w.Event('input',{bubbles:true}));await pause();
+  await ui.openNew();
   await ui.fill('Fecha','2025-08-12');
   await until(()=>w.document.querySelector('[aria-label="Editar registro"]')&&w.document.querySelector('.journey-card .journey-detail textarea')?.value==='Borrador existente');
   assert.equal(w.document.querySelectorAll('.journey-card').length,1);
