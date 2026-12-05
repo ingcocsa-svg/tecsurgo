@@ -88,7 +88,7 @@ export default function App(){
  useEffect(()=>{if(!mobileMenu)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[mobileMenu]);
  function openMobileMenu(){if(mobileMenu)return;window.history.pushState({tareo360Menu:true},'');menuHistory.current=true;setMobileMenu(true)}
  function closeMobileMenu(){setMobileMenu(false);if(menuHistory.current){menuHistory.current=false;if(window.history.state?.tareo360Menu)window.history.back()}}
- useEffect(()=>{if(!session||demoMode)return;const recheck=()=>{const now=Date.now();if(document.visibilityState==='visible'&&!busy&&canStartAccessCheck(now,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current))void load(true)};const timer=window.setInterval(recheck,ACCESS_POLL_INTERVAL);window.addEventListener('focus',recheck);return()=>{window.clearInterval(timer);window.removeEventListener('focus',recheck)}},[session?.user.id,demoMode,profile?.active,profile?.role,profile?.department_id,busy]);
+ useEffect(()=>{if(!session||demoMode)return;const recheck=()=>{const now=Date.now();if(document.visibilityState==='visible'&&!busy&&canStartAccessCheck(now,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current))void load(true)};const timer=window.setInterval(recheck,ACCESS_POLL_INTERVAL);window.addEventListener('focus',recheck);return()=>{window.clearInterval(timer);window.removeEventListener('focus',recheck)}},[session?.user.id,demoMode,profile?.active,profile?.role,profile?.department_id,profile?.section_id,busy]);
  useEffect(()=>{if(!demoMode||!profile)return;try{setDraftAvailable(Boolean(localStorage.getItem(`tareo360_draft_${profile.id}`)))}catch{}},[profile?.id]);
  useEffect(()=>{if(!demoMode||!editor||!profile)return;try{localStorage.setItem(`tareo360_draft_${profile.id}`,JSON.stringify(editor));setDraftAvailable(true)}catch{}},[editor,profile?.id]);
  function discardDraft(){if(!profile)return;try{localStorage.removeItem(`tareo360_draft_${profile.id}`)}catch{}setDraftAvailable(false)}
@@ -106,7 +106,7 @@ export default function App(){
    if(!current())return;if(identityError){invalidSession=identityError.status===401||identityError.name==='AuthSessionMissingError';throw identityError}if(!identity.user||identity.user.id!==session.user.id){invalidSession=true;setProfile(null);clearAccess();throw new Error('No se pudo verificar tu sesión. Vuelve a iniciar sesión con Google.')}
    const profileResult=await abortableRequest(signal=>{
     const query=checkOnly
-     ?client.from('profiles').select('id,active,approval_status,role,department_id,revision').eq('id',identity.user.id)
+     ?client.from('profiles').select('id,active,approval_status,role,department_id,section_id,revision').eq('id',identity.user.id)
      :client.from('profiles').select('*').eq('id',identity.user.id);
     return typeof query.abortSignal==='function'?query.abortSignal(signal).maybeSingle():query.maybeSingle();
    });
@@ -116,7 +116,7 @@ export default function App(){
    if(checkOnly){accessFailures.current=0;accessRetryAt.current=0}
    if(!real.active||approvalStatus(real)!=='approved'){clearAccess();setProfile(real);setAuthWarning('');setAccessState(approvalStatus(real)==='pending'?'pending':'inactive');return}
    if(checkOnly){
-    const accessChanged=Boolean(profile?.active&&(real.role!==profile.role||real.department_id!==profile.department_id));
+    const accessChanged=Boolean(profile?.active&&(real.role!==profile.role||real.department_id!==profile.department_id||real.section_id!==profile.section_id));
     if(accessChanged){clearAccess();setAuthWarning('Tus permisos cambiaron. Actualiza los datos autorizados para continuar.')}else setAuthWarning('');
     setProfile(real);setAccessState('active');return;
    }
