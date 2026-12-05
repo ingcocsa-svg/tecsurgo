@@ -139,7 +139,7 @@ test('la revisión fuera de la asignación y las revisiones obsoletas se rechaza
  const inserted=await save(supervisor,[record(308,'18:00','19:00')]);
  const sent=await save(supervisor,patchStatus(inserted,'enviado'));
  await assert.rejects(review(otherChief,supervisor,'aprobado','',sent));
- await owner(db,'update public.work_records set record_revision=record_revision+1 where id=$1',[sent[0].id]);
+ await user(db,supervisor,'update public.work_records set record_revision=record_revision+1 where id=$1',[sent[0].id]);
  await assert.rejects(review(chief,supervisor,'aprobado','',sent),{code:'40001'});
  assert.equal((await current())[0].status,'enviado');
 });
