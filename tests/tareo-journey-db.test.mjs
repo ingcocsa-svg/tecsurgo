@@ -31,13 +31,14 @@ beforeEach(async()=>{
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
  for(const n of [5,6]){
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`journey${n}@example.invalid`,{full_name:`Jefe ${n}`}]);
-  await owner(db,"update public.profiles set role='jefe',active=true,department_id=$2 where id=$1",[id(n),dept]);
+  await owner(db,"update public.profiles set role='jefe',active=true,approval_status='approved',department_id=$2 where id=$1",[id(n),dept]);
  }
  await owner(db,"update public.profiles set role='supervisor',active=true,department_id=$2 where id=$1",[supervisor,dept]);
  for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
   await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
+ await owner(db,"create schema tareo360_team; create function tareo360_team.can_access_record(uuid,uuid,date,boolean) returns boolean language sql stable as $stub$ select tareo360_team_review.can_access_record($1,$2,$3,$4) $stub$");
  await owner(db,
   "insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Asignación sintética de jornada')",
   [supervisor,chief,dept,admin]);
@@ -101,7 +102,7 @@ test('la jornada nunca queda vacía y una actividad enviada no se puede eliminar
  await assert.rejects(save(supervisor,[],inserted.map(row=>({id:row.id,expected_revision:row.record_revision}))),/conservar al menos una actividad/);
  assert.equal((await current()).length,2);
  const sent=await save(supervisor,patchStatus(inserted,'enviado'));
- await assert.rejects(save(supervisor,[],[{id:sent[0].id,expected_revision:sent[0].record_revision}]),/Otra sesión modificó la actividad/);
+ await assert.rejects(save(supervisor,[],[{id:sent[0].id,expected_revision:sent[0].record_revision}]),/Solo puedes corregir jornadas en borrador u observadas/);
  assert.equal((await current()).filter(row=>row.status==='enviado').length,2);
 });
 
