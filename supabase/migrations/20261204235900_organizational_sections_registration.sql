@@ -405,11 +405,9 @@ begin
 
  definition:=replace(pg_get_functiondef('tareo360_user_admin.approve_registration_atomic(uuid,bigint,bigint,uuid,bigint,jsonb,text,text,boolean)'::regprocedure),chr(13),'');
  patched:=replace(definition,
-  $old$'department_id',btrim(coalesce(p_personnel_data->>'department_id','')),
-  'authorized_email',$old$,
+  $old$'department_id',btrim(coalesce(p_personnel_data->>'department_id','')),$old$,
   $new$'department_id',btrim(coalesce(p_personnel_data->>'department_id','')),
-  'section_id',nullif(btrim(coalesce(p_personnel_data->>'section_id','')),''),
-  'authorized_email',$new$);
+  'section_id',nullif(btrim(coalesce(p_personnel_data->>'section_id','')),''),$new$);
  if patched=definition then raise exception 'No se pudo incorporar section_id a la aprobación';end if;
  definition:=patched;
  patched:=replace(definition,
