@@ -107,6 +107,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
    if(issue){setError(issue);return;}
    if(mode==='existing'&&!selected){setError('Elige una ficha del Padrón o crea una nueva.');return;}
    if(mode==='existing'&&(selected?.link_status==='linked'||selected?.auth_user_id)){setError('La ficha seleccionada ya está vinculada.');return;}
+   if(mode==='existing'&&selected?.section_id&&selected.section_id!==registration.requested_section_id){setError('La ficha seleccionada pertenece a otra sección. Corrige primero su asignación en el Padrón maestro.');return;}
    if(dni&&!/^\d{8}$/.test(dni)){setError('El DNI debe contener exactamente 8 dígitos.');return;}
    setStep(2);return;
   }
@@ -123,6 +124,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
   if(checkForm(form,departments)){setError(checkForm(form,departments)||'Revisa los datos oficiales.');setStep(1);return;}
   if(needsReason&&reason.trim().length<10){setError('Documenta las diferencias o correcciones con al menos 10 caracteres.');return;}
   if(mode==='existing'&&!selected){setError('Selecciona una ficha oficial.');setStep(1);return;}
+  if(mode==='existing'&&selected?.section_id&&selected.section_id!==registration.requested_section_id){setError('La ficha seleccionada pertenece a otra sección. Corrige primero su asignación en el Padrón maestro.');setStep(1);return;}
   setSaving(true);
   try{
    const result=await approveRegistrationAtomic({userId:user.id,profileRevision:user.revision??0,registrationRevision:registration.revision,
