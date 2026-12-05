@@ -46,7 +46,8 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
   const start=Date.parse(prepared.execution_start),end=Date.parse(prepared.execution_end);
   return Number.isFinite(start)&&Number.isFinite(end)&&end>start?[{start,end}]:[];
  }).sort((a,b)=>a.start-b.start);
- const gapMinutes=intervals.reduce((sum,item,index)=>index&&item.start>intervals[index-1].end?sum+Math.round((item.start-intervals[index-1].end)/60000):sum,0);
+ let coveredUntil=Number.NEGATIVE_INFINITY,gapMinutes=0;
+ for(const interval of intervals){if(Number.isFinite(coveredUntil)&&interval.start>coveredUntil)gapMinutes+=Math.round((interval.start-coveredUntil)/60000);coveredUntil=Math.max(coveredUntil,interval.end)}
 
  return <section className="journey-editor wide" aria-labelledby="journey-title">
   <div className="journey-heading"><div><span className="eyebrow">JORNADA COMPLETA</span><h3 id="journey-title">Actividades A–F</h3><p>Agrega un bloque cada vez que cambie el tipo de actividad, horario o SST/INC asociado.</p></div><div className="journey-total"><b>{formatDuration(total)}</b><span>{rows.length} actividad{rows.length===1?'':'es'} · total de jornada</span></div></div>

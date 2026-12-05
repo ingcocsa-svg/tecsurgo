@@ -47,6 +47,15 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
   assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'04:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'06:00');assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+test('la fecha de Tareo limita el calendario a hoy y no permite guardar fechas futuras',async()=>{
+ const ui=await setup();try{
+  await ui.openNew();const date=ui.w.document.querySelector('.record-header-card input[aria-label="Fecha"]');assert.ok(date.max);
+  await ui.fill('Fecha','2035-03-01');await ui.click('Guardar registro');
+  assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.match(ui.w.document.querySelector('.validation').textContent,/no puede ser futura/i);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
 test('Tareo V9 mantiene una sola cabecera, permite fecha de fin editable y aplica el bloque almuerzo',async()=>{
  const ui=await setup(),{w}=ui;try{
   await ui.openNew();
@@ -89,6 +98,27 @@ test('borrador sin detalle ni horario se guarda sin datos ejecutados',async()=>{
   const tile=ui.w.document.querySelector('.record-tile');assert.ok(tile);assert.match(tile.textContent,/Borrador/);assert.match(tile.textContent,/Planificada/);
   await ui.openFirstRecord();assert.equal(ui.w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'');assert.equal(ui.w.document.querySelector('[aria-label="Fin actividad 1"]').value,'');
   assert.match(ui.w.document.querySelector('.journey-editor').textContent,/Resumen de jornada/);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('crear Tareo en una fecha con borrador reabre la jornada en vez de crear otra',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();await ui.fill('Fecha','2025-08-12');await ui.fill('Detalle de la tarea *','Borrador existente');
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openNew();await until(()=>Boolean(w.document.querySelector('[aria-label="Editar registro"]')));
+  assert.equal(w.document.querySelectorAll('.journey-card').length,1);
+  assert.equal(w.document.querySelector('.journey-card .journey-detail textarea').value,'Borrador existente');
+  assert.match(w.document.querySelector('.success-banner')?.textContent||'Ya existe un Tareo para esta fecha',/Ya existe un Tareo/i);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('no permite iniciar otro Tareo si la jornada de esa fecha ya fue enviada',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();await ui.fill('Fecha','2025-08-13');await ui.fill('Inicio (HH:MM)','08:00');await ui.fill('Fin (HH:MM)','09:00');
+  await ui.fill('Actividad operativa 1','Supervisión efectiva en campo');await ui.fill('Detalle de la tarea *','Supervisión del frente');
+  await ui.click('Enviar a revisión');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openNew();assert.equal(w.document.querySelector('[aria-label="Editar registro"]'),null);
+  assert.match(w.document.querySelector('.validation').textContent,/Ya existe un Tareo enviado/i);
+  assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
 test('alerta roja persiste y propuesta explícita salta varias reservas',async()=>{

@@ -1,5 +1,6 @@
 import {Building2,CalendarDays,Layers3,UserRound} from 'lucide-react';
 import type {Department,Profile,Report} from './types';
+import {peruNow} from './tareoExecution';
 
 type Props={
  value:Partial<Report>;
@@ -13,7 +14,7 @@ export default function OperationalRecordHeader({value,owner,department,onDateCh
  return <section className="record-header-card wide" aria-labelledby="record-header-title">
   <div className="record-header-title"><div><span className="eyebrow">CABECERA GENERAL</span><h3 id="record-header-title">Datos del registro</h3></div><span className={'status '+(value.status||'borrador')}>{value.status||'borrador'}</span></div>
   <div className="record-header-grid">
-   <label className="header-data editable"><span><CalendarDays size={16}/> Fecha</span><input type="date" aria-label="Fecha" value={value.work_date||''} onChange={event=>onDateChange(event.target.value)}/></label>
+   <label className="header-data editable"><span><CalendarDays size={16}/> Fecha</span><input type="date" aria-label="Fecha" value={value.work_date||''} max={value.kind==='tareo'?peruNow().date:undefined} onChange={event=>onDateChange(event.target.value)}/></label>
    <div className="header-data"><span><UserRound size={16}/> Supervisor</span><strong>{owner?.full_name||'Perfil no disponible'}</strong></div>
    <div className={'header-data '+(!department?'missing':'')}><span><Building2 size={16}/> Departamento</span><strong>{department?.name||'No configurado en el perfil'}</strong></div>
    <div className={'header-data '+(!section?'missing':'')}><span><Layers3 size={16}/> Sección</span><strong>{section||'No configurada en Supabase'}</strong></div>
