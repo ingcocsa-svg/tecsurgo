@@ -182,5 +182,5 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
  await assert.rejects(review(assistant,supervisor,'aprobado','',observed),/asistente|observ|autoriz|permiso/i);
  await assert.rejects(user(db,assistant,'update public.work_records set task_detail=$2 where id=$1',[sent[0].id,'Cambio no autorizado']),/asistente|permiso|autoriz|devolver/i);
  await assert.rejects(user(db,assistant,'update public.work_records set status=$2 where id=$1',[sent[0].id,'aprobado']),/asistente|permiso|autoriz|devolver/i);
- await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'salida',$3,'No permitido')",[assistant,dept,date]),/policy|row-level|permiso|insert/i);
+ await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail,contractor,sst) values($1,$2,'salida',$3,'No permitido','Contratista de prueba','SST-001')",[assistant,dept,date]),/policy|row-level|permiso|insert/i);
 });
