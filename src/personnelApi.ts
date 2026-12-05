@@ -1,7 +1,7 @@
 import {supabase} from './supabase';
 import type {PersonnelInput} from './personnelImport';
 
-export type Personnel={id:string;personnel_code:string;given_names:string;paternal_surname:string;maternal_surname:string|null;job_title:string;authorized_role:'jefe'|'supervisor';department_id:string;authorized_email:string|null;employment_status:'active'|'inactive';link_status:'unlinked'|'pending'|'linked';auth_user_id:string|null;revision:number;created_at:string;updated_at:string};
+export type Personnel={id:string;section_id?:string|null;personnel_code:string;given_names:string;paternal_surname:string;maternal_surname:string|null;job_title:string;authorized_role:'jefe'|'supervisor'|'asistente_operativo';department_id:string;authorized_email:string|null;employment_status:'active'|'inactive';link_status:'unlinked'|'pending'|'linked';auth_user_id:string|null;revision:number;created_at:string;updated_at:string};
 export type PersonnelRequest={id:string;auth_user_id:string;candidate_personnel_id:string|null;claimed_code:string|null;google_email:string;match_method:'email'|'code'|'manual';status:'pending'|'approved'|'rejected';created_at:string;reviewed_at:string|null;reviewed_by:string|null;review_reason:string|null};
 export type PersonnelAudit={id:number;personnel_id:string|null;request_id:string|null;auth_user_id:string|null;actor_id:string|null;action:string;details:Record<string,unknown>;occurred_at:string};
 const client=()=>{if(!supabase)throw new Error('Supabase no está configurado.');return supabase};
@@ -44,4 +44,17 @@ export async function approveRegistrationAtomic(args:{
  if(error)throw new Error(message(error));
  if(!data||data.status!=='approved')throw new Error('Supabase no confirmó la aprobación. Actualiza la lista.');
  return data as {status:'approved';personnel_id:string;personnel_code:string;created_personnel:boolean;approved_user_id:string};
+}
+
+export type OrganizationalSection={id:string;department_id:string;name:string;active:boolean};
+export async function organizationalSectionsAvailable(){
+ if(!supabase)return false;
+ const {data,error}=await client().rpc('organizational_sections_status');
+ if(error)return false;
+ return data===1;
+}
+export async function listOrganizationalSections():Promise<OrganizationalSection[]>{
+ const {data,error}=await client().from('organizational_sections').select('id,department_id,name,active').order('name');
+ if(error)throw new Error(message(error));
+ return (data||[]) as OrganizationalSection[];
 }

@@ -10,7 +10,7 @@ export function validateUserAction(actor:Profile,target:Profile,action:UserActio
  if(!canManageUsers(actor))return 'Solo un administrador activo puede gestionar usuarios.';
  if(actor.id===target.id)return 'No puedes modificar tu propio acceso desde este módulo.';
  if(target.role==='admin'&&role!=='admin')return 'Los administradores no se reasignan desde este módulo.';
- if(target.role!=='admin'&&role!=='supervisor'&&role!=='jefe')return 'Solo puedes asignar Supervisor o Jefe de Área.';
+ if(target.role!=='admin'&&role!=='supervisor'&&role!=='jefe'&&role!=='asistente_operativo')return 'Rol operativo no permitido.';
  if((action==='approve'||action==='update')&&target.role!=='admin'&&!department)return 'Selecciona un departamento.';
  if((action==='reject'||action==='disable')&&!reason.trim())return 'Indica el motivo de la decisión.';
  const status=approvalStatus(target);

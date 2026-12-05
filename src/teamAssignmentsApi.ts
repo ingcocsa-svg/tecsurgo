@@ -1,7 +1,7 @@
 import {supabase} from './supabase';
 
 export type TeamAssignment={
- id:string;supervisor_id:string;chief_id:string;department_id:string;
+ id:string;supervisor_id:string;chief_id:string;department_id:string;section_id?:string|null;
  valid_from:string;valid_until:string|null;reason:string;verified_by:string;
  revision:number;created_at:string
 };
@@ -48,4 +48,16 @@ export async function closeTeamAssignment(assignment:TeamAssignment,until:string
  report(error);
  if(!data)throw new Error('El servidor no confirmó el cierre.');
  return data as TeamAssignment;
+}
+
+export type AutoAssignmentResult={
+ assigned_count:number;sectioned_chiefs:number;sectioned_supervisors:number;
+ skipped_departments:{department:string;reason:string}[];
+ skipped_supervisors:{department:string;supervisor_id:string;reason:string}[];
+};
+export async function autoAssignUnambiguousTeams():Promise<AutoAssignmentResult>{
+ const {data,error}=await client().rpc('admin_auto_assign_unambiguous_teams');
+ report(error);
+ if(!data)throw new Error('El servidor no devolvió el resultado de la autoasignación.');
+ return data as AutoAssignmentResult;
 }
