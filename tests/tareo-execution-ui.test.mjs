@@ -123,14 +123,18 @@ test('no permite iniciar otro Tareo si la jornada de esa fecha ya fue enviada',a
 });
 test('alerta roja persiste y propuesta explícita salta varias reservas',async()=>{
  const ui=await setup();const {w}=ui;try{
-  const create=async(start,end,detail)=>{await ui.openNew();await ui.fill('Fecha','2025-03-01');await ui.fill('Inicio (HH:MM)',start);await ui.fill('Fin (HH:MM)',end);await ui.fill('Detalle de la tarea *',detail);await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'))};
-  await create('08:00','10:00','Primera reserva');await create('10:00','12:00','Segunda reserva');
-  await ui.openNew();await ui.fill('Fecha','2025-03-01');await ui.fill('Inicio (HH:MM)','09:00');await ui.fill('Fin (HH:MM)','11:00');await ui.fill('Detalle de la tarea *','Actividad nueva');
+  await ui.openNew();await ui.fill('Fecha','2025-03-01');
+  await ui.fill('Inicio actividad 1','08:00');await ui.fill('Fin actividad 1','10:00');await ui.fill('Detalle de la tarea *','Primera reserva');
+  await ui.click('Agregar otra actividad');
+  await ui.fill('Inicio actividad 2','10:00');await ui.fill('Fin actividad 2','12:00');await ui.fill('Detalle de la tarea *','Segunda reserva');
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openNew();await ui.click('Agregar otra actividad');
+  await ui.fill('Inicio actividad 3','09:00');await ui.fill('Fin actividad 3','11:00');await ui.fill('Detalle de la tarea *','Actividad nueva');
   await until(()=>Boolean(w.document.querySelector('.journey-error')));assert.match(w.document.querySelector('.journey-error').textContent,/Primera reserva/);
   assert.ok([...w.document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Enviar a revisión'));
   await ui.fill('Detalle de la tarea *','Actividad corregible');assert.ok(w.document.querySelector('.journey-error'));
-  await ui.fill('Inicio (HH:MM)','12:00');await ui.fill('Fin (HH:MM)','14:00');await until(()=>!w.document.querySelector('.journey-error'));
-  assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'12:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'14:00');
+  await ui.fill('Inicio actividad 3','12:00');await ui.fill('Fin actividad 3','14:00');await until(()=>!w.document.querySelector('.journey-error'));
+  assert.equal(w.document.querySelector('[aria-label="Inicio actividad 3"]').value,'12:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 3"]').value,'14:00');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });

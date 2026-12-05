@@ -182,7 +182,7 @@ export default function App(){
   const jornada=current.jornada_date||current.work_date;
   const grouped=groupJourneyActivities(executionConflict.latest,current).map(editActivity);
   const states=new Set(grouped.map(row=>row.status));
-  originalJourneyActivities.current=structuredClone(grouped);
+  originalJourneyActivities.current=grouped.map(row=>({...row}));
   setJourneyActivities(grouped);setReviewComment(current.review_comment||'');
   setEditor({...editActivity(current),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:current.journey_comment||null,review_comment:current.review_comment||null});
   setExecutionConflict(null);setError('');setNotice('Se descartaron tus cambios y se cargó la versión actualizada.');
@@ -297,7 +297,7 @@ export default function App(){
   }catch(e){if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(r.owner_id);else setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}
   finally{setBusy(false)}
  }
- function openEditor(r:Report,sourceRecords:Report[]=records){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment(r.review_comment||'');if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(sourceRecords,r).map(editActivity);const states=new Set(grouped.map(row=>row.status));originalJourneyActivities.current=structuredClone(grouped);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:r.journey_comment||null,review_comment:r.review_comment||null});}else{originalJourneyActivities.current=[];setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')} async function newEditor(kind:Kind){
+ function openEditor(r:Report,sourceRecords:Report[]=records){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment(r.review_comment||'');if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(sourceRecords,r).map(editActivity);const states=new Set(grouped.map(row=>row.status));originalJourneyActivities.current=grouped.map(row=>({...row}));setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:r.journey_comment||null,review_comment:r.review_comment||null});}else{originalJourneyActivities.current=[];setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')} async function newEditor(kind:Kind){
   if(!profile||isAssistant)return;
   if(kind==='tareo'&&executionReady){
    const dateProblem=tareoJourneyDateProblem(date);if(dateProblem){setError(dateProblem);return}
