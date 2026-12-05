@@ -201,7 +201,7 @@ test('el corte V9 valida parámetros, almuerzo, actividad A y fechas futuras en 
  const saveAt=(jornada,rows)=>user(db,supervisor,
   'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6) result',
   [supervisor,jornada,JSON.stringify(rows),'[]','',BUILD]).then(r=>r.rows[0].result);
- const atDate=(n,jornada,patch={})=>({...record(n,'08:00','09:00'),work_date:jornada,jornada_date:jornada,...patch});
+ const atDate=(n,jornada,patch={})=>({...record(n,'08:00','09:00'),work_date:jornada,jornada_date:jornada,execution_start:jornada+'T08:00:00-05:00',execution_end:jornada+'T09:00:00-05:00',...patch});
 
  const draft=atDate(901,'2025-03-02',{execution_start:null,execution_end:null,task_detail:'',parameter:'A'});
  const savedDraft=await saveAt('2025-03-02',[draft]);
