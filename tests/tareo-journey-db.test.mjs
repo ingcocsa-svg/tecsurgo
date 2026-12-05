@@ -193,3 +193,33 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
  assert.equal(unchanged.task_detail,observed[0].task_detail);
  await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail,contractor,sst) values($1,$2,'salida',$3,'No permitido','Contratista de prueba','SST-001')",[assistant,dept,date]),/policy|row-level|permiso|insert/i);
 });
+
+test('el corte V9 valida parámetros, almuerzo, actividad A y fechas futuras en PostgreSQL',async()=>{
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230100_tareo_journey_cutover.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261205230000_enforce_tareo_v9_business_rules.sql',import.meta.url),'utf8'));
+ const saveAt=(jornada,rows)=>user(db,supervisor,
+  'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6) result',
+  [supervisor,jornada,JSON.stringify(rows),'[]','',BUILD]).then(r=>r.rows[0].result);
+ const atDate=(n,jornada,patch={})=>({...record(n,'08:00','09:00'),work_date:jornada,jornada_date:jornada,...patch});
+
+ const draft=atDate(901,'2025-03-02',{execution_start:null,execution_end:null,task_detail:'',parameter:'A'});
+ const savedDraft=await saveAt('2025-03-02',[draft]);
+ assert.equal(savedDraft.length,1);
+ assert.equal(savedDraft[0].execution_start,null);
+
+ await assert.rejects(saveAt('2025-03-03',[atDate(902,'2025-03-03',{parameter:'X'})]),/Parámetro Tareo inválido/i);
+ await assert.rejects(saveAt('2025-03-04',[atDate(903,'2025-03-04',{parameter:'F',task_detail:'Almuerzo',service_name:'Actividad no permitida'})]),/no admite actividad operativa ni SST\/INC/i);
+ await assert.rejects(saveAt('2025-03-05',[atDate(904,'2025-03-05',{parameter:'F',task_detail:'Almuerzo',sst:'5040887'})]),/no admite actividad operativa ni SST\/INC/i);
+ await assert.rejects(saveAt('2025-03-06',[atDate(905,'2025-03-06',{parameter:'F',task_detail:'')]),/detalle debe ser Almuerzo/i);
+
+ const lunch=await saveAt('2025-03-07',[atDate(906,'2025-03-07',{parameter:'F',task_detail:'Almuerzo'})]);
+ assert.equal(lunch.length,1);
+ assert.equal(lunch[0].task_detail,'Almuerzo');
+
+ await assert.rejects(saveAt('2025-03-08',[atDate(907,'2025-03-08',{status:'enviado'})]),/actividad operativa del bloque A/i);
+ const submitted=await saveAt('2025-03-09',[atDate(908,'2025-03-09',{status:'enviado',service_name:'Supervisión efectiva en campo'})]);
+ assert.equal(submitted[0].status,'enviado');
+
+ const future=(await owner(db,"select ((now() at time zone 'America/Lima')::date+1)::text day")).rows[0].day;
+ await assert.rejects(saveAt(future,[atDate(909,future,{execution_start:null,execution_end:null,task_detail:''})]),/fecha de inicio del Tareo no puede ser futura/i);
+});
