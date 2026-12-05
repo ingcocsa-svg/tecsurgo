@@ -45,7 +45,7 @@ beforeEach(async()=>{
   ('SUP-3','Persona sintética','3','Supervisor de prueba','supervisor',$1,'fixture3@example.invalid','active','linked',$2),
   ('JEF-5','Jefe','5','Jefe de prueba','jefe',$1,'journey5@example.invalid','active','linked',$3),
   ('JEF-6','Jefe','6','Jefe de prueba','jefe',$1,'journey6@example.invalid','active','linked',$4),
-  ('SUP-8','Persona sintética','8','Supervisor de prueba','supervisor',$1,'fixture8@example.invalid','active','linked',$5)\`,
+  ('SUP-8','Persona sintética','8','Supervisor de prueba','supervisor',$1,'fixture8@example.invalid','active','linked',$5)`,
   [dept,supervisor,chief,otherChief,supervisorB]);
  for(const [userId,name,role] of [[chief,'Jefe 5','jefe'],[otherChief,'Jefe 6','jefe'],[supervisor,'Persona sintética 3','supervisor'],[supervisorB,'Persona sintética 8','supervisor']])
   await owner(db,"update public.profiles set full_name=$2,role=$3,active=true,approval_status='approved',department_id=$4 where id=$1",[userId,name,role,dept]);

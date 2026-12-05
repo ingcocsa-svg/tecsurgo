@@ -239,7 +239,7 @@ begin
  if patched=definition then raise exception 'No se pudo ampliar el rol en correct_personnel';end if;
  definition:=patched;
  patched:=replace(definition,
-  $old$if not exists(select 1 from public.departments where id=dept and active) then
+  $old$if not exists(select 1 from public.departments where id=dept and (state='inactive' or active)) then
   raise exception 'Departamento inexistente o inactivo' using errcode='22023';end if;$old$,
   $new$if not exists(select 1 from public.departments where id=dept and active) then
   raise exception 'Departamento inexistente o inactivo' using errcode='22023';end if;
