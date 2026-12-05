@@ -19,6 +19,12 @@ test('CSV UTF-8 admite BOM, comillas y nombres repetidos sin confundir identidad
  assert.equal(validatePersonnelRows(parsePersonnelCsv(header.replaceAll(',', ';')+'\n'+row('SUP-003','tercera@example.invalid').replaceAll(',', ';')),[department]).rows.length,1);
 });
 
+test('el padrón admite Asistente operativo como rol asignado por administración',()=>{
+ const assistantRow=row('AST-001').replace(',Supervisor,',',Asistente operativo,');
+ const result=validatePersonnelRows(parsePersonnelCsv(header+'\n'+assistantRow),[department]);
+ assert.deepEqual(result.errors,[]);assert.equal(result.rows[0].authorized_role,'asistente_operativo');
+});
+
 test('la vista previa bloquea códigos y correos duplicados, roles ajenos y departamentos desconocidos',()=>{
  const duplicate=validatePersonnelRows(parsePersonnelCsv(header+'\n'+row('SUP-001')+'\n'+row('SUP-001')),[department]);
  assert.ok(duplicate.errors.some(x=>x.includes('código duplicado')));assert.ok(duplicate.errors.some(x=>x.includes('correo duplicado')));

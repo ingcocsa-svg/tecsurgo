@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
 import {createReviewFixture,reviewId as id,reviewOwner as owner,reviewUser as user} from './fixtures/migration-review-db.mjs';
 
-const admin=id(1),supervisor=id(3),chief=id(5),otherChief=id(6),dept=id(101),date='2025-03-01',OLD_BUILD=20261204170000,BUILD=20261204230000;
-let db;
+const admin=id(1),supervisor=id(3),chief=id(5),otherChief=id(6),assistant=id(7),supervisorB=id(8),dept=id(101),date='2025-03-01',OLD_BUILD=20261204170000,BUILD=20261204230000;
+let db,recordB;
 const at=(time)=>date+'T'+time+':00-05:00';
 const record=(n,start,end,status='borrador')=>({
  client_request_id:id(n),work_date:date,jornada_date:date,status,task_detail:'Actividad '+n,
@@ -32,21 +32,22 @@ beforeEach(async()=>{
   await owner(db,'alter function public.prevent_unauthorized_record_change() set schema tareo_private');
   await owner(db,'alter table public.work_records add column displacements jsonb');
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
- for(const n of [5,6]){
+ for(const n of [5,6,7,8]){
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`journey${n}@example.invalid`,{full_name:`Jefe ${n}`}]);
   await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`journey${n}@example.invalid`]);
  }
  // Apply migrations before touching approval_status, which they introduce.
- for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
+ for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql','20261115194124_user_registration_requests.sql'])
   await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  await owner(db,`insert into public.personnel_directory
   (personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,authorized_email,employment_status,link_status,auth_user_id)
   values
   ('SUP-3','Persona sintética','3','Supervisor de prueba','supervisor',$1,'fixture3@example.invalid','active','linked',$2),
   ('JEF-5','Jefe','5','Jefe de prueba','jefe',$1,'journey5@example.invalid','active','linked',$3),
-  ('JEF-6','Jefe','6','Jefe de prueba','jefe',$1,'journey6@example.invalid','active','linked',$4)`,
-  [dept,supervisor,chief,otherChief]);
- for(const [userId,name,role] of [[chief,'Jefe 5','jefe'],[otherChief,'Jefe 6','jefe'],[supervisor,'Persona sintética 3','supervisor']])
+  ('JEF-6','Jefe','6','Jefe de prueba','jefe',$1,'journey6@example.invalid','active','linked',$4),
+  ('SUP-8','Persona sintética','8','Supervisor de prueba','supervisor',$1,'fixture8@example.invalid','active','linked',$5)\`,
+  [dept,supervisor,chief,otherChief,supervisorB]);
+ for(const [userId,name,role] of [[chief,'Jefe 5','jefe'],[otherChief,'Jefe 6','jefe'],[supervisor,'Persona sintética 3','supervisor'],[supervisorB,'Persona sintética 8','supervisor']])
   await owner(db,"update public.profiles set full_name=$2,role=$3,active=true,approval_status='approved',department_id=$4 where id=$1",[userId,name,role,dept]);
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
@@ -54,11 +55,23 @@ beforeEach(async()=>{
  await owner(db,
   "insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Asignación sintética de jornada')",
   [supervisor,chief,dept,admin]);
+ await owner(db,"insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Asignación sintética sección B')",[supervisorB,otherChief,dept,admin]);
  await db.exec(await fs.readFile(new URL('../supabase/review/tareo_execution_local_prototype.sql',import.meta.url),'utf8'));
  // The isolated fixture does not load the production monthly-closing policy.
  await owner(db,"create function tareo360_execution.assert_month_open(uuid,date) returns void language plpgsql as $stub$ begin return; end $stub$");
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204170000_require_current_tareo_client_build.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230000_tareo_journey_atomic_review.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204235900_organizational_sections_registration.sql',import.meta.url),'utf8'));
+ const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
+ const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
+ await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionA,chief]);
+ await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionA,supervisor]);
+ await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionB,otherChief]);
+ await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionB,supervisorB]);
+ await owner(db,"insert into public.personnel_directory(personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,authorized_email,employment_status,link_status,auth_user_id) values('AST-7','Asistente','Operativo','Asistente operativo','asistente_operativo',$1,'journey7@example.invalid','active','linked',$2)",[dept,assistant]);
+ await owner(db,"update public.profiles set full_name='Asistente Operativo',role='asistente_operativo',active=true,approval_status='approved',department_id=$2 where id=$1",[assistant,dept]);
+ recordB=(await user(db,supervisorB,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'salida',$3,'Registro de sección B') returning id",[supervisorB,dept,date])).rows[0].id;
+
 });
 afterEach(async()=>{await db?.close();db=undefined});
 
@@ -151,4 +164,20 @@ test('una jornada histórica con estados mixtos se conserva y no se normaliza au
  await assert.rejects(save(supervisor,[],[],'No sobrescribir'),/estados históricos mixtos/);
  const rows=await current();
  assert.deepEqual(rows.map(row=>row.status).sort(),['borrador','enviado']);
+});
+
+
+test('el jefe solo consulta su sección y el asistente consulta el departamento',async()=>{
+ assert.equal((await user(db,chief,'select id from public.work_records where id=$1',[recordB])).rows.length,0);
+ assert.equal((await user(db,otherChief,'select id from public.work_records where id=$1',[recordB])).rows.length,1);
+ assert.equal((await user(db,assistant,'select id from public.work_records where id=$1',[recordB])).rows.length,1);
+ const own=await save(supervisor,[record(810,'07:00','08:00')]);
+ const sent=await save(supervisor,patchStatus(own,'enviado'));
+ assert.equal((await user(db,assistant,'select id from public.work_records where id=$1',[sent[0].id])).rows.length,1);
+ const observed=await review(assistant,supervisor,'observado','Revisar sustento y completar evidencia operativa',sent);
+ assert.equal(observed[0].status,'observado');
+ await assert.rejects(review(assistant,supervisor,'aprobado','',observed),/asistente|observ|autoriz|permiso/i);
+ await assert.rejects(user(db,assistant,'update public.work_records set task_detail=$2 where id=$1',[sent[0].id,'Cambio no autorizado']),/asistente|permiso|autoriz|devolver/i);
+ await assert.rejects(user(db,assistant,'update public.work_records set status=$2 where id=$1',[sent[0].id,'aprobado']),/asistente|permiso|autoriz|devolver/i);
+ await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'salida',$3,'No permitido')",[assistant,dept,date]),/policy|row-level|permiso|insert/i);
 });
