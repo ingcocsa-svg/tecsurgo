@@ -26,7 +26,7 @@ test('registro Google declarado: borrador, observación, subsanación, verificac
   await save(db,worker,{given_names:'maría',paternal_surname:'',dni:'',comments:'Falta expediente'},false,null);
   let row=(await reviewOwner(db,'select * from public.user_registration_requests where auth_user_id=$1',[worker])).rows[0];
   assert.equal(row.given_names,'MARÍA');assert.equal(row.status,'draft');assert.equal(row.revision,0);
-  await assert.rejects(save(db,worker,{...registration},true,null),{code:'40001'});
+  await assert.rejects(save(db,worker,{...declared},true,null),{code:'40001'});
   await save(db,worker,declared,true,row.revision);
   row=(await reviewOwner(db,'select * from public.user_registration_requests where auth_user_id=$1',[worker])).rows[0];
   assert.equal(row.given_names,'MARÍA JOSÉ');assert.equal(row.paternal_surname,'MUÑOZ');assert.equal(row.maternal_surname,'QUISPE');assert.equal(row.status,'submitted');
