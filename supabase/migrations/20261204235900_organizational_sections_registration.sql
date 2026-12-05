@@ -177,7 +177,7 @@ begin
  return new;
 end $$;
 revoke all on function tareo360_user_admin.sync_profile_section_from_personnel() from public,anon,authenticated;
-create trigger personnel_sync_profile_section after update of auth_user_id,section_id on public.personnel_directory
- for each row execute function tareo360_user_admin.sync_profile_section_from_personnel();
+create constraint trigger personnel_sync_profile_section after update of auth_user_id,section_id on public.personnel_directory
+ deferrable initially deferred for each row execute function tareo360_user_admin.sync_profile_section_from_personnel();
 
 commit;
