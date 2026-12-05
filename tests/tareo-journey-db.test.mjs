@@ -1,0 +1,154 @@
+import {test,beforeEach,afterEach} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
+import {createReviewFixture,reviewId as id,reviewOwner as owner,reviewUser as user} from './fixtures/migration-review-db.mjs';
+
+const admin=id(1),supervisor=id(3),chief=id(5),otherChief=id(6),dept=id(101),date='2025-03-01',OLD_BUILD=20261204170000,BUILD=20261204230000;
+let db;
+const at=(time)=>date+'T'+time+':00-05:00';
+const record=(n,start,end,status='borrador')=>({
+ client_request_id:id(n),work_date:date,jornada_date:date,status,task_detail:'Actividad '+n,
+ execution_start:at(start),execution_end:at(end),unit_name:null,service_name:null,sst:null,
+ parameter:'A',comments:null
+});
+const save=(who,rows=[],deleted=[],comment='')=>user(db,who,
+ 'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6) result',
+ [who,date,JSON.stringify(rows),JSON.stringify(deleted),comment,BUILD]).then(r=>r.rows[0].result);
+const review=(who,ownerId,status,comment,rows)=>user(db,who,
+ 'select public.review_tareo_journey($1,$2,$3,$4,$5::jsonb,$6) result',
+ [ownerId,date,status,comment,JSON.stringify(rows.map(row=>({id:row.id,record_revision:row.record_revision}))),BUILD]).then(r=>r.rows[0].result);
+const current=()=>owner(db,"select * from public.work_records where owner_id=$1 and kind='tareo' and jornada_date=$2 order by execution_start",[supervisor,date]).then(r=>r.rows);
+const patchStatus=(rows,status)=>rows.map(row=>({
+ id:row.id,client_request_id:row.client_request_id,expected_revision:row.record_revision,
+ work_date:row.work_date,jornada_date:row.jornada_date,status,
+ execution_start:row.execution_start,execution_end:row.execution_end,
+ unit_name:row.unit_name,service_name:row.service_name,sst:row.sst,
+ task_detail:row.task_detail,parameter:row.parameter,comments:row.comments
+}));
+beforeEach(async()=>{
+ db=await createReviewFixture({pgliteOptions:{extensions:{btree_gist}}});
+  // Match production: the legacy write guard lives in tareo_private and the production record schema includes displacements.
+  await owner(db,'alter function public.prevent_unauthorized_record_change() set schema tareo_private');
+  await owner(db,'alter table public.work_records add column displacements jsonb');
+ await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
+ for(const n of [5,6]){
+  await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`journey${n}@example.invalid`,{full_name:`Jefe ${n}`}]);
+  await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`journey${n}@example.invalid`]);
+ }
+ // Apply migrations before touching approval_status, which they introduce.
+ for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
+  await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+ await owner(db,`insert into public.personnel_directory
+  (personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,authorized_email,employment_status,link_status,auth_user_id)
+  values
+  ('SUP-3','Persona sintética','3','Supervisor de prueba','supervisor',$1,'fixture3@example.invalid','active','linked',$2),
+  ('JEF-5','Jefe','5','Jefe de prueba','jefe',$1,'journey5@example.invalid','active','linked',$3),
+  ('JEF-6','Jefe','6','Jefe de prueba','jefe',$1,'journey6@example.invalid','active','linked',$4)`,
+  [dept,supervisor,chief,otherChief]);
+ for(const [userId,name,role] of [[chief,'Jefe 5','jefe'],[otherChief,'Jefe 6','jefe'],[supervisor,'Persona sintética 3','supervisor']])
+  await owner(db,"update public.profiles set full_name=$2,role=$3,active=true,approval_status='approved',department_id=$4 where id=$1",[userId,name,role,dept]);
+ await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
+ await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
+ await db.exec("create schema tareo360_team; create function tareo360_team.can_access_record(uuid,uuid,date,boolean) returns boolean language sql stable as $stub$ select tareo360_team_review.can_access_record($1,$2,$3,$4) $stub$");
+ await owner(db,
+  "insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Asignación sintética de jornada')",
+  [supervisor,chief,dept,admin]);
+ await db.exec(await fs.readFile(new URL('../supabase/review/tareo_execution_local_prototype.sql',import.meta.url),'utf8'));
+ // The isolated fixture does not load the production monthly-closing policy.
+ await owner(db,"create function tareo360_execution.assert_month_open(uuid,date) returns void language plpgsql as $stub$ begin return; end $stub$");
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204170000_require_current_tareo_client_build.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230000_tareo_journey_atomic_review.sql',import.meta.url),'utf8'));
+});
+afterEach(async()=>{await db?.close();db=undefined});
+
+
+test('los clientes anteriores mantienen compatibilidad sin permitir estados ni revisiones parciales',async()=>{
+ const inserted=await save(supervisor,[record(300,'04:00','05:00'),record(301,'05:00','06:00')]);
+ await assert.rejects(user(db,supervisor,
+  'select public.save_tareo_activities($1::jsonb,$2::bigint)',
+  [JSON.stringify(patchStatus([inserted[0]],'enviado')),OLD_BUILD]),/Todas las actividades de una jornada/);
+ assert.ok((await current()).every(row=>row.status==='borrador'));
+ const sent=await save(supervisor,patchStatus(inserted,'enviado'));
+ const legacyReview=await user(db,chief,
+  'select public.review_tareo_activity($1,$2,$3,$4) result',
+  [sent[0].id,'aprobado',sent[0].record_revision,OLD_BUILD]);
+ assert.equal(legacyReview.rows[0].result.status,'aprobado');
+ assert.ok((await current()).every(row=>row.status==='aprobado'));
+});
+test('el corte final bloquea clientes antiguos y RPC directos por actividad',async()=>{
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230100_tareo_journey_cutover.sql',import.meta.url),'utf8'));
+ await assert.rejects(user(db,supervisor,
+  'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6)',
+  [supervisor,date,'[]','[]','',OLD_BUILD]));
+ await assert.rejects(user(db,supervisor,
+  'select public.save_tareo_activities($1::jsonb,$2::bigint)',
+  [JSON.stringify([record(399,'06:00','07:00')]),BUILD]),/guardado atómico de la jornada/);
+ await assert.rejects(user(db,chief,
+  'select public.review_tareo_activity($1,$2,$3,$4)',
+  [id(999),'aprobado',0,BUILD]),/jornada completa/);
+});
+
+test('una jornada guarda varias actividades y elimina una con auditoría y liberación de reserva',async()=>{
+ const inserted=await save(supervisor,[record(301,'08:00','09:00'),record(302,'09:00','10:00'),record(303,'10:00','11:00')],[],'Comentario general');
+ assert.equal(inserted.length,3);
+ assert.ok(inserted.every(row=>row.journey_comment==='Comentario general'));
+ const remove=inserted[1];
+ const remaining=await save(supervisor,[],[{id:remove.id,expected_revision:remove.record_revision}],'Comentario general');
+ assert.equal(remaining.length,2);
+ assert.ok(!remaining.some(row=>row.id===remove.id));
+ assert.equal((await owner(db,'select count(*)::int n from public.record_audit where record_id=$1 and action=\'DELETE\'',[remove.id])).rows[0].n,1);
+ assert.equal((await owner(db,'select count(*)::int n from tareo360_execution.reservations where record_id=$1',[remove.id])).rows[0].n,0);
+});
+
+test('el borrado directo queda bloqueado y solo se permite dentro del guardado atómico',async()=>{
+ const [row,keep]=await save(supervisor,[record(298,'07:00','08:00'),record(299,'08:00','09:00')]);
+ const direct=await user(db,supervisor,'delete from public.work_records where id=$1 returning id',[row.id]).catch(error=>({rows:[],error}));
+ assert.ok(direct.error||direct.rows.length===0,'El DELETE directo no debe quitar filas');
+ assert.equal((await current()).length,2);
+ const remaining=await save(supervisor,[],[{id:row.id,expected_revision:row.record_revision}]);
+ assert.equal(remaining.length,1);assert.equal(remaining[0].id,keep.id);
+});
+test('la jornada nunca queda vacía y una actividad enviada no se puede eliminar',async()=>{
+ const inserted=await save(supervisor,[record(304,'12:00','13:00'),record(305,'13:00','14:00')]);
+ await assert.rejects(save(supervisor,[],inserted.map(row=>({id:row.id,expected_revision:row.record_revision}))),/conservar al menos una actividad/);
+ assert.equal((await current()).length,2);
+ const sent=await save(supervisor,patchStatus(inserted,'enviado'));
+ await assert.rejects(save(supervisor,[],[{id:sent[0].id,expected_revision:sent[0].record_revision}]),/Solo puedes corregir jornadas en borrador u observadas/);
+ assert.equal((await current()).filter(row=>row.status==='enviado').length,2);
+});
+
+test('el jefe observa y aprueba la jornada completa en una sola transacción',async()=>{
+ const inserted=await save(supervisor,[record(306,'15:00','16:00'),record(307,'16:00','17:00')],[],'Resumen');
+ const sent=await save(supervisor,patchStatus(inserted,'enviado'),[],'Resumen');
+ assert.equal(sent.length,2);
+ const observed=await review(chief,supervisor,'observado','Completar el detalle de la segunda actividad',sent);
+ assert.equal(observed.length,2);
+ assert.ok(observed.every(row=>row.status==='observado'&&row.review_comment==='Completar el detalle de la segunda actividad'));
+ const expanded=await save(supervisor,[record(311,'17:00','18:00','observado')],[],'Resumen');
+ assert.equal(expanded.length,3);
+ assert.ok(expanded.every(row=>row.status==='observado'&&row.review_comment==='Completar el detalle de la segunda actividad'));
+ const corrected=await save(supervisor,patchStatus(expanded,'enviado'),[],'Resumen corregido');
+ assert.ok(corrected.every(row=>row.status==='enviado'&&row.review_comment===null));
+ const approved=await review(chief,supervisor,'aprobado','',corrected);
+ assert.ok(approved.every(row=>row.status==='aprobado'&&row.review_comment===null));
+ assert.ok((await owner(db,'select count(*)::int n from public.record_audit where record_id=any($1::uuid[])',[approved.map(row=>row.id)])).rows[0].n>=6);
+});
+
+test('la revisión fuera de la asignación y las revisiones obsoletas se rechazan',async()=>{
+ const inserted=await save(supervisor,[record(308,'18:00','19:00')]);
+ const sent=await save(supervisor,patchStatus(inserted,'enviado'));
+ await assert.rejects(review(otherChief,supervisor,'aprobado','',sent));
+ await user(db,supervisor,`with context as materialized (select set_config('tareo360.client_build',$2,true),set_config('tareo360.execution_rpc','authorized',true)) update public.work_records set record_revision=record_revision+1 from context where id=$1`,[sent[0].id,String(BUILD)]);
+ await assert.rejects(review(chief,supervisor,'aprobado','',sent),{code:'40001'});
+ assert.equal((await current())[0].status,'enviado');
+});
+
+test('una jornada histórica con estados mixtos se conserva y no se normaliza automáticamente',async()=>{
+ const inserted=await save(supervisor,[record(309,'20:00','21:00'),record(310,'21:00','22:00')]);
+ await user(db,supervisor,"select set_config('tareo360.client_build',$1,false),set_config('tareo360.execution_rpc','authorized',false)",[String(BUILD)]);
+ await user(db,supervisor,"update public.work_records set status='enviado' where id=$1",[inserted[1].id]);
+ await assert.rejects(save(supervisor,[],[],'No sobrescribir'),/estados históricos mixtos/);
+ const rows=await current();
+ assert.deepEqual(rows.map(row=>row.status).sort(),['borrador','enviado']);
+});

@@ -23,7 +23,7 @@ test('la verificación periódica consulta solo identidad y perfil propio',async
  const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function load(checkOnly=false)'),light=source.indexOf('if(checkOnly){',start),full=source.indexOf("client.from('profiles').select('*')",light);
  assert.ok(start>=0&&light>start&&full>light);assert.match(source.slice(light,full),/setProfile\(real\);setAccessState\('active'\);return/);
  assert.match(source,/loadInFlight\.current/);assert.match(source,/\.abortSignal\(signal\)/);assert.match(source,/canStartAccessCheck\(started,lastAccessCheck\.current,accessRetryAt\.current/);assert.equal((source.match(/load\(true\)/g)||[]).length,1);
- assert.match(source,/select\('id,active,approval_status,role,department_id,revision'\)/);assert.doesNotMatch(source.slice(light,full),/from\('departments'\)|from\('catalog_items'\)|from\('work_records'\)/);
+ assert.match(source,/select\('id,active,approval_status,role,department_id,section_id,revision'\)/);assert.doesNotMatch(source.slice(light,full),/from\('departments'\)|from\('catalog_items'\)|from\('work_records'\)/);
  assert.match(source,/accessFailures\.current=0;accessRetryAt\.current=0/);assert.match(source,/!invalidSession&&\(checkOnly\|\|profile\)/);
 });
 test('una pantalla planifica varias actividades y completa el mismo registro retroactivo',async()=>{
@@ -48,7 +48,7 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
  }finally{ui.close()}
 });
 test('envío incompleto conserva el editor y muestra mensaje sin fingir guardado',async()=>{
- const ui=await setup();try{await ui.openNew();await ui.fill('Fecha','2025-03-04');await ui.fill('Detalle de la tarea *','Plan sintético');await ui.fill('Estado','enviado');await ui.click('Guardar registro');assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));assert.match(ui.w.document.querySelector('.validation').textContent,/Completa/);assert.deepEqual(ui.errors,[])}finally{ui.close()}
+ const ui=await setup();try{await ui.openNew();await ui.fill('Fecha','2025-03-04');await ui.fill('Detalle de la tarea *','Plan sintético');await ui.click('Enviar a revisión');assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));assert.match(ui.w.document.querySelector('.validation').textContent,/Completa/);assert.deepEqual(ui.errors,[])}finally{ui.close()}
 });
 test('borrador sin detalle ni horario se guarda sin datos ejecutados',async()=>{
  const ui=await setup();try{
@@ -71,5 +71,33 @@ test('alerta roja persiste y propuesta explícita salta varias reservas',async()
   await ui.fill('Inicio (HH:MM)','12:00');await ui.fill('Fin (HH:MM)','14:00');await until(()=>!w.document.querySelector('.journey-error'));
   assert.equal(w.document.querySelector('[aria-label="Inicio actividad 1"]').value,'12:00');assert.equal(w.document.querySelector('[aria-label="Fin actividad 1"]').value,'14:00');
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('el supervisor puede quitar una actividad guardada sin perder comentarios generales ni incidencias',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();await ui.fill('Fecha','2025-08-12');
+  await ui.fill('Inicio actividad 1','08:00');await ui.fill('Fin actividad 1','09:00');
+  await ui.fill('Detalle de la tarea *','Actividad que permanece');
+  const comments=w.document.querySelectorAll('.journey-card .journey-detail textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(comments[1],'Incidencia propia del primer bloque');
+  comments[1].dispatchEvent(new w.Event('input',{bubbles:true}));
+  await ui.click('Agregar otra actividad');
+  await ui.fill('Inicio actividad 2','09:00');await ui.fill('Fin actividad 2','10:00');
+  const details=w.document.querySelectorAll('.journey-card .journey-detail textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(details[2],'Actividad que se quitará');
+  details[2].dispatchEvent(new w.Event('input',{bubbles:true}));
+  const general=w.document.querySelector('.journey-general textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(general,'Resumen general de la jornada');
+  general.dispatchEvent(new w.Event('input',{bubbles:true}));
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,2);
+  const remove=w.document.querySelectorAll('.journey-card')[1].querySelector('button[title="Quitar actividad"]');
+  assert.ok(remove&&!remove.disabled);remove.click();await pause();
+  await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,1);
+  assert.equal(w.document.querySelectorAll('.journey-card .journey-detail textarea')[1].value,'Incidencia propia del primer bloque');
+  assert.equal(w.document.querySelector('.journey-general textarea').value,'Resumen general de la jornada');
+  assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
