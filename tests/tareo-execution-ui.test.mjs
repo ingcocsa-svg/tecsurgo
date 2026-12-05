@@ -135,6 +135,19 @@ test('no permite iniciar otro Tareo si la jornada de esa fecha ya fue enviada',a
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+test('cambiar fecha hacia una jornada enviada bloquea el alta y conserva la fecha nueva',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();await ui.fill('Fecha','2025-08-13');await ui.fill('Inicio (HH:MM)','08:00');await ui.fill('Fin (HH:MM)','09:00');
+  await ui.fill('Actividad operativa 1','Supervisión efectiva en campo');await ui.fill('Detalle de la tarea *','Jornada ya enviada');
+  await ui.click('Enviar a revisión');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  const filter=w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(filter,'2025-08-14');filter.dispatchEvent(new w.Event('input',{bubbles:true}));await pause();
+  await ui.openNew();await ui.fill('Fecha','2025-08-13');
+  assert.equal(w.document.querySelector('.record-header-card input[aria-label="Fecha"]').value,'2025-08-14');
+  assert.match(w.document.querySelector('.validation').textContent,/Ya existe un Tareo enviado/i);
+  assert.equal(w.document.querySelectorAll('.journey-card').length,1);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
 test('alerta roja persiste y propuesta explícita salta varias reservas',async()=>{
  const ui=await setup();const {w}=ui;try{
   await ui.openNew();await ui.fill('Fecha','2025-03-01');
