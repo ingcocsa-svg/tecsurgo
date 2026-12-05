@@ -16,10 +16,10 @@ test('registro Google declarado: borrador, observación, subsanación, verificac
   const profiles=(await reviewOwner(db,"select id,role,active,approval_status from public.profiles where role='admin' order by id")).rows;
   const records=(await reviewOwner(db,'select id,owner_id,task_detail from public.work_records order by id')).rows;
   await db.exec(await sql('20261115194124_user_registration_requests.sql'));
-  await reviewOwner(db,"insert into public.departments(id,name,active) values
+  await reviewOwner(db,`insert into public.departments(id,name,active) values
    ($1,'EMERGENCIA Y ALUMBRADO PÚBLICO',true),($2,'MANTENIMIENTO BT',true),
    ($3,'MANTENIMIENTO MT',true),($4,'OBRAS BT',true),($5,'OBRAS MT',true),
-   ($6,'OPERACIONES CAÑETE',true)",[reviewId(102),reviewId(103),reviewId(104),reviewId(105),reviewId(106),reviewId(107)]);
+   ($6,'OPERACIONES CAÑETE',true)`,[reviewId(102),reviewId(103),reviewId(104),reviewId(105),reviewId(106),reviewId(107)]);
   await db.exec(await sql('20261204235900_organizational_sections_registration.sql'));
   assert.equal((await reviewOwner(db,'select count(*)::int n from public.organizational_sections')).rows[0].n,10);
   const section=(await reviewOwner(db,'insert into public.organizational_sections(department_id,name) values($1,$2) returning id',[department,'SECCIÓN DE PRUEBA'])).rows[0].id;
