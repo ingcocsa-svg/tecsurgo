@@ -209,15 +209,15 @@ begin
  definition:=pg_get_functiondef('tareo360_user_admin.attach_existing_personnel(uuid,uuid,text,boolean)'::regprocedure);
  patched:=replace(definition,$old$target.role not in ('supervisor','jefe')$old$,$new$target.role not in ('supervisor','jefe','asistente_operativo')$new$);
  if patched=definition then raise exception 'No se pudo ampliar attach_existing_personnel';end if;
- definition:=replace(definition,
+ definition:=replace(patched,
   $old$mail:=tareo360_user_admin.verified_google_email(target.id);$old$,
   $new$if person.authorized_role='asistente_operativo' and exists(
-    select 1 from public.team_assignments a where a.supervisor_id=target.id or a.chief_id=target.id
+    select 1 from public.team_assignments a where (a.supervisor_id=target.id or a.chief_id=target.id)
      and daterange(a.valid_from,a.valid_until,'[)') @> (clock_timestamp() at time zone 'America/Lima')::date
    ) then raise exception 'Cierra la asignación vigente antes de cambiar a Asistente operativo' using errcode='55000';end if;
   mail:=tareo360_user_admin.verified_google_email(target.id);$new$);
  if definition=patched then raise exception 'No se pudo proteger attach_existing_personnel';end if;
- execute patched;
+ execute definition;
 
  definition:=pg_get_functiondef('tareo360_user_admin.correct_personnel(uuid,bigint,jsonb,text)'::regprocedure);
  patched:=replace(definition,
