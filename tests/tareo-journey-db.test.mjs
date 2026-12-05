@@ -35,9 +35,15 @@ beforeEach(async()=>{
  // Apply migrations before touching approval_status, which they introduce.
  for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
   await db.exec(await fs.readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
- for(const n of [5,6])
-  await owner(db,"update public.profiles set role='jefe',active=true,approval_status='approved',department_id=$2 where id=$1",[id(n),dept]);
- await owner(db,"update public.profiles set role='supervisor',active=true,approval_status='approved',department_id=$2 where id=$1",[supervisor,dept]);
+ await owner(db,`insert into public.personnel_directory
+  (personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,authorized_email,employment_status,link_status,auth_user_id)
+  values
+  ('SUP-3','Persona sintética','3','Supervisor de prueba','supervisor',$1,'fixture3@example.invalid','active','linked',$2),
+  ('JEF-5','Jefe','5','Jefe de prueba','jefe',$1,'journey5@example.invalid','active','linked',$3),
+  ('JEF-6','Jefe','6','Jefe de prueba','jefe',$1,'journey6@example.invalid','active','linked',$4)`,
+  [dept,supervisor,chief,otherChief]);
+ for(const [userId,name,role] of [[chief,'Jefe 5','jefe'],[otherChief,'Jefe 6','jefe'],[supervisor,'Persona sintética 3','supervisor']])
+  await owner(db,"update public.profiles set full_name=$2,role=$3,active=true,approval_status='approved',department_id=$4 where id=$1",[userId,name,role,dept]);
  await owner(db,"select set_config('tareo360.review_mode','isolated',false)");
  await db.exec(await fs.readFile(new URL('../supabase/review/team_scope_prototype.sql',import.meta.url),'utf8'));
  await owner(db,"create schema tareo360_team; create function tareo360_team.can_access_record(uuid,uuid,date,boolean) returns boolean language sql stable as $stub$ select tareo360_team_review.can_access_record($1,$2,$3,$4) $stub$");
