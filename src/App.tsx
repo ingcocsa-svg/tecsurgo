@@ -297,6 +297,35 @@ export default function App(){
   }catch(e){if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(r.owner_id);else setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}
   finally{setBusy(false)}
  }
+ async function changeEditorDate(work_date:string){
+  if(!editor)return;
+  if(editor.kind!=='tareo'||!executionReady){setEditor({...editor,work_date});return}
+  if(editor.id)return;
+  const problem=tareoJourneyDateProblem(work_date);if(problem){setError(problem);return}
+  const previousDate=editor.jornada_date||editor.work_date||date;
+  if(work_date===previousDate)return;
+  if(!profile)return;
+  let ownerRows:Report[];
+  try{
+   if(demoMode)ownerRows=records.filter(row=>row.kind==='tareo'&&row.owner_id===profile.id);
+   else{if(!supabase)throw new Error('Supabase no está configurado.');setBusy(true);ownerRows=await listOwnerActivities(supabase,profile.id)}
+  }catch(e){setError(e instanceof Error?e.message:'No se pudo comprobar el Tareo de esta fecha.');return}
+  finally{if(!demoMode)setBusy(false)}
+  setReservationRecords(ownerRows);setReservationOwner(profile.id);setReservationState('ready');
+  const existing=groupJourneyActivities(ownerRows,{owner_id:profile.id,work_date,jornada_date:work_date});
+  if(existing.length){
+   const states=new Set(existing.map(row=>row.status));
+   if(states.size!==1){setError('Ya existe un Tareo con estados históricos mixtos para esta fecha. No se creará otra jornada.');return}
+   if(!['borrador','observado'].includes(existing[0].status)){
+    setError(`Ya existe un Tareo ${statusText[existing[0].status].toLowerCase()} para esta fecha. Abre el registro desde la lista para consultarlo.`);
+    return;
+   }
+   openEditor(existing[0],ownerRows);setNotice('Ya existe un Tareo para esta fecha. Abrimos la jornada para continuarla.');setError('');return;
+  }
+  setEditor({...editor,work_date,jornada_date:work_date,end_date:work_date});
+  setJourneyActivities(items=>items.map(item=>({...item,work_date,jornada_date:work_date,end_date:rebaseJourneyEndDate(item.end_date||item.jornada_date||previousDate,item.jornada_date||previousDate,work_date)})));
+  setError('');
+ }
  function openEditor(r:Report,sourceRecords:Report[]=records){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment(r.review_comment||'');if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(sourceRecords,r).map(editActivity);const states=new Set(grouped.map(row=>row.status));originalJourneyActivities.current=grouped.map(row=>({...row}));setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:r.journey_comment||null,review_comment:r.review_comment||null});}else{originalJourneyActivities.current=[];setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')} async function newEditor(kind:Kind){
   if(!profile||isAssistant)return;
   if(kind==='tareo'&&executionReady){
@@ -343,7 +372,7 @@ export default function App(){
  {view==='reportes'&&<div className="info-panel"><Database size={21}/><div><strong>Consolidado desde Supabase</strong><p>La exportación combina los tres tipos de tareo que tu rol puede consultar. Google Drive recibe una copia diaria por separado; no necesitas recorrer sus archivos para hacer un consolidado.</p></div></div>}
  </div><nav className="mobile-tabs">{nav.filter(([v])=>['inicio','tareo','salida','acompanamiento','reportes'].includes(v)).map(([v,label,Icon])=><button key={v} className={view===v?'on':''} onClick={()=>{setView(v);setQuery('')}}><Icon size={20}/><span>{label==='Acompañamiento'?'Acomp.':label==='Tareo diario'?'Tareo':label}</span></button>)}<button className={mobileMenu||view==='catalogos'||view==='personas'?'on':''} aria-expanded={mobileMenu} aria-controls="mobile-more" onClick={()=>mobileMenu?closeMobileMenu():openMobileMenu()}><Menu size={20}/><span>Más</span></button></nav></main>
  {editor&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setEditor(null)}}><section className="drawer" role="dialog" aria-modal="true" aria-label="Editar registro"><div className="drawer-header"><div><small>REGISTRO OPERATIVO</small><h2>{editor.id?'Editar':'Nuevo'} · {labels[editor.kind||'tareo']}</h2></div><IconButton title="Cerrar" onClick={()=>{setEditor(null);setError('')}}><X size={21}/></IconButton></div><div className="drawer-content"><p className="hint">Cuenta: {profile.email||profile.full_name} · Departamento: {deps.find(d=>d.id===(editor.id?editor.department_id:profile.department_id))?.name||'Sin departamento (acceso administrativo)'}</p>{editorDetailsReadOnly&&<p className="hint">Consulta de registro. Los cambios autorizados se validan en el servidor.</p>}<fieldset className="form-grid record-fields" disabled={editorDetailsReadOnly||busy}>{!(editor.kind==='tareo'&&executionReady)&&<><Field title="Fecha"><input type="date" value={editor.work_date||date} onChange={e=>setEditor({...editor,work_date:e.target.value,...(editor.kind==='tareo'&&executionReady?{jornada_date:e.target.value,end_date:e.target.value}:{} )})}/></Field>{editor.kind==='tareo'&&executionReady?<Field title="Estado de la jornada"><input readOnly value={editor.journey_status_mixed?'Estados mixtos':statusText[editor.status||'borrador']}/></Field>:<Field title="Estado"><select value={editor.status||'borrador'} onChange={e=>setEditor({...editor,status:e.target.value as Status})}><option value="borrador">Borrador</option><option value="enviado">Enviar a revisión</option>{(isAdmin||isJefe)&&<><option value="aprobado">Aprobado</option><option value="observado">Observado</option></>}</select></Field>}<Field title="Supervisor"><input value={profiles.find(p=>p.id===(editor.owner_id||profile.id))?.full_name||profile.full_name} readOnly/></Field><Field title="Unidad"><input list="units" value={editor.unit_name||''} onChange={e=>setEditor({...editor,unit_name:e.target.value})}/><datalist id="units">{catalog.filter(c=>c.kind==='unidad'&&c.active).map(c=><option key={c.id} value={c.name}/>)}</datalist></Field>{!(editor.kind==='tareo'&&executionReady)&&<Field title="Turno"><select value={editor.shift||''} onChange={e=>setEditor({...editor,shift:e.target.value})}><option value="">Seleccionar</option><option>Día 07:30 - 17:30</option><option>Noche 21:30 - 07:30</option><option>Mixto</option></select></Field>}<Field title="Servicio / actividad"><input list="services" value={editor.service_name||''} onChange={e=>setEditor({...editor,service_name:e.target.value})}/><datalist id="services">{catalog.filter(c=>['servicio','actividad'].includes(c.kind)&&c.active).map(c=><option key={c.id} value={c.name}/>)}</datalist></Field>
- </>}<OperationalRecordHeader value={editor} owner={profiles.find(item=>item.id===(editor.owner_id||profile.id))||profile} department={deps.find(item=>item.id===(editor.id?editor.department_id:profile.department_id))} onDateChange={work_date=>{setEditor({...editor,work_date,...(editor.kind==='tareo'&&executionReady?{jornada_date:work_date,end_date:work_date}:{})});if(editor.kind==='tareo'&&executionReady)setJourneyActivities(items=>items.map(item=>({...item,work_date,jornada_date:work_date,end_date:rebaseJourneyEndDate(item.end_date||item.jornada_date||editor.jornada_date||editor.work_date||date,item.jornada_date||editor.jornada_date||editor.work_date||date,work_date)})))}}/>
+ </>}<OperationalRecordHeader value={editor} owner={profiles.find(item=>item.id===(editor.owner_id||profile.id))||profile} department={deps.find(item=>item.id===(editor.id?editor.department_id:profile.department_id))} onDateChange={work_date=>{if(editor.kind==='tareo'&&executionReady){void changeEditorDate(work_date);return}setEditor({...editor,work_date})}}/>
  {editor.kind==='tareo'&&executionReady
   ?<TareoJourneyFields header={editor} activities={journeyActivities} records={reservationReady?reservationRecords:records} catalog={catalog} onChange={setJourneyActivities} reservationReady={reservationReady} departmentName={deps.find(item=>item.id===(editor.id?editor.department_id:profile.department_id))?.name||''}/>
   :<OperationalModuleFields value={editor} records={records} catalog={catalog} onChange={setEditor} executionReady={executionReady} reservationRecords={reservationReady?reservationRecords:[]} planningTasks={planningTasks} onPlanningChange={setPlanningTasks} validation={activityCheck} reservationState={reservationReady?'ready':reservationState} reservationError={reservationError}/>}
