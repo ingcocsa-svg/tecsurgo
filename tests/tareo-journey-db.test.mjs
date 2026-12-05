@@ -43,7 +43,7 @@ beforeEach(async()=>{
   [supervisor,chief,dept,admin]);
  await db.exec(await fs.readFile(new URL('../supabase/review/tareo_execution_local_prototype.sql',import.meta.url),'utf8'));
  // The isolated fixture does not load the production monthly-closing policy.
- await owner(db,"create function tareo360_execution.assert_month_open(uuid,date) returns void language plpgsql as $ begin return; end $");
+ await owner(db,"create function tareo360_execution.assert_month_open(uuid,date) returns void language plpgsql as $stub$ begin return; end $stub$");
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204170000_require_current_tareo_client_build.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230000_tareo_journey_atomic_review.sql',import.meta.url),'utf8'));
 });
