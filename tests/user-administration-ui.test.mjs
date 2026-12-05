@@ -445,7 +445,9 @@ test('sin migración el módulo falla cerrado y no vuelve a la actualización di
 });
 test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',async()=>{
  const ui=await setup('supervisor','approved',true,false);try{
-  await ui.click('Supervisor');await until(()=>ui.body().includes('VISTA DEMO'));await ui.click('Tareo diario');await ui.click('Nuevo');
+  await ui.click('Supervisor');await until(()=>ui.body().includes('VISTA DEMO'));await ui.click('Tareo diario');
+  const period=ui.w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(ui.w.HTMLInputElement.prototype,'value').set.call(period,'2025-03-10');period.dispatchEvent(new ui.w.Event('input',{bubbles:true}));await pause();
+  await ui.click('Nuevo');
   await ui.fill('Fecha','2025-03-10');await ui.fill('Inicio','09:00');await ui.fill('Fin','10:00');await ui.fill('Detalle de la tarea *','Tareo sintético de regresión');await ui.click('Guardar registro');await until(()=>ui.body().includes('Guardado en modo demostración'));
   assert.ok(ui.body().includes('Tareo sintético de regresión'));assert.equal(ui.calls.length,0);assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}

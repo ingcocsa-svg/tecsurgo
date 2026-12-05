@@ -20,7 +20,7 @@ import {approvalLabels,approvalStatus} from './userAdminPolicy';
 import OperationalModuleFields from './OperationalModuleFields';
 import TareoJourneyFields from './TareoJourneyFields';
 import OperationalRecordHeader from './OperationalRecordHeader';
-import {assessActivity,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,mergeJourneyActivity,mergeTareoActivities,normalizeTareoReference,peruNow,prepareActivity,rebaseJourneyEndDate,reconcileTareoRevisionConflict,tareoActivityProblem,tareoReferenceInfo} from './tareoExecution';
+import {assessActivity,editActivity,executionLabels,executionState,groupTareoJourneys,journeyActivities as groupJourneyActivities,mergeJourneyActivity,mergeTareoActivities,normalizeTareoReference,peruNow,prepareActivity,rebaseJourneyEndDate,reconcileTareoRevisionConflict,tareoActivityProblem,tareoJourneyDateProblem,tareoReferenceInfo} from './tareoExecution';
 import {executionAvailable,isTareoRevisionConflict,listOwnerActivities,reviewJourney,saveJourney} from './tareoExecutionApi';
 
 type View='inicio'|'tareo'|'salida'|'acompanamiento'|'reportes'|'catalogos'|'personas';
@@ -75,7 +75,7 @@ export default function App(){
  const executionReady=demoMode||executionEnabled;
  useEffect(()=>{
   if(!editor||editor.kind!=='tareo'||!executionReady||!profile)return;
-  const owner=editor.owner_id||profile.id;let live=true;setReservationOwner(owner);setReservationState('loading');setReservationError('');
+  const owner=editor.owner_id||profile.id;if(reservationOwner===owner&&reservationState==='ready')return;let live=true;setReservationOwner(owner);setReservationState('loading');setReservationError('');
   if(demoMode){setReservationRecords(records.filter(r=>r.kind==='tareo'&&r.owner_id===owner));setReservationState('ready');return}
   if(!supabase){setReservationState('error');setReservationError('Supabase no está configurado');return}
   listOwnerActivities(supabase,owner).then(rows=>{if(live){setReservationRecords(rows);setReservationState('ready')}})
@@ -182,7 +182,7 @@ export default function App(){
   const jornada=current.jornada_date||current.work_date;
   const grouped=groupJourneyActivities(executionConflict.latest,current).map(editActivity);
   const states=new Set(grouped.map(row=>row.status));
-  originalJourneyActivities.current=structuredClone(grouped);
+  originalJourneyActivities.current=grouped.map(row=>({...row}));
   setJourneyActivities(grouped);setReviewComment(current.review_comment||'');
   setEditor({...editActivity(current),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:current.journey_comment||null,review_comment:current.review_comment||null});
   setExecutionConflict(null);setError('');setNotice('Se descartaron tus cambios y se cargó la versión actualizada.');
@@ -194,6 +194,7 @@ export default function App(){
   try{
    const source=journeyActivities.length?journeyActivities:[editor];
    const jornadaDate=editor.jornada_date||editor.work_date||date;
+   const dateProblem=tareoJourneyDateProblem(jornadaDate);if(dateProblem)throw new Error(dateProblem);
    const localForms=source.map((activity,index)=>{
     const parameter=activity.parameter||'A';
     const task=parameter==='F'?'Almuerzo':activity.task_detail||'';
@@ -296,7 +297,37 @@ export default function App(){
   }catch(e){if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(r.owner_id);else setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}
   finally{setBusy(false)}
  }
- function openEditor(r:Report){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment(r.review_comment||'');if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(records,r).map(editActivity);const states=new Set(grouped.map(row=>row.status));originalJourneyActivities.current=structuredClone(grouped);setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:r.journey_comment||null,review_comment:r.review_comment||null});}else{originalJourneyActivities.current=[];setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')} function newEditor(kind:Kind){if(!profile||isAssistant)return;const e=blank(kind,date,profile.id,profile.department_id);planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment('');originalJourneyActivities.current=[];if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}else setJourneyActivities([]);setEditor(e);setError('')}
+ function openEditor(r:Report,sourceRecords:Report[]=records){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment(r.review_comment||'');if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(sourceRecords,r).map(editActivity);const states=new Set(grouped.map(row=>row.status));originalJourneyActivities.current=grouped.map(row=>({...row}));setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:r.journey_comment||null,review_comment:r.review_comment||null});}else{originalJourneyActivities.current=[];setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')} async function newEditor(kind:Kind){
+  if(!profile||isAssistant)return;
+  if(kind==='tareo'&&executionReady){
+   const dateProblem=tareoJourneyDateProblem(date);if(dateProblem){setError(dateProblem);return}
+   let ownerRows:Report[];
+   try{
+    if(demoMode)ownerRows=records.filter(row=>row.kind==='tareo'&&row.owner_id===profile.id);
+    else{if(!supabase)throw new Error('Supabase no está configurado.');setBusy(true);ownerRows=await listOwnerActivities(supabase,profile.id)}
+   }catch(e){setError(e instanceof Error?e.message:'No se pudo comprobar el Tareo de esta fecha.');return}
+   finally{if(!demoMode)setBusy(false)}
+   setReservationRecords(ownerRows);setReservationOwner(profile.id);setReservationState('ready');
+   const existing=groupJourneyActivities(ownerRows,{owner_id:profile.id,work_date:date,jornada_date:date});
+   if(existing.length){
+    const states=new Set(existing.map(row=>row.status));
+    if(states.size!==1){setError('Ya existe un Tareo con estados históricos mixtos para esta fecha. No se creará otra jornada.');return}
+    if(!['borrador','observado'].includes(existing[0].status)){
+     setError(`Ya existe un Tareo ${statusText[existing[0].status].toLowerCase()} para esta fecha. Abre el registro desde la lista para consultarlo.`);
+     return;
+    }
+    openEditor(existing[0],ownerRows);
+    setNotice('Ya existe un Tareo para esta fecha. Abrimos la jornada para continuarla.');
+    setError('');
+    return;
+   }
+  }
+  const e=blank(kind,date,profile.id,profile.department_id);
+  planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment('');originalJourneyActivities.current=[];
+  if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}
+  else setJourneyActivities([]);
+  setEditor(e);setError('');
+ }
  const nav:[View,string,typeof Activity][]=[['inicio','Inicio',LayoutDashboard],['tareo','Tareo diario',Clock3],['salida','Salidas',Truck],['acompanamiento','Acompañamiento',Users],['reportes','Reportes',BarChart3]];
  const pendingCount=profiles.filter(p=>approvalStatus(p)==='pending').length;
  if(isAdmin)nav.push(['catalogos','Catálogos',Settings2],['personas','Administración de usuarios',ShieldCheck]);

@@ -7,6 +7,12 @@ export function peruNow(now=new Date()){
  return {date:`${get('year')}-${get('month')}-${get('day')}`,time:`${get('hour')}:${get('minute')}`};
 }
 export function datePlus(date:string,days=1){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
+export function tareoJourneyDateProblem(date:string,today=peruNow().date):string|null{
+ if(!date)return 'Selecciona la fecha de inicio de la jornada.';
+ try{peruInstant(date,'00:00')}catch{return 'La fecha de inicio del Tareo no es válida.'}
+ if(date>today)return 'La fecha de inicio del Tareo no puede ser futura.';
+ return null;
+}
 export function rebaseJourneyEndDate(endDate:string,previousJourneyDate:string,nextJourneyDate:string){
  if(!endDate||!previousJourneyDate||!nextJourneyDate)return nextJourneyDate;
  const end=Date.parse(`${endDate}T12:00:00Z`),base=Date.parse(`${previousJourneyDate}T12:00:00Z`);

@@ -23,6 +23,13 @@ test('reglas de parámetros permiten borradores y exigen actividad A y detalle a
  assert.match(api.tareoActivityProblem({...blank,parameter:'F',task_detail:'Almuerzo',sst:'5040887'},false),/no admite actividad operativa ni SST\/INC/i);
  assert.match(api.tareoActivityProblem({...blank,parameter:'F',task_detail:'',status:'borrador'},false),/automáticamente como Almuerzo/i);
 });
+test('la fecha de Tareo admite hoy y fechas pasadas, pero rechaza vacíos, inválidos y futuros',()=>{
+ assert.equal(api.tareoJourneyDateProblem('2025-03-01','2025-03-01'),null);
+ assert.equal(api.tareoJourneyDateProblem('2025-02-28','2025-03-01'),null);
+ assert.match(api.tareoJourneyDateProblem('2025-03-02','2025-03-01'),/no puede ser futura/i);
+ assert.match(api.tareoJourneyDateProblem('','2025-03-01'),/Selecciona la fecha/i);
+ assert.match(api.tareoJourneyDateProblem('2025-02-30','2025-03-01'),/no es válida/i);
+});
 test('cambiar la fecha de jornada conserva el desplazamiento de fecha de fin',()=>{
  assert.equal(api.rebaseJourneyEndDate('2025-03-01','2025-03-01','2025-03-10'),'2025-03-10');
  assert.equal(api.rebaseJourneyEndDate('2025-03-03','2025-03-01','2025-03-10'),'2025-03-12');
