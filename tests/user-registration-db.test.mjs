@@ -20,6 +20,8 @@ test('registro Google declarado: borrador, observación, subsanación, verificac
    ($1,'EMERGENCIA Y ALUMBRADO PÚBLICO',true),($2,'MANTENIMIENTO BT',true),
    ($3,'MANTENIMIENTO MT',true),($4,'OBRAS BT',true),($5,'OBRAS MT',true),
    ($6,'OPERACIONES CAÑETE',true)`,[reviewId(102),reviewId(103),reviewId(104),reviewId(105),reviewId(106),reviewId(107)]);
+  await db.exec(await sql('20261114163903_team_assignments_production.sql'));
+  await db.exec(await sql('20261115211925_simplified_atomic_user_approval.sql'));
   await db.exec(await sql('20261204235900_organizational_sections_registration.sql'));
   assert.equal((await reviewOwner(db,'select count(*)::int n from public.organizational_sections')).rows[0].n,10);
   const section=(await reviewOwner(db,'insert into public.organizational_sections(department_id,name) values($1,$2) returning id',[department,'SECCIÓN DE PRUEBA'])).rows[0].id;

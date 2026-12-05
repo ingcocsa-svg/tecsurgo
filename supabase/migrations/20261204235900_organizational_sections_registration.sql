@@ -12,7 +12,8 @@ do $preflight$ begin
     or to_regprocedure('tareo360_user_admin.verified_google_email(uuid)') is null
     or to_regclass('tareo360_user_admin.user_administration_lock') is null
     or to_regclass('public.team_assignments') is null
-    or to_regprocedure('tareo360_team.can_access_record(uuid,uuid,date,boolean)') is null then
+    or to_regprocedure('tareo360_team.can_access_record(uuid,uuid,date,boolean)') is null
+    or to_regprocedure('tareo360_user_admin.approve_registration_atomic(uuid,bigint,bigint,uuid,bigint,jsonb,text,text,boolean)') is null then
   raise exception 'Requiere departamentos, padrón y registro de usuarios activos';
  end if;
  if to_regclass('public.organizational_sections') is not null
@@ -281,7 +282,9 @@ do $section_registration_support$
 declare definition text; patched text;
 begin
  definition:=pg_get_functiondef('tareo360_user_admin.import_personnel(jsonb)'::regprocedure);
- patched:=replace(definition,$old$dept uuid; mail text; state text;$old$,$new$dept uuid; section uuid; mail text; state text;$new$);
+ patched:=replace(definition,
+  $old$dept uuid; mail text; state text;$old$,
+  $new$dept uuid; section uuid; mail text; state text; existing_found boolean;$new$);
  if patched=definition then raise exception 'No se pudo ampliar import_personnel';end if;
  definition:=patched;
  patched:=replace(definition,
@@ -289,7 +292,6 @@ begin
   exception when invalid_text_representation then raise exception 'Departamento inválido para %',code using errcode='22023';end;$old$,
   $new$begin dept:=(item->>'department_id')::uuid;
   exception when invalid_text_representation then raise exception 'Departamento inválido para %',code using errcode='22023';end;
-  section:=null;
   begin section:=nullif(item->>'section_id','')::uuid;
   exception when invalid_text_representation then raise exception 'Sección inválida para %',code using errcode='22023';end;$new$);
  if patched=definition then raise exception 'No se pudo leer section_id en import_personnel';end if;
@@ -298,11 +300,12 @@ begin
   $old$select * into existing from public.personnel_directory where personnel_code=code for update;
   if found then$old$,
   $new$select * into existing from public.personnel_directory where personnel_code=code for update;
-  if found and not (item ? 'section_id') then section:=existing.section_id;end if;
+  existing_found:=found;
+  if existing_found and not (item ? 'section_id') then section:=existing.section_id;end if;
   if role_name='asistente_operativo' then section:=null;end if;
   if section is not null and not exists(select 1 from public.organizational_sections where id=section and department_id=dept and active) then
-   raise exception 'Sección inválida para %',code using errcode='22023';end if;
-  if found then$new$);
+   raise exception 'Sección inexistente, inactiva o ajena al departamento para %',code using errcode='22023';end if;
+  if existing_found then$new$);
  if patched=definition then raise exception 'No se pudo validar section_id en import_personnel';end if;
  definition:=patched;
  patched:=replace(definition,

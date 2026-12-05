@@ -17,7 +17,7 @@ before(async()=>{
   const role=n===5||n===6||n===9?'jefe':'supervisor',department=n>=9?autoDept:dept;
   await owner(db,'update public.profiles set active=true,role=$2,department_id=$3 where id=$1',[id(n),role,department]);
  }
- for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql','20261115194124_user_registration_requests.sql'])
+ for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql','20261115194124_user_registration_requests.sql','20261115211925_simplified_atomic_user_approval.sql'])
   await db.exec(await fs.readFile(path(file),'utf8'));
  for(const [key,who] of Object.entries({a:supA,b:supB,peer})){
   records[key]=(await user(db,who,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'tareo','2026-11-12','Dato sintético') returning id",[who,dept])).rows[0].id;
@@ -29,6 +29,7 @@ before(async()=>{
  }
  await db.exec(await fs.readFile(path('20261114163903_team_assignments_production.sql'),'utf8'));
  assignment=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefA,'2000-01-01','Autorización sintética independiente'])).rows[0];
+ await owner(db,'select 1');
  await db.exec(await fs.readFile(path('20261204235900_organizational_sections_registration.sql'),'utf8'));
 });
 after(async()=>{await db?.close()});
