@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 
-const migrationPath=new URL('../supabase/migrations/20261205142000_fix_personnel_section_row_arity.sql',import.meta.url);
+const migrationPath=new URL('../supabase/migrations/20261205190800_fix_personnel_section_row_arity.sql',import.meta.url);
 const oldTuple='(names,paternal,maternal,role_name,dept,mail,state)';
 const newTuple='(names,paternal,maternal,role_name,dept,section,mail,state)';
 
