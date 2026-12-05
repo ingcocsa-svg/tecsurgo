@@ -31,6 +31,7 @@ beforeEach(async()=>{
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
  for(const n of [5,6]){
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`journey${n}@example.invalid`,{full_name:`Jefe ${n}`}]);
+  await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`journey${n}@example.invalid`]);
  }
  // Apply migrations before touching approval_status, which they introduce.
  for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql'])
