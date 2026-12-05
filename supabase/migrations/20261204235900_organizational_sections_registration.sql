@@ -10,7 +10,9 @@ do $preflight$ begin
     or to_regclass('public.user_registration_requests') is null
     or to_regprocedure('tareo360_user_admin.personnel_is_admin()') is null
     or to_regprocedure('tareo360_user_admin.verified_google_email(uuid)') is null
-    or to_regclass('tareo360_user_admin.user_administration_lock') is null then
+    or to_regclass('tareo360_user_admin.user_administration_lock') is null
+    or to_regclass('public.team_assignments') is null
+    or to_regprocedure('tareo360_team.can_access_record(uuid,uuid,date,boolean)') is null then
   raise exception 'Requiere departamentos, padrón y registro de usuarios activos';
  end if;
  if to_regclass('public.organizational_sections') is not null
@@ -179,5 +181,355 @@ end $$;
 revoke all on function tareo360_user_admin.sync_profile_section_from_personnel() from public,anon,authenticated;
 create constraint trigger personnel_sync_profile_section after update of auth_user_id,section_id on public.personnel_directory
  deferrable initially deferred for each row execute function tareo360_user_admin.sync_profile_section_from_personnel();
+
+
+
+-- The assistant role is assigned only by an administrator, never through self-registration.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check
+ check(role in ('admin','jefe','supervisor','asistente_operativo'));
+alter table public.personnel_directory drop constraint if exists personnel_directory_authorized_role_check;
+alter table public.personnel_directory add constraint personnel_directory_authorized_role_check
+ check(authorized_role in ('jefe','supervisor','asistente_operativo'));
+
+-- Extend the existing administrative RPCs without replacing their concurrency/audit flow.
+do $role_support$
+declare definition text; patched text;
+begin
+ definition:=pg_get_functiondef('tareo360_user_admin.manage_user(uuid,text,text,uuid,text,bigint,text,text)'::regprocedure);
+ patched:=replace(definition,$old$p_role not in ('supervisor','jefe')$old$,$new$p_role not in ('supervisor','jefe','asistente_operativo')$new$);
+ if patched=definition then raise exception 'No se pudo ampliar manage_user';end if;
+ execute patched;
+
+ definition:=pg_get_functiondef('tareo360_user_admin.import_personnel(jsonb)'::regprocedure);
+ patched:=replace(definition,$old$role_name not in ('jefe','supervisor')$old$,$new$role_name not in ('jefe','supervisor','asistente_operativo')$new$);
+ if patched=definition then raise exception 'No se pudo ampliar import_personnel';end if;
+ execute patched;
+
+ definition:=pg_get_functiondef('tareo360_user_admin.attach_existing_personnel(uuid,uuid,text,boolean)'::regprocedure);
+ patched:=replace(definition,$old$target.role not in ('supervisor','jefe')$old$,$new$target.role not in ('supervisor','jefe','asistente_operativo')$new$);
+ if patched=definition then raise exception 'No se pudo ampliar attach_existing_personnel';end if;
+ definition:=replace(definition,
+  $old$mail:=tareo360_user_admin.verified_google_email(target.id);$old$,
+  $new$if person.authorized_role='asistente_operativo' and exists(
+    select 1 from public.team_assignments a where a.supervisor_id=target.id or a.chief_id=target.id
+     and daterange(a.valid_from,a.valid_until,'[)') @> (clock_timestamp() at time zone 'America/Lima')::date
+   ) then raise exception 'Cierra la asignación vigente antes de cambiar a Asistente operativo' using errcode='55000';end if;
+  mail:=tareo360_user_admin.verified_google_email(target.id);$new$);
+ if definition=patched then raise exception 'No se pudo proteger attach_existing_personnel';end if;
+ execute patched;
+
+ definition:=pg_get_functiondef('tareo360_user_admin.correct_personnel(uuid,bigint,jsonb,text)'::regprocedure);
+ patched:=replace(definition,
+  $old$title text; role_name text; dept uuid; mail text; state text; official_name text; old_name text;$old$,
+  $new$title text; role_name text; dept uuid; section uuid; old_section uuid; mail text; state text; official_name text; old_name text;$new$);
+ if patched=definition then raise exception 'No se pudo ampliar la declaración de correct_personnel';end if;
+ definition:=patched;
+ patched:=replace(definition,
+  $old$exception when invalid_text_representation then raise exception 'Departamento inválido' using errcode='22023';end;$old$,
+  $new$exception when invalid_text_representation then raise exception 'Departamento inválido' using errcode='22023';end;
+ begin section:=nullif(p_data->>'section_id','')::uuid;
+ exception when invalid_text_representation then raise exception 'Sección inválida' using errcode='22023';end;
+ if not (p_data ? 'section_id') then section:=person.section_id;end if;
+ old_section:=person.section_id;
+ if role_name='asistente_operativo' then section:=null;end if;$new$);
+ if patched=definition then raise exception 'No se pudo leer section_id en correct_personnel';end if;
+ definition:=patched;
+ patched:=replace(definition,$old$role_name not in ('jefe','supervisor')$old$,$new$role_name not in ('jefe','supervisor','asistente_operativo')$new$);
+ if patched=definition then raise exception 'No se pudo ampliar el rol en correct_personnel';end if;
+ definition:=patched;
+ patched:=replace(definition,
+  $old$if not exists(select 1 from public.departments where id=dept and active) then
+  raise exception 'Departamento inexistente o inactivo' using errcode='22023';end if;$old$,
+  $new$if not exists(select 1 from public.departments where id=dept and active) then
+  raise exception 'Departamento inexistente o inactivo' using errcode='22023';end if;
+ if section is not null and not exists(select 1 from public.organizational_sections where id=section and department_id=dept and active) then
+  raise exception 'La sección debe estar activa y pertenecer al departamento' using errcode='22023';end if;$new$);
+ if patched=definition then raise exception 'No se pudo validar section_id en correct_personnel';end if;
+ definition:=patched;
+ patched:=replace(definition,
+  $old$(person.given_names,person.paternal_surname,person.maternal_surname,person.authorized_role,person.department_id,person.authorized_email,person.employment_status)$old$,
+  $new$(person.given_names,person.paternal_surname,person.maternal_surname,person.authorized_role,person.department_id,person.section_id,person.authorized_email,person.employment_status)$new$);
+ if patched=definition then raise exception 'No se pudo proteger section_id en solicitudes pendientes';end if;
+ definition:=patched;
+ patched:=replace(definition,
+  $old$old_name:=btrim(person.given_names||' '||person.paternal_surname||' '||coalesce(person.maternal_surname,''));$old$,
+  $new$if person.auth_user_id is not null and
+   (person.section_id is distinct from section or person.authorized_role is distinct from role_name) and
+   exists(select 1 from public.team_assignments a where (a.chief_id=person.auth_user_id or a.supervisor_id=person.auth_user_id)
+    and daterange(a.valid_from,a.valid_until,'[)') @> (clock_timestamp() at time zone 'America/Lima')::date) then
+  raise exception 'Cierra la asignación vigente antes de cambiar la sección o el rol' using errcode='55000';end if;
+ old_name:=btrim(person.given_names||' '||person.paternal_surname||' '||coalesce(person.maternal_surname,''));$new$);
+ if patched=definition then raise exception 'No se pudo proteger asignaciones vigentes';end if;
+ definition:=patched;
+ patched:=replace(definition,
+  $old$job_title=title,authorized_role=role_name,department_id=dept,authorized_email=mail,employment_status=state,$old$,
+  $new$job_title=title,authorized_role=role_name,department_id=dept,section_id=section,authorized_email=mail,employment_status=state,$new$);
+ if patched=definition then raise exception 'No se pudo guardar section_id en correct_personnel';end if;
+ definition:=patched;
+ patched:=replace(definition,
+  $oldreason',p_reason,'previous_name',old_name,'new_name',official_name$old$,
+  $newreason',p_reason,'previous_name',old_name,'new_name',official_name,'previous_section_id',old_section,'new_section_id',section$new$);
+ if patched=definition then raise exception 'No se pudo auditar section_id en correct_personnel';end if;
+ execute patched;
+end
+$role_support$;
+
+create index personnel_directory_department_section_idx
+ on public.personnel_directory(department_id,section_id) where employment_status='active' and link_status='linked';
+create index profiles_department_section_role_idx
+ on public.profiles(department_id,section_id,role) where active and approval_status='approved';
+
+-- Team assignments remain the platform's source of supervisor-to-chief distribution.
+-- The supervisor inherits the verified chief section; section history is immutable.
+alter table public.team_assignments add column section_id uuid;
+alter table public.team_assignments add constraint team_assignments_section_department_fk
+ foreign key(section_id,department_id) references public.organizational_sections(id,department_id);
+create index team_assignments_section_period_idx
+ on public.team_assignments(chief_id,section_id,valid_from,valid_until);
+
+create or replace function tareo360_team.sync_assignment_section()
+returns trigger language plpgsql security definer set search_path='' as $
+declare chief_section uuid; personnel_id uuid; personnel_section uuid; profile_section uuid;
+begin
+ if tg_op='UPDATE' then
+  if new.section_id is distinct from old.section_id then
+   raise exception 'La sección histórica de una asignación no se puede modificar' using errcode='55000';
+  end if;
+  return new;
+ end if;
+ select c.section_id into chief_section
+ from public.profiles c join public.organizational_sections s
+  on s.id=c.section_id and s.department_id=c.department_id and s.active
+ where c.id=new.chief_id and c.role='jefe' and c.active and c.approval_status='approved'
+  and c.department_id=new.department_id for update of c;
+ if chief_section is null then
+  raise exception 'El jefe debe tener una sección activa antes de asignar supervisores' using errcode='23514';
+ end if;
+ select pd.id,pd.section_id,pr.section_id into personnel_id,personnel_section,profile_section
+ from public.personnel_directory pd join public.profiles pr on pr.id=pd.auth_user_id
+ where pr.id=new.supervisor_id and pd.authorized_role='supervisor' and pd.department_id=new.department_id
+  and pr.role='supervisor' and pr.department_id=new.department_id and pd.employment_status='active'
+  and pd.link_status='linked' and pr.active and pr.approval_status='approved'
+ for update of pd,pr;
+ if personnel_id is null then raise exception 'El supervisor debe tener una ficha activa y vinculada' using errcode='23514';end if;
+ if (personnel_section is not null and personnel_section<>chief_section)
+    or (profile_section is not null and profile_section<>chief_section) then
+  raise exception 'El supervisor y el jefe deben pertenecer a la misma sección' using errcode='23514';
+ end if;
+ if personnel_section is distinct from chief_section then
+  update public.personnel_directory set section_id=chief_section,revision=revision+1,updated_at=clock_timestamp()
+   where id=personnel_id;
+  insert into public.personnel_link_audit(personnel_id,auth_user_id,actor_id,action,details)
+   values(personnel_id,new.supervisor_id,auth.uid(),'correct',
+    jsonb_build_object('reason','Sección heredada automáticamente al asignar el equipo',
+     'previous_section_id',personnel_section,'new_section_id',chief_section,'team_assignment_id',new.id));
+ end if;
+ if profile_section is distinct from chief_section then
+  update public.profiles set section_id=chief_section where id=new.supervisor_id;
+ end if;
+ new.section_id:=chief_section;
+ return new;
+end $;
+revoke all on function tareo360_team.sync_assignment_section() from public,anon,authenticated;
+create trigger team_assignment_section_sync before insert or update on public.team_assignments
+ for each row execute function tareo360_team.sync_assignment_section();
+
+create or replace function tareo360_team.can_access_record(p_owner uuid,p_department uuid,p_work_date date,p_write boolean default false)
+returns boolean language plpgsql stable security definer set search_path='' as $
+declare actor public.profiles;
+begin
+ select * into actor from public.profiles p where p.id=auth.uid() and p.active and p.approval_status='approved';
+ if actor.id is null then return false;end if;
+ if actor.role='admin' then return true;end if;
+ if actor.department_id is distinct from p_department then return false;end if;
+ if actor.role='supervisor' then return actor.id=p_owner;end if;
+ if actor.role='asistente_operativo' then return true;end if;
+ if actor.role<>'jefe' or p_work_date is null then return false;end if;
+ return exists(
+  select 1 from public.team_assignments a join public.profiles target on target.id=a.supervisor_id
+  where a.chief_id=actor.id and a.supervisor_id=p_owner and a.department_id=p_department
+   and target.role='supervisor' and target.active and target.approval_status='approved'
+   and target.department_id=p_department
+   and (actor.section_id is null or (target.section_id=actor.section_id and (a.section_id is null or a.section_id=actor.section_id)))
+   and daterange(a.valid_from,a.valid_until,'[)') @> (current_timestamp at time zone 'America/Lima')::date
+   and daterange(a.valid_from,a.valid_until,'[)') @> p_work_date
+ );
+end $;
+revoke all on function tareo360_team.can_access_record(uuid,uuid,date,boolean) from public,anon,authenticated;
+grant execute on function tareo360_team.can_access_record(uuid,uuid,date,boolean) to authenticated;
+
+-- Automatically distribute only departments with exactly one active jefe and one active section.
+-- Ambiguous departments and conflicting existing sections are reported, never guessed.
+create or replace function public.admin_auto_assign_unambiguous_teams()
+returns jsonb language plpgsql security definer set search_path='' as $
+declare d record; v_chief_id uuid; v_chief_section uuid; v_section_id uuid; s record;
+ v_today date:=(clock_timestamp() at time zone 'America/Lima')::date;
+ v_assigned integer:=0; v_sectioned_chiefs integer:=0; v_sectioned_supervisors integer:=0;
+ v_skipped_departments jsonb:='[]'::jsonb; v_skipped_supervisors jsonb:='[]'::jsonb;
+begin
+ if not tareo360_user_admin.personnel_is_admin() then raise exception 'Administrador activo requerido' using errcode='42501';end if;
+ perform 1 from tareo360_user_admin.user_administration_lock where singleton for update;
+ for d in
+  select dep.id,dep.name,
+   (select count(*) from public.profiles c join public.personnel_directory cp on cp.auth_user_id=c.id
+    where c.department_id=dep.id and c.role='jefe' and c.active and c.approval_status='approved'
+     and cp.authorized_role='jefe' and cp.employment_status='active' and cp.link_status='linked') chiefs,
+   (select count(*) from public.organizational_sections sec where sec.department_id=dep.id and sec.active) sections
+  from public.departments dep
+  where exists(select 1 from public.profiles p join public.personnel_directory pd on pd.auth_user_id=p.id
+   where p.department_id=dep.id and p.role='supervisor' and p.active and p.approval_status='approved'
+    and pd.authorized_role='supervisor' and pd.employment_status='active' and pd.link_status='linked')
+  order by dep.name
+ loop
+  if d.chiefs<>1 or d.sections<>1 then
+   v_skipped_departments:=v_skipped_departments||jsonb_build_array(jsonb_build_object('department',d.name,
+    'reason',case when d.chiefs<>1 then 'Hay '||d.chiefs||' jefes activos; no existe una relación única'
+     else 'Hay '||d.sections||' secciones activas; no existe una sección única' end));
+   continue;
+  end if;
+  select c.id,coalesce(cp.section_id,c.section_id) into v_chief_id,v_chief_section
+  from public.profiles c join public.personnel_directory cp on cp.auth_user_id=c.id
+  where c.department_id=d.id and c.role='jefe' and c.active and c.approval_status='approved'
+   and cp.authorized_role='jefe' and cp.employment_status='active' and cp.link_status='linked'
+  order by c.id limit 1;
+  select sec.id into v_section_id from public.organizational_sections sec
+   where sec.department_id=d.id and sec.active order by sec.name limit 1;
+  if ((select section_id from public.profiles where id=v_chief_id) is not null
+       and (select section_id from public.profiles where id=v_chief_id) is distinct from v_section_id)
+     or ((select section_id from public.personnel_directory where auth_user_id=v_chief_id) is not null
+       and (select section_id from public.personnel_directory where auth_user_id=v_chief_id) is distinct from v_section_id) then
+   v_skipped_departments:=v_skipped_departments||jsonb_build_array(jsonb_build_object('department',d.name,'reason','El jefe ya tiene una sección diferente'));
+   continue;
+  end if;
+  if (select section_id from public.personnel_directory where auth_user_id=v_chief_id) is null then
+   update public.personnel_directory pd set section_id=v_section_id,revision=revision+1,updated_at=clock_timestamp()
+    where pd.auth_user_id=v_chief_id and pd.section_id is null;
+   insert into public.personnel_link_audit(personnel_id,auth_user_id,actor_id,action,details)
+    select pd.id,v_chief_id,auth.uid(),'correct',jsonb_build_object('reason','Sección asignada automáticamente: única sección activa del departamento','new_section_id',v_section_id)
+    from public.personnel_directory pd where pd.auth_user_id=v_chief_id;
+   v_sectioned_chiefs:=v_sectioned_chiefs+1;
+  end if;
+  if (select section_id from public.profiles where id=v_chief_id) is null then
+   update public.profiles pr set section_id=v_section_id where pr.id=v_chief_id;
+  end if;
+  for s in
+   select p.id,pd.id as personnel_id,p.section_id as profile_section,pd.section_id as personnel_section
+   from public.profiles p join public.personnel_directory pd on pd.auth_user_id=p.id
+   where p.department_id=d.id and p.role='supervisor' and p.active and p.approval_status='approved'
+    and pd.authorized_role='supervisor' and pd.employment_status='active' and pd.link_status='linked'
+   order by p.id for update of p,pd
+  loop
+   if (s.profile_section is not null and s.profile_section is distinct from v_section_id)
+      or (s.personnel_section is not null and s.personnel_section is distinct from v_section_id) then
+    v_skipped_supervisors:=v_skipped_supervisors||jsonb_build_array(jsonb_build_object('department',d.name,'supervisor_id',s.id,'reason','La ficha ya tiene una sección diferente'));
+    continue;
+   end if;
+   if s.personnel_section is null then
+    update public.personnel_directory pd set section_id=v_section_id,revision=revision+1,updated_at=clock_timestamp() where pd.id=s.personnel_id;
+    insert into public.personnel_link_audit(personnel_id,auth_user_id,actor_id,action,details)
+     values(s.personnel_id,s.id,auth.uid(),'correct',jsonb_build_object('reason','Sección heredada de la única sección activa del departamento','new_section_id',v_section_id));
+   end if;
+   if s.profile_section is null then update public.profiles pr set section_id=v_section_id where pr.id=s.id;end if;
+   if not exists(select 1 from public.team_assignments a where a.supervisor_id=s.id
+      and daterange(a.valid_from,a.valid_until,'[)') && daterange(v_today,null,'[)')) then
+    execute 'select public.admin_create_team_assignment($1,$2,$3,$4)'
+     using s.id,v_chief_id,v_today,'Asignación automática segura: único jefe y única sección activa del departamento';
+    v_assigned:=v_assigned+1;
+   else
+    v_skipped_supervisors:=v_skipped_supervisors||jsonb_build_array(jsonb_build_object('department',d.name,'supervisor_id',s.id,'reason','Ya existe una vigencia de equipo; se conserva el historial'));
+   end if;
+   if s.profile_section is null or s.personnel_section is null then v_sectioned_supervisors:=v_sectioned_supervisors+1;end if;
+  end loop;
+ end loop;
+ return jsonb_build_object('assigned_count',v_assigned,'sectioned_chiefs',v_sectioned_chiefs,
+  'sectioned_supervisors',v_sectioned_supervisors,'skipped_departments',v_skipped_departments,
+  'skipped_supervisors',v_skipped_supervisors);
+end $;
+revoke all on function public.admin_auto_assign_unambiguous_teams() from public,anon,authenticated;
+grant execute on function public.admin_auto_assign_unambiguous_teams() to authenticated;
+
+create or replace function public.organizational_sections_status()
+returns integer language sql stable security definer set search_path='' as $
+ select case when tareo360_user_admin.personnel_is_admin() then 1 else 0 end
+$;
+revoke all on function public.organizational_sections_status() from public,anon;
+grant execute on function public.organizational_sections_status() to authenticated;
+
+-- The assistant sees its department but can only observe/return records with a reason.
+do $assistant_policies$
+begin
+ if exists(select 1 from pg_policy where polrelid='public.work_records'::regclass and polname='records_department_guard') then
+  execute $p$alter policy records_department_guard on public.work_records using (
+   (select tareo_private.is_admin()) or exists(select 1 from public.profiles actor
+    where actor.id=auth.uid() and actor.active and actor.approval_status='approved'
+     and actor.role in ('jefe','supervisor','asistente_operativo') and actor.department_id=work_records.department_id)
+  ) with check (
+   (select tareo_private.is_admin()) or exists(select 1 from public.profiles actor
+    where actor.id=auth.uid() and actor.active and actor.approval_status='approved'
+     and actor.role in ('jefe','supervisor','asistente_operativo') and actor.department_id=work_records.department_id)
+  )$p$;
+ end if;
+ if exists(select 1 from pg_policy where polrelid='public.work_records'::regclass and polname='records_department_read') then
+  execute $p$alter policy records_department_read on public.work_records using (
+   tareo_private.is_active() and ((select tareo_private.is_admin()) or exists(select 1 from public.profiles actor
+    where actor.id=auth.uid() and actor.active and actor.approval_status='approved'
+     and actor.role in ('jefe','supervisor','asistente_operativo') and actor.department_id=work_records.department_id))
+  )$p$;
+ end if;
+ if exists(select 1 from pg_policy where polrelid='public.work_records'::regclass and polname='records_update_role_guard') then
+  execute $p$alter policy records_update_role_guard on public.work_records using (
+   (select tareo_private.is_admin()) or owner_id=auth.uid() or tareo_private.is_manager_of(department_id)
+   or exists(select 1 from public.profiles actor where actor.id=auth.uid() and actor.role='asistente_operativo'
+    and actor.active and actor.approval_status='approved' and actor.department_id=work_records.department_id)
+  ) with check (
+   (select tareo_private.is_admin()) or owner_id=auth.uid() or tareo_private.is_manager_of(department_id)
+   or exists(select 1 from public.profiles actor where actor.id=auth.uid() and actor.role='asistente_operativo'
+    and actor.active and actor.approval_status='approved' and actor.department_id=work_records.department_id)
+  )$p$;
+ end if;
+ if exists(select 1 from pg_policy where polrelid='public.profiles'::regclass and polname='profiles_read') then
+  execute $p$alter policy profiles_read on public.profiles using (
+   id=auth.uid() or (select tareo_private.is_admin()) or (active and (
+    tareo_private.is_manager_of(department_id) or exists(select 1 from public.profiles actor
+     where actor.id=auth.uid() and actor.role='asistente_operativo' and actor.active
+      and actor.approval_status='approved' and actor.department_id=profiles.department_id)))
+  )$p$;
+ end if;
+ if exists(select 1 from pg_policy where polrelid='public.profiles'::regclass and polname='profiles_read_scope_guard') then
+  execute $p$alter policy profiles_read_scope_guard on public.profiles using (
+   id=auth.uid() or (select tareo_private.is_admin()) or (active and (
+    tareo_private.is_manager_of(department_id) or exists(select 1 from public.profiles actor
+     where actor.id=auth.uid() and actor.role='asistente_operativo' and actor.active
+      and actor.approval_status='approved' and actor.department_id=profiles.department_id)))
+  )$p$;
+ end if;
+ if exists(select 1 from pg_policy where polrelid='public.work_records'::regclass and polname='records_assigned_team_read') then
+  execute $p$alter policy records_assigned_team_read on public.work_records using(
+   tareo360_team.can_access_record(owner_id,department_id,work_date,false))$p$;
+ end if;
+ if exists(select 1 from pg_policy where polrelid='public.work_records'::regclass and polname='records_assigned_team_update') then
+  execute $p$alter policy records_assigned_team_update on public.work_records using(
+   tareo360_team.can_access_record(owner_id,department_id,work_date,true))
+   with check(tareo360_team.can_access_record(owner_id,department_id,work_date,true))$p$;
+ end if;
+ if exists(select 1 from pg_policy where polrelid='public.profiles'::regclass and polname='profiles_assigned_team_read') then
+  execute $p$alter policy profiles_assigned_team_read on public.profiles using(
+   id=auth.uid() or (select tareo360_user_admin.personnel_is_admin()) or (active and
+   tareo360_team.can_access_record(id,department_id,(current_timestamp at time zone 'America/Lima')::date,true)))$p$;
+ end if;
+end
+$assistant_policies$;
+
+drop policy if exists records_assistant_no_insert on public.work_records;
+create policy records_assistant_no_insert on public.work_records as restrictive for insert to authenticated
+ with check(not exists(select 1 from public.profiles actor where actor.id=auth.uid()
+  and actor.role='asistente_operativo' and actor.active and actor.approval_status='approved'));
+drop policy if exists records_assistant_no_delete on public.work_records;
+create policy records_assistant_no_delete on public.work_records as restrictive for delete to authenticated
+ using(not exists(select 1 from public.profiles actor where actor.id=auth.uid()
+  and actor.role='asistente_operativo' and actor.active and actor.approval_status='approved'));
+
+notify pgrst,'reload schema';
 
 commit;

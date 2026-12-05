@@ -32,6 +32,7 @@ begin
   if old.execution_version=1 and new.execution_version is distinct from 1 then raise exception 'No volver al formato antiguo';end if;
   operational_changed:=(to_jsonb(new)-array['updated_at','record_revision','status','review_comment']) is distinct from (to_jsonb(old)-array['updated_at','record_revision','status','review_comment']);
   if new.owner_id<>actor.id and actor.role<>'admin' and operational_changed then raise exception 'El jefe solo revisa el estado del equipo asignado';end if;
+  if actor.role='asistente_operativo' and (new.owner_id=actor.id or new.department_id is distinct from actor.department_id or new.status<>'observado' or old.status not in ('enviado','observado') or length(btrim(coalesce(new.review_comment,'')))<10 or operational_changed) then raise exception 'El asistente operativo solo puede devolver registros de su departamento con un motivo; no puede aprobar ni editar datos';end if;
   if old.status='aprobado' and (actor.role='supervisor' or (operational_changed and new.status<>'observado')) then raise exception 'Registro aprobado: solicitar observación antes de corregir';end if;
   if old.status='aprobado' and new.status<>'aprobado' and actor.role='admin' and length(btrim(coalesce(new.comments,'')))<10 then raise exception 'Documenta el motivo de reapertura';end if;
  end if;
@@ -85,6 +86,14 @@ begin
   if editor_role='supervisor' and old.status='aprobado' then raise exception 'Registro aprobado: solo lectura'; end if;
   if editor_role='supervisor' and new.status in('aprobado','observado') and not (old.status='observado' and new.status='observado') then raise exception 'Solo un revisor puede aprobar u observar'; end if;
   if editor_role='jefe' and new.department_id is distinct from editor_dept then raise exception 'Departamento no autorizado';end if;
+  if editor_role='asistente_operativo' then
+   if new.owner_id=auth.uid() or new.department_id is distinct from editor_dept or new.status<>'observado' or old.status not in ('enviado','observado') or length(btrim(coalesce(new.review_comment,'')))<10 then
+    raise exception 'El asistente operativo solo puede devolver registros del departamento con un motivo de al menos 10 caracteres';end if;
+   if row(new.work_date,new.shift,new.unit_name,new.service_name,new.sst,new.contractor,new.foreman,new.task_detail,new.parameter,new.start_time,new.end_time,new.duration_minutes,new.comments,new.crew,new.displacements)
+      is distinct from row(old.work_date,old.shift,old.unit_name,old.service_name,old.sst,old.contractor,old.foreman,old.task_detail,old.parameter,old.start_time,old.end_time,old.duration_minutes,old.comments,old.crew,old.displacements) then
+    raise exception 'El asistente operativo no puede modificar datos del registro';
+   end if;
+  end if;
   if editor_role='jefe' and new.owner_id<>auth.uid() then
     -- El jefe no puede volver al estado borrador ni enviar por el supervisor.
     if new.status not in ('aprobado','observado') then
@@ -487,10 +496,11 @@ declare
 begin
  select * into actor from public.profiles
  where id=(select auth.uid()) and active and approval_status='approved';
- if actor.id is null or actor.role not in ('jefe','admin') or actor.id=p_owner_id then
+ if actor.id is null or actor.role not in ('jefe','admin','asistente_operativo') or actor.id=p_owner_id then
   raise exception 'No tienes permiso para revisar esta jornada';
  end if;
- if actor.role='jefe' and exists(
+ if actor.role='asistente_operativo' and p_status<>'observado' then raise exception 'El asistente operativo no puede aprobar jornadas';end if;
+ if actor.role in ('jefe','asistente_operativo') and exists(
   select 1 from public.work_records r
   where r.owner_id=p_owner_id and r.kind='tareo'
    and coalesce(r.jornada_date,r.work_date)=p_jornada_date
@@ -499,6 +509,9 @@ begin
  if coalesce(p_status,'') not in ('aprobado','observado') then raise exception 'Estado de revisión inválido';end if;
  if p_status='observado' and nullif(btrim(coalesce(p_comment,'')),'') is null then
   raise exception 'Escribe el motivo de observación antes de continuar';
+ end if;
+ if actor.role='asistente_operativo' and length(btrim(coalesce(p_comment,'')))<10 then
+  raise exception 'El motivo de devolución debe tener al menos 10 caracteres';
  end if;
  if jsonb_typeof(p_expected_revisions) is distinct from 'array' then
   raise exception 'Falta la versión de todas las actividades';
