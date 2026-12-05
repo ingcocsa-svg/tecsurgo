@@ -193,6 +193,17 @@ alter table public.personnel_directory drop constraint if exists personnel_direc
 alter table public.personnel_directory add constraint personnel_directory_authorized_role_check
  check(authorized_role in ('jefe','supervisor','asistente_operativo'));
 
+create or replace function tareo360_user_admin.require_registration_for_approval() returns trigger
+ language plpgsql security definer set search_path='' as $
+begin
+ if old.role<>'admin' and new.role<>'asistente_operativo' and old.approval_status='pending' and new.approval_status='approved' and not exists(
+  select 1 from public.user_registration_requests r where r.auth_user_id=new.id and r.status='submitted' and r.verified_by is not null
+ ) then raise exception 'Primero verifica la solicitud declarada antes de aprobar' using errcode='42501';end if;
+ return new;
+end $;
+revoke all on function tareo360_user_admin.require_registration_for_approval() from public,anon,authenticated;
+
+
 -- Extend the existing administrative RPCs without replacing their concurrency/audit flow.
 do $role_support$
 declare definition text; patched text;
@@ -486,7 +497,8 @@ begin
   where a.chief_id=actor.id and a.supervisor_id=p_owner and a.department_id=p_department
    and target.role='supervisor' and target.active and target.approval_status='approved'
    and target.department_id=p_department
-   and (actor.section_id is null or (target.section_id=actor.section_id and (a.section_id is null or a.section_id=actor.section_id)))
+   and actor.section_id is not null and target.section_id=actor.section_id
+   and (a.section_id is null or a.section_id=actor.section_id)
    and daterange(a.valid_from,a.valid_until,'[)') @> (current_timestamp at time zone 'America/Lima')::date
    and daterange(a.valid_from,a.valid_until,'[)') @> p_work_date
  );
@@ -591,6 +603,17 @@ $$;
 revoke all on function public.organizational_sections_status() from public,anon;
 grant execute on function public.organizational_sections_status() to authenticated;
 
+-- Avoid querying profiles recursively from its own RLS policies.
+create or replace function tareo360_user_admin.is_assistant_in_department(p_department_id uuid default null)
+returns boolean language sql stable security definer set search_path='' as $
+ select exists(select 1 from public.profiles actor
+  where actor.id=(select auth.uid()) and actor.role='asistente_operativo'
+   and actor.active and actor.approval_status='approved'
+   and (p_department_id is null or actor.department_id=p_department_id))
+$;
+revoke all on function tareo360_user_admin.is_assistant_in_department(uuid) from public,anon,authenticated;
+grant execute on function tareo360_user_admin.is_assistant_in_department(uuid) to authenticated;
+
 -- The assistant sees its department but can only observe/return records with a reason.
 do $assistant_policies$
 begin
@@ -615,28 +638,22 @@ begin
  if exists(select 1 from pg_policy where polrelid='public.work_records'::regclass and polname='records_update_role_guard') then
   execute $p$alter policy records_update_role_guard on public.work_records using (
    (select tareo_private.is_admin()) or owner_id=auth.uid() or tareo_private.is_manager_of(department_id)
-   or exists(select 1 from public.profiles actor where actor.id=auth.uid() and actor.role='asistente_operativo'
-    and actor.active and actor.approval_status='approved' and actor.department_id=work_records.department_id)
+   or tareo360_user_admin.is_assistant_in_department(work_records.department_id)
   ) with check (
    (select tareo_private.is_admin()) or owner_id=auth.uid() or tareo_private.is_manager_of(department_id)
-   or exists(select 1 from public.profiles actor where actor.id=auth.uid() and actor.role='asistente_operativo'
-    and actor.active and actor.approval_status='approved' and actor.department_id=work_records.department_id)
+   or tareo360_user_admin.is_assistant_in_department(work_records.department_id)
   )$p$;
  end if;
  if exists(select 1 from pg_policy where polrelid='public.profiles'::regclass and polname='profiles_read') then
   execute $p$alter policy profiles_read on public.profiles using (
    id=auth.uid() or (select tareo_private.is_admin()) or (active and (
-    tareo_private.is_manager_of(department_id) or exists(select 1 from public.profiles actor
-     where actor.id=auth.uid() and actor.role='asistente_operativo' and actor.active
-      and actor.approval_status='approved' and actor.department_id=profiles.department_id)))
+    tareo_private.is_manager_of(department_id) or tareo360_user_admin.is_assistant_in_department(profiles.department_id)))
   )$p$;
  end if;
  if exists(select 1 from pg_policy where polrelid='public.profiles'::regclass and polname='profiles_read_scope_guard') then
   execute $p$alter policy profiles_read_scope_guard on public.profiles using (
    id=auth.uid() or (select tareo_private.is_admin()) or (active and (
-    tareo_private.is_manager_of(department_id) or exists(select 1 from public.profiles actor
-     where actor.id=auth.uid() and actor.role='asistente_operativo' and actor.active
-      and actor.approval_status='approved' and actor.department_id=profiles.department_id)))
+    tareo_private.is_manager_of(department_id) or tareo360_user_admin.is_assistant_in_department(profiles.department_id)))
   )$p$;
  end if;
  if exists(select 1 from pg_policy where polrelid='public.work_records'::regclass and polname='records_assigned_team_read') then
@@ -658,12 +675,10 @@ $assistant_policies$;
 
 drop policy if exists records_assistant_no_insert on public.work_records;
 create policy records_assistant_no_insert on public.work_records as restrictive for insert to authenticated
- with check(not exists(select 1 from public.profiles actor where actor.id=auth.uid()
-  and actor.role='asistente_operativo' and actor.active and actor.approval_status='approved'));
+ with check(not tareo360_user_admin.is_assistant_in_department(null::uuid));
 drop policy if exists records_assistant_no_delete on public.work_records;
 create policy records_assistant_no_delete on public.work_records as restrictive for delete to authenticated
- using(not exists(select 1 from public.profiles actor where actor.id=auth.uid()
-  and actor.role='asistente_operativo' and actor.active and actor.approval_status='approved'));
+ using(not tareo360_user_admin.is_assistant_in_department(null::uuid));
 
 notify pgrst,'reload schema';
 

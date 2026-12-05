@@ -15,8 +15,9 @@ before(async()=>{
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`team${n}@example.invalid`,{full_name:`Persona sintética ${n}`}]);
   await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`team${n}@example.invalid`]);
   const role=n===5||n===6||n===9?'jefe':'supervisor',department=n>=9?autoDept:dept;
-  await owner(db,'update public.profiles set active=true,role=$2,department_id=$3 where id=$1',[id(n),role,department]);
+  await owner(db,'update public.profiles set active=true,role=$2,department_id=$3,full_name=$4 where id=$1',[id(n),role,department,'Persona Sintética Prueba']);
  }
+ await owner(db,"update public.profiles set full_name='Persona Sintética Prueba' where id=$1",[supA]);
  for(const file of ['20261112214849_user_administration.sql','20261113162103_personnel_directory.sql','20261115194124_user_registration_requests.sql','20261115211925_simplified_atomic_user_approval.sql'])
   await db.exec(await fs.readFile(path(file),'utf8'));
  for(const [key,who] of Object.entries({a:supA,b:supB,peer})){
@@ -31,6 +32,10 @@ before(async()=>{
  assignment=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefA,'2000-01-01','Autorización sintética independiente'])).rows[0];
  await owner(db,'select 1');
  await db.exec(await fs.readFile(path('20261204235900_organizational_sections_registration.sql'),'utf8'));
+ const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
+ const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
+ for(const [who,section] of [[supA,sectionA],[chiefA,sectionA],[supB,sectionB],[chiefB,sectionB],[peer,sectionB]])
+  await owner(db,'update public.personnel_directory set section_id=$2 where auth_user_id=$1',[who,section]);
 });
 after(async()=>{await db?.close()});
 
