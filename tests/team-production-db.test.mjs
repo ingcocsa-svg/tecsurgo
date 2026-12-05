@@ -28,6 +28,9 @@ before(async()=>{
   await owner(db,`insert into public.personnel_directory(personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,employment_status,link_status,auth_user_id)
    values($1,'Persona','Sintética','Prueba',$2,$3,'active','linked',$4)`,[`TEST-${n}`,role,department,who]);
  }
+ await owner(db,`update public.profiles p set role=pd.authorized_role,department_id=pd.department_id,
+  full_name=btrim(pd.given_names||' '||pd.paternal_surname||' '||coalesce(pd.maternal_surname,''))
+  from public.personnel_directory pd where pd.auth_user_id=p.id`);
  await db.exec(await fs.readFile(path('20261114163903_team_assignments_production.sql'),'utf8'));
  assignment=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefA,'2000-01-01','Autorización sintética independiente'])).rows[0];
  await owner(db,'select 1');

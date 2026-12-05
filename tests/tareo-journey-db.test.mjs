@@ -92,6 +92,7 @@ test('los clientes anteriores mantienen compatibilidad sin permitir estados ni r
  assert.ok((await current()).every(row=>row.status==='aprobado'));
 });
 test('el corte final bloquea clientes antiguos y RPC directos por actividad',async()=>{
+ await owner(db,'select 1');
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230100_tareo_journey_cutover.sql',import.meta.url),'utf8'));
  await assert.rejects(user(db,supervisor,
   'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6)',
@@ -173,14 +174,22 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
  assert.equal((await user(db,chief,'select id from public.work_records where id=$1',[recordB])).rows.length,0);
  assert.equal((await user(db,otherChief,'select id from public.work_records where id=$1',[recordB])).rows.length,1);
  assert.equal((await user(db,assistant,'select id from public.work_records where id=$1',[recordB])).rows.length,1);
- await assert.rejects(user(db,assistant,'update public.work_records set task_detail=$2 where id=$1',[recordB,'No editar salida']),/asistente|permiso|autoriz|devolver/i);
+ const originalSalida=(await user(db,assistant,'select task_detail from public.work_records where id=$1',[recordB])).rows[0].task_detail;
+ const blockedSalida=await user(db,assistant,'update public.work_records set task_detail=$2 where id=$1 returning id',[recordB,'No editar salida']);
+ assert.equal(blockedSalida.rows.length,0);
+ assert.equal((await user(db,assistant,'select task_detail from public.work_records where id=$1',[recordB])).rows[0].task_detail,originalSalida);
  const own=await save(supervisor,[record(810,'07:00','08:00')]);
  const sent=await save(supervisor,patchStatus(own,'enviado'));
  assert.equal((await user(db,assistant,'select id from public.work_records where id=$1',[sent[0].id])).rows.length,1);
  const observed=await review(assistant,supervisor,'observado','Revisar sustento y completar evidencia operativa',sent);
  assert.equal(observed[0].status,'observado');
  await assert.rejects(review(assistant,supervisor,'aprobado','',observed),/asistente|observ|autoriz|permiso/i);
- await assert.rejects(user(db,assistant,'update public.work_records set task_detail=$2 where id=$1',[sent[0].id,'Cambio no autorizado']),/asistente|permiso|autoriz|devolver/i);
- await assert.rejects(user(db,assistant,'update public.work_records set status=$2 where id=$1',[sent[0].id,'aprobado']),/asistente|permiso|autoriz|devolver/i);
+ const blockedTask=await user(db,assistant,'update public.work_records set task_detail=$2 where id=$1 returning id',[sent[0].id,'Cambio no autorizado']);
+ assert.equal(blockedTask.rows.length,0);
+ const blockedApproval=await user(db,assistant,'update public.work_records set status=$2 where id=$1 returning id',[sent[0].id,'aprobado']);
+ assert.equal(blockedApproval.rows.length,0);
+ const unchanged=(await user(db,assistant,'select status,task_detail from public.work_records where id=$1',[sent[0].id])).rows[0];
+ assert.equal(unchanged.status,'observado');
+ assert.equal(unchanged.task_detail,observed[0].task_detail);
  await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail,contractor,sst) values($1,$2,'salida',$3,'No permitido','Contratista de prueba','SST-001')",[assistant,dept,date]),/policy|row-level|permiso|insert/i);
 });
