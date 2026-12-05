@@ -1,7 +1,7 @@
 import type {Department} from './types';
 import ExcelJS from 'exceljs';
 
-export type PersonnelInput={personnel_code:string;given_names:string;paternal_surname:string;maternal_surname:string|null;job_title:string;authorized_role:'jefe'|'supervisor';department_id:string;authorized_email:string|null;employment_status:'active'|'inactive'};
+export type PersonnelInput={personnel_code:string;given_names:string;paternal_surname:string;maternal_surname:string|null;job_title:string;authorized_role:'jefe'|'supervisor'|'asistente_operativo';department_id:string;section_id?:string|null;authorized_email:string|null;employment_status:'active'|'inactive'};
 export type PersonnelPreview={rows:PersonnelInput[];errors:string[]};
 const keys=['personnel_code','given_names','paternal_surname','maternal_surname','job_title','authorized_role','department_id','authorized_email','employment_status'] as const;
 const required=new Set<string>(['personnel_code','given_names','paternal_surname','job_title','authorized_role','department_id','employment_status']);
@@ -55,11 +55,11 @@ export function validatePersonnelRows(table:string[][],departments:Department[])
   if(!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(code))errors.push(`Fila ${number}: código de personal inválido (2–32 caracteres).`);
   if(seenCodes.has(code))errors.push(`Fila ${number}: código duplicado ${code}.`);seenCodes.add(code);
   if(!values.given_names||values.given_names.length>120||!values.paternal_surname||values.paternal_surname.length>80||values.maternal_surname.length>80||!values.job_title||values.job_title.length>150)errors.push(`Fila ${number}: nombres, apellidos o cargo incompletos o demasiado largos.`);
-  if(role!=='jefe'&&role!=='jefe de area'&&role!=='supervisor')errors.push(`Fila ${number}: rol no permitido.`);
+  if(role!=='jefe'&&role!=='jefe de area'&&role!=='supervisor'&&role!=='asistente operativo')errors.push(`Fila ${number}: rol no permitido.`);
   if(!department||(department.active===false&&state!=='inactive'))errors.push(`Fila ${number}: departamento desconocido o inactivo.`);
   if(email){if(email.length>254||!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email))errors.push(`Fila ${number}: correo inválido.`);if(seenEmails.has(email))errors.push(`Fila ${number}: correo duplicado.`);seenEmails.add(email)}
   if(!['active','activo','inactive','inactivo'].includes(state))errors.push(`Fila ${number}: estado laboral inválido.`);
-  if(department)rows.push({personnel_code:code,given_names:values.given_names,paternal_surname:values.paternal_surname,maternal_surname:values.maternal_surname||null,job_title:values.job_title,authorized_role:role==='supervisor'?'supervisor':'jefe',department_id:department.id,authorized_email:email||null,employment_status:state==='active'||state==='activo'?'active':'inactive'});
+  if(department)rows.push({personnel_code:code,given_names:values.given_names,paternal_surname:values.paternal_surname,maternal_surname:values.maternal_surname||null,job_title:values.job_title,authorized_role:role==='supervisor'?'supervisor':role==='asistente operativo'?'asistente_operativo':'jefe',department_id:department.id,authorized_email:email||null,employment_status:state==='active'||state==='activo'?'active':'inactive'});
  }
  return {rows:errors.length?[]:rows,errors};
 }

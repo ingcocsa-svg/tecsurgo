@@ -1,4 +1,4 @@
-export type Role='admin'|'jefe'|'supervisor';
+export type Role='admin'|'jefe'|'supervisor'|'asistente_operativo';
 export type Status='borrador'|'enviado'|'aprobado'|'observado';
 export type Kind='tareo'|'salida'|'acompanamiento';
 export type ApprovalStatus='pending'|'approved'|'rejected'|'disabled';
@@ -11,4 +11,4 @@ export type Displacement={scheduled_time:string;start_time:string;end_time:strin
 export type Report={id:string;owner_id:string;department_id:string|null;kind:Kind;work_date:string;status:Status;shift:string|null;unit_name:string|null;service_name:string|null;sst:string|null;contractor:string|null;foreman:string|null;task_detail:string|null;parameter:string|null;start_time:string|null;end_time:string|null;duration_minutes:number|null;comments:string|null;crew:Record<string,number>|null;displacements?:Displacement[]|null;updated_at:string;created_at:string;execution_version?:number|null;execution_start?:string|null;execution_end?:string|null;jornada_date?:string|null;record_revision?:number;client_request_id?:string|null;end_date?:string;journey_activity_count?:number;journey_status_mixed?:boolean;journey_comment?:string|null;review_comment?:string|null};
 export const labels:Record<Kind,string>={tareo:'Tareo diario',salida:'Salida de cuadrillas',acompanamiento:'Acompañamiento'};
 export const parameters=[['A','Supervisión efectiva en campo'],['B','Traslados'],['C','Trabajo de oficina y coordinación'],['D','Reuniones'],['E','Gestión QHSE'],['F','Almuerzo']];
-export const roles:Record<Role,string>={admin:'Administrador',jefe:'Jefe de sección',supervisor:'Supervisor'};
+export const roles:Record<Role,string>={admin:'Administrador',jefe:'Jefe de sección',supervisor:'Supervisor',asistente_operativo:'Asistente operativo'};
