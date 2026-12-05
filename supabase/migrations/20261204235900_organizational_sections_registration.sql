@@ -194,13 +194,13 @@ alter table public.personnel_directory add constraint personnel_directory_author
  check(authorized_role in ('jefe','supervisor','asistente_operativo'));
 
 create or replace function tareo360_user_admin.require_registration_for_approval() returns trigger
- language plpgsql security definer set search_path='' as $
+ language plpgsql security definer set search_path='' as $assistant_registration_guard$
 begin
  if old.role<>'admin' and new.role<>'asistente_operativo' and old.approval_status='pending' and new.approval_status='approved' and not exists(
   select 1 from public.user_registration_requests r where r.auth_user_id=new.id and r.status='submitted' and r.verified_by is not null
  ) then raise exception 'Primero verifica la solicitud declarada antes de aprobar' using errcode='42501';end if;
  return new;
-end $;
+end $assistant_registration_guard$;
 revoke all on function tareo360_user_admin.require_registration_for_approval() from public,anon,authenticated;
 
 
@@ -605,12 +605,12 @@ grant execute on function public.organizational_sections_status() to authenticat
 
 -- Avoid querying profiles recursively from its own RLS policies.
 create or replace function tareo360_user_admin.is_assistant_in_department(p_department_id uuid default null)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $assistant_scope_helper$
  select exists(select 1 from public.profiles actor
   where actor.id=(select auth.uid()) and actor.role='asistente_operativo'
    and actor.active and actor.approval_status='approved'
    and (p_department_id is null or actor.department_id=p_department_id))
-$;
+$assistant_scope_helper$;
 revoke all on function tareo360_user_admin.is_assistant_in_department(uuid) from public,anon,authenticated;
 grant execute on function tareo360_user_admin.is_assistant_in_department(uuid) to authenticated;
 
