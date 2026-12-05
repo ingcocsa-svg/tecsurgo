@@ -28,6 +28,9 @@ const patchStatus=(rows,status)=>rows.map(row=>({
 }));
 beforeEach(async()=>{
  db=await createReviewFixture({pgliteOptions:{extensions:{btree_gist}}});
+  // Match production: the legacy write guard lives in tareo_private and the production record schema includes displacements.
+  await owner(db,'alter function public.prevent_unauthorized_record_change() set schema tareo_private');
+  await owner(db,'alter table public.work_records add column displacements jsonb');
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
  for(const n of [5,6]){
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`journey${n}@example.invalid`,{full_name:`Jefe ${n}`}]);
