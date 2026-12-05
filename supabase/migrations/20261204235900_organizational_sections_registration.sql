@@ -411,7 +411,7 @@ begin
  if patched=definition then raise exception 'No se pudo incorporar section_id a la aprobación';end if;
  definition:=patched;
  patched:=replace(definition,
-  $old$  requires_evidence :=$old$,
+  $old$requires_evidence :=$old$,
   $new$  if normalized->>'section_id' is null or not exists(
    select 1 from public.organizational_sections s
    where s.id::text=normalized->>'section_id' and s.department_id::text=normalized->>'department_id' and s.active
