@@ -198,7 +198,7 @@ export default function App(){
     const parameter=activity.parameter||'A';
     const task=parameter==='F'?'Almuerzo':activity.task_detail||'';
     const nextStatus=targetStatus==='borrador'&&editor.status==='observado'?'observado':targetStatus||activity.status||editor.status||'borrador';
-    const fieldProblem=tareoActivityProblem({...activity,parameter,task_detail:task},nextStatus!=='borrador');
+    const fieldProblem=tareoActivityProblem({...activity,parameter,task_detail:task,service_name:parameter==='F'?'':activity.service_name,sst:parameter==='F'?'':activity.sst},nextStatus!=='borrador');
     if(fieldProblem)throw new Error(`Actividad ${index+1}: ${fieldProblem}`);
     const key=String(index);if(!planningKeys.current.has(key))planningKeys.current.set(key,crypto.randomUUID());
     const activityDate=activity.work_date===activity.jornada_date?jornadaDate:activity.work_date;

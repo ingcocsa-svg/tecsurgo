@@ -50,6 +50,9 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
 test('Tareo V9 mantiene una sola cabecera, permite fecha de fin editable y aplica el bloque almuerzo',async()=>{
  const ui=await setup(),{w}=ui;try{
   await ui.openNew();
+  assert.equal(w.document.querySelector('[aria-label="Actividad operativa 1"]').required,true);
+  assert.equal(w.document.querySelector('.journey-card .journey-detail textarea').required,true);
+  assert.match(w.document.querySelector('.journey-card .journey-detail label').textContent,/Detalle de la tarea \*/);
   assert.equal(w.document.querySelectorAll('.record-header-card input[aria-label="Fecha"]').length,1);
   assert.equal(w.document.querySelectorAll('.record-fields > label.field').length,0);
   await ui.fill('Fecha','2025-03-04');
