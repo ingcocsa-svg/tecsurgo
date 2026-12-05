@@ -23,8 +23,8 @@ export function tareoReferenceInfo(departmentName:string|null|undefined){
  const normalized=String(departmentName||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
  const isEmergency=normalized.includes('EMERGENCIA');
  return isEmergency
-  ?{type:'INC' as const,label:'Número INC',prefix:'INC',placeholder:'1901684968',hint:'Ingresa el número INC. La obligatoriedad por parámetro está pendiente de aprobación.'}
-  :{type:'SST' as const,label:'Número SST',prefix:'',placeholder:'5040887',hint:'Ingresa el número SST. La obligatoriedad por parámetro está pendiente de aprobación.'};
+  ?{type:'INC' as const,label:'Número INC',prefix:'INC',placeholder:'1901684968',hint:'Ingresa el número INC. Es opcional hasta que Operaciones apruebe su obligatoriedad por parámetro.'}
+  :{type:'SST' as const,label:'Número SST',prefix:'',placeholder:'5040887',hint:'Ingresa el número SST. Es opcional hasta que Operaciones apruebe su obligatoriedad por parámetro.'};
 }
 export function normalizeTareoReference(value:string|null|undefined,type:'SST'|'INC'='SST'){
  let text=String(value??'').trim();

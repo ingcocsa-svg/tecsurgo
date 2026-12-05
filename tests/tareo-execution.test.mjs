@@ -11,6 +11,8 @@ const prepare=(patch={})=>api.prepareActivity({...blank,...patch});
 test('referencia de Tareo cambia a INC en Emergencia y conserva SST en otros departamentos',()=>{
  assert.equal(api.tareoReferenceInfo('Emergencia Redes BT-MT').type,'INC');
  assert.equal(api.tareoReferenceInfo('Obras BT').type,'SST');
+ assert.match(api.tareoReferenceInfo('Emergencia Redes BT-MT').hint,/opcional hasta que Operaciones apruebe/i);
+ assert.match(api.tareoReferenceInfo('Obras BT').hint,/opcional hasta que Operaciones apruebe/i);
  assert.equal(api.normalizeTareoReference('INC 1901684968','INC'),'1901684968');
  assert.equal(api.normalizeTareoReference(' 5040887 ','SST'),'5040887');
 });
