@@ -64,7 +64,7 @@ test('recupera la misma cuenta rechazada al vincular una ficha oficial, sin move
 
 
 test('administra y recupera una cuenta rechazada creando su ficha desde una sola RPC',async()=>{
- const rejected=await addGoogleUser(16);
+ const rejected=await addGoogleUser(18);
  await reviewOwner(db,"update public.profiles set full_name='Jose Garcia',role='supervisor',active=false,approval_status='rejected',department_id=$2 where id=$1",[rejected.id,department]);
  await reviewOwner(db,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'tareo','2026-11-14','Historial previo')",[rejected.id,department]);
  const before=(await reviewOwner(db,'select id,owner_id,department_id,task_detail from public.work_records where owner_id=$1',[rejected.id])).rows;
@@ -86,13 +86,13 @@ test('administra y recupera una cuenta rechazada creando su ficha desde una sola
 });
 
 test('edita ficha vinculada y DNI de una cuenta activa de forma atómica',async()=>{
- const active=await addGoogleUser(17);
- await reviewOwner(db,"update public.profiles set full_name='Usuario Inicial',role='supervisor',active=true,approval_status='approved',department_id=$2 where id=$1",[active.id,department]);
- const official={personnel_code:'SUP-LINKED-17',given_names:'USUARIO',paternal_surname:'INICIAL',maternal_surname:null,
+ const active=await addGoogleUser(19);
+ await reviewOwner(db,"update public.profiles set full_name='Usuario Inicial',role='supervisor',active=false,approval_status='rejected',department_id=$2 where id=$1",[active.id,department]);
+ const official={personnel_code:'SUP-LINKED-19',given_names:'USUARIO',paternal_surname:'INICIAL',maternal_surname:null,
   job_title:'Supervisor',authorized_role:'supervisor',department_id:department,section_id:null,
   authorized_email:active.email,employment_status:'active'};
  await reviewUser(db,admin,'select public.admin_import_personnel($1::jsonb)',[JSON.stringify([official])]);
- const person=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-LINKED-17'")).rows[0];
+ const person=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-LINKED-19'")).rows[0];
  await reviewUser(db,admin,'select public.admin_attach_existing_personnel($1,$2,$3,$4)',[person.id,active.id,'Identidad verificada por Recursos Humanos',true]);
  const linked=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[person.id])).rows[0];
  const profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
