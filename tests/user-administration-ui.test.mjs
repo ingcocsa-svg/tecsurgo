@@ -475,7 +475,7 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
   await ui.fill('Rol oficial del usuario','jefe');
   await ui.fill('Justificación de los cambios','Corrección autorizada y cotejada con el padrón');
   await ui.click('Guardar cambios');
-  await until(()=>ui.body().includes('Cambios del usuario y del Padrón guardados correctamente.'));
+  await until(()=>ui.body().includes('Cuenta recuperada y aprobada.'));
   const call=ui.personnelRpcCalls.find(x=>x.name==='admin_save_user_personnel_atomic');
   assert.ok(call);assert.equal(call.args.p_auth_user_id,id(3));assert.equal(call.args.p_personnel_id,id(402));
   assert.equal(call.args.p_action,'save');assert.equal(call.args.p_dni,'87654321');
