@@ -22,6 +22,21 @@ export async function releasePersonnelCandidate(requestId:string,reason:string){
 export async function reviewPersonnelRequest(requestId:string,personnelId:string|null,action:'approve'|'reject',reason:string,identityVerified:boolean){const {data,error}=await client().rpc('admin_review_personnel_request',{p_request_id:requestId,p_personnel_id:personnelId,p_action:action,p_reason:reason.trim(),p_identity_verified:identityVerified});if(error)throw new Error(message(error));return data as {status:string}}
 export async function reopenPersonnelRequest(requestId:string,reason:string){const {data,error}=await client().rpc('admin_reopen_personnel_request',{p_request_id:requestId,p_reason:reason.trim()});if(error)throw new Error(message(error));return data as {status:'pending'}}
 export async function correctPersonnel(person:Personnel,changes:PersonnelInput,reason:string){const {data,error}=await client().rpc('admin_correct_personnel',{p_id:person.id,p_expected_revision:person.revision,p_data:changes,p_reason:reason.trim()});if(error)throw new Error(message(error));return data as Personnel}
+
+export async function saveUserPersonnelAtomic(args:{
+ userId:string;profileRevision:number;personnelId:string|null;personnelData:PersonnelInput;
+ dni:string;reason:string;identityVerified:boolean;action:'save'|'approve';
+}):Promise<{profile:import('./types').Profile;personnel:Personnel;recovered:boolean;createdPersonnel:boolean}>{
+ const {data,error}=await client().rpc('admin_save_user_personnel_atomic',{
+  p_auth_user_id:args.userId,p_expected_profile_revision:args.profileRevision,p_personnel_id:args.personnelId,
+  p_personnel_data:args.personnelData,p_dni:args.dni.trim()||null,p_reason:args.reason.trim(),
+  p_identity_verified:args.identityVerified,p_action:args.action
+ });
+ if(error)throw new Error(message(error));
+ if(!data?.profile||!data?.personnel)throw new Error('Supabase no confirmó la actualización integral del usuario.');
+ return {profile:data.profile as import('./types').Profile,personnel:data.personnel as Personnel,recovered:Boolean(data.recovered),createdPersonnel:Boolean(data.created_personnel)};
+}
+
 export async function attachExistingPersonnel(personnelId:string,authUserId:string,reason:string,identityVerified:boolean){const {data,error}=await client().rpc('admin_attach_existing_personnel',{p_personnel_id:personnelId,p_auth_user_id:authUserId,p_reason:reason.trim(),p_identity_verified:identityVerified});if(error)throw new Error(message(error));return data as {status:string}}
 
 /** Aprobación transaccional: conserva RLS, validación de Google y auditorías existentes. */
