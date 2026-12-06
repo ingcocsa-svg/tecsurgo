@@ -484,6 +484,27 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
  }finally{ui.close()}
 });
 
+test('Revisar usuario permite reactivar una ficha laboral inactiva desde la misma ventana',async()=>{
+ const person={id:id(404),personnel_code:'JEFE-004',given_names:'USUARIO',paternal_surname:'CUATRO',maternal_surname:null,
+  job_title:'Jefe de sección',authorized_role:'jefe',department_id:department.id,authorized_email:'usuario4@example.invalid',
+  employment_status:'inactive',link_status:'linked',auth_user_id:id(4),revision:3};
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,personnelRoster:[person]});try{
+  await ui.openAdmin();await ui.click('Desactivado 1');await ui.review('usuario4@example.invalid');
+  await until(()=>ui.body().includes('Datos del usuario y ficha oficial'));
+  const status=ui.w.document.querySelector('[aria-label="Estado laboral oficial del usuario"]');
+  assert.ok(status);assert.equal(status.disabled,false);
+  await ui.fill('Estado laboral oficial del usuario','active');
+  await ui.fill('Justificación de los cambios','Reincorporación confirmada por Recursos Humanos');
+  const verified=ui.w.document.querySelector('[aria-label="Confirmo identidad independiente"]');assert.ok(verified);verified.click();await pause();
+  await ui.click('Guardar y reactivar acceso');
+  await until(()=>ui.body().includes('Cambios del usuario y del Padrón guardados correctamente.'));
+  const call=ui.personnelRpcCalls.find(x=>x.name==='admin_save_user_personnel_atomic');
+  assert.ok(call);assert.equal(call.args.p_action,'approve');assert.equal(call.args.p_personnel_data.employment_status,'active');
+  assert.equal(ui.getPersonnelRoster()[0].employment_status,'active');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
 test('rechazar y desactivar exigen motivo y confirmación explícita',async()=>{
  const ui=await setup();try{
   await ui.openAdmin();await ui.review('usuario2@example.invalid');await ui.click('Rechazar solicitud');assert.ok(ui.body().includes('Indica el motivo'));assert.equal(ui.rpcCalls.length,0);
