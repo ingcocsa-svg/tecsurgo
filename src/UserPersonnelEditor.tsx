@@ -41,6 +41,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
  const [loading,setLoading]=useState(true),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const rejected=user.approval_status==='rejected'||user.approval_status==='disabled'||(!user.active&&user.approval_status!=='pending');
+ const recoveryLabel=user.approval_status==='disabled'?'Guardar y reactivar acceso':'Guardar y recuperar cuenta';
  const isLinked=roster.some(person=>person.id===personId&&person.auth_user_id===user.id);
  const selected=roster.find(person=>person.id===personId)||null;
  const available=useMemo(()=>roster.filter(person=>person.link_status==='unlinked'&&person.employment_status==='active'),[roster]);
@@ -107,7 +108,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
   finally{setSaving(false)}
  }
  return <section className="user-personnel-editor" aria-label="Datos de usuario y Padrón maestro">
-  <div className="user-personnel-heading"><div><strong>Datos del usuario y ficha oficial</strong><p>Corrige la cuenta y el Padrón desde esta misma ventana. No se crea otra cuenta Google ni se trasladan registros históricos.</p></div><span className={'user-status '+(rejected?'rejected':'approved')}>{rejected?'Requiere recuperación':'Cuenta activa'}</span></div>
+  <div className="user-personnel-heading"><div><strong>Datos del usuario y ficha oficial</strong><p>Corrige la cuenta y el Padrón desde esta misma ventana. No se crea otra cuenta Google ni se trasladan registros históricos.</p></div><span className={'user-status '+(rejected?'rejected':'approved')}>{user.approval_status==='disabled'?'Desactivado':rejected?'Rechazado':'Cuenta activa'}</span></div>
   {loading&&<p role="status">Consultando ficha oficial…</p>}{!loading&&!loaded&&<button className="btn light" onClick={()=>window.location.reload()}>Actualizar ventana para volver a consultar el Padrón</button>}
   {error&&<p role="alert" className="validation">{error}</p>}
   {notice&&<p role="status" className="success-banner">{notice}</p>}
