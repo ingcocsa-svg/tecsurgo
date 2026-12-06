@@ -230,3 +230,38 @@ test('el supervisor puede quitar una actividad guardada sin perder comentarios g
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+
+
+test('advierte antes de navegar y conserva el formulario al elegir seguir editando',async()=>{
+ const ui=await setup();const {w}=ui;
+ try{
+  await ui.openNew();
+  await ui.fill('Detalle de la tarea *','Cambio pendiente de prueba');
+  const navigate=()=>{const button=[...w.document.querySelectorAll('.nav-link')].find(item=>item.textContent.includes('Reportes'));assert.ok(button);button.click()};
+  navigate();
+  await until(()=>w.document.querySelector('.unsaved-changes-dialog'));
+  assert.equal(w.document.querySelector('#unsaved-changes-title')?.textContent,'Tienes cambios sin guardar');
+  assert.match(w.document.querySelector('#unsaved-changes-message')?.textContent||/./,/perderás la información/);
+  const unload=new w.Event('beforeunload',{cancelable:true});w.dispatchEvent(unload);assert.equal(unload.defaultPrevented,true);
+  await ui.click('Seguir editando');
+  assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal([...w.document.querySelectorAll('textarea')].find(input=>input.value==='Cambio pendiente de prueba')?.value,'Cambio pendiente de prueba');
+  navigate();
+  await until(()=>w.document.querySelector('.unsaved-changes-dialog'));
+  await ui.click('Descartar y continuar');
+  await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal(w.document.querySelector('.page-head h1')?.textContent,'Reportes');
+  assert.equal(w.document.querySelector('.unsaved-changes-dialog'),null);
+ }finally{ui.close()}
+});
+
+test('no muestra advertencia al salir de un formulario sin cambios',async()=>{
+ const ui=await setup();const {w}=ui;
+ try{
+  await ui.openNew();
+  const button=[...w.document.querySelectorAll('.nav-link')].find(item=>item.textContent.includes('Reportes'));assert.ok(button);button.click();
+  await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal(w.document.querySelector('.unsaved-changes-dialog'),null);
+  assert.equal(w.document.querySelector('.page-head h1')?.textContent,'Reportes');
+ }finally{ui.close()}
+});
