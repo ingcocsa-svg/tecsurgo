@@ -27,10 +27,10 @@ test('el alta de Tareo usa la fecha de Perú aunque el navegador tenga otra zona
  const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function newEditor(kind:Kind)'),end=source.indexOf('\\n const nav:',start),block=source.slice(start,end);
  assert.ok(start>=0&&end>start);
  assert.ok(block.includes("const recordDate=kind==='tareo'&&executionReady?peruNow().date:date"));
- assert.match(block,/tareoJourneyDateProblem\\(recordDate\\)/);
- assert.match(block,/setDate\\(recordDate\\)/);
+ assert.ok(block.includes('tareoJourneyDateProblem(recordDate)'));
+ assert.ok(block.includes('setDate(recordDate)'));
  assert.match(block,/work_date:recordDate,jornada_date:recordDate/);
- assert.match(block,/blank\\(kind,recordDate,profile.id/);
+ assert.ok(block.includes('blank(kind,recordDate,profile.id'));
 });
 
 test('la verificación periódica consulta solo identidad y perfil propio',async()=>{
