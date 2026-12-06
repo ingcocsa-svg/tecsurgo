@@ -241,7 +241,7 @@ test('advierte antes de navegar y conserva el formulario al elegir seguir editan
   navigate();
   await until(()=>w.document.querySelector('.unsaved-changes-dialog'));
   assert.equal(w.document.querySelector('#unsaved-changes-title')?.textContent,'Tienes cambios sin guardar');
-  assert.match(w.document.querySelector('#unsaved-changes-message')?.textContent||/./,/perderás la información/);
+  assert.match(w.document.querySelector('#unsaved-changes-message')?.textContent||'',/perderás la información/);
   const unload=new w.Event('beforeunload',{cancelable:true});w.dispatchEvent(unload);assert.equal(unload.defaultPrevented,true);
   await ui.click('Seguir editando');
   assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));
