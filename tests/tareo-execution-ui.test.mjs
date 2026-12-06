@@ -24,13 +24,13 @@ async function setup(){
  return {w,errors,click,fill,openNew,openNewBlocked,openFirstRecord,close:()=>dom.window.close()};
 }
 test('Tareo inicia con fecha de Perú y conserva una fecha retroactiva elegida',async()=>{
- const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function newEditor(kind:Kind)'),end=source.indexOf('\\n const nav:',start),block=source.slice(start,end);
+ const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function newEditor(kind:Kind)'),end=source.indexOf('const nav:',start),block=source.slice(start,end);
  assert.ok(source.includes("[date,setDate]=useState(peruNow().date)"));
  assert.ok(block.includes('const recordDate=date'));
  assert.ok(block.includes('tareoJourneyDateProblem(recordDate)'));
  assert.ok(block.includes('work_date:recordDate,jornada_date:recordDate'));
  assert.ok(block.includes('blank(kind,recordDate,profile.id'));
- assert.doesNotMatch(block,/setDate\\(recordDate\\)/);
+ assert.ok(!block.includes('setDate(recordDate)'));
  const ui=await setup();const {w}=ui;
  try{
   const filter=w.document.querySelector('.date-wrap input');assert.ok(filter);
