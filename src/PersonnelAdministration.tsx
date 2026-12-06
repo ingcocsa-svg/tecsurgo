@@ -37,7 +37,6 @@ export default function PersonnelAdministration({departments,demo,onEnabledChang
  if(enabled===null)return <section className="personnel-admin"><h2>Padrón maestro</h2><p role="status">Comprobando disponibilidad del padrón…</p></section>;
  if(!enabled)return <section className="personnel-admin"><h2>Padrón maestro</h2><p className="hint">La migración del padrón aún no está activada. Las cuentas y registros existentes continúan con el flujo anterior.</p></section>;
  const pending=requests.filter(r=>r.status==='pending');
- const available=roster.filter(p=>p.link_status==='unlinked'&&p.employment_status==='active');
  const match=review?roster.find(p=>p.id===candidate):null;
  const exactMatch=Boolean(match&&review&&match.authorized_email?.toLowerCase()===review.google_email.toLowerCase());
  const approvable=Boolean(match&&match.employment_status==='active'&&match.link_status!=='linked'&&!match.auth_user_id&&departments.some(d=>d.id===match.department_id&&d.active!==false)&&['supervisor','jefe'].includes(match.authorized_role));
