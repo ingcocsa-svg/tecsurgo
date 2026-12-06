@@ -197,7 +197,6 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
 test('el corte V9 conserva datos históricos y exige las reglas nuevas en registros nuevos',async()=>{
  await owner(db,'select 1');
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230100_tareo_journey_cutover.sql',import.meta.url),'utf8'));
- await owner(db,'grant usage on schema tareo360_execution to authenticated');
  const saveAt=(jornada,rows)=>user(db,supervisor,
   'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6) result',
   [supervisor,jornada,JSON.stringify(rows),'[]','',BUILD]).then(r=>r.rows[0].result);
@@ -214,6 +213,7 @@ test('el corte V9 conserva datos históricos y exige las reglas nuevas en regist
   atDate(913,draftDate,{execution_start:draftDate+'T09:00:00-05:00',execution_end:draftDate+'T10:00:00-05:00',status:'borrador',parameter:'F',task_detail:'Descanso'})
  ]);
 
+ await owner(db,'select 1');
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261205230000_enforce_tareo_v9_business_rules.sql',import.meta.url),'utf8'));
 
  // Existing submitted rows remain reviewable with their original values and IDs.
