@@ -156,7 +156,7 @@ end;
 $function$;
 
 revoke all on function tareo360_user_admin.save_user_personnel_atomic(uuid,bigint,uuid,bigint,jsonb,text,text,boolean,text) from public,anon,authenticated;
-grant execute on function tareo360_user_admin.save_user_personnel_atomic(uuid,bigint,uuid,jsonb,text,text,boolean,text) to authenticated;
+grant execute on function tareo360_user_admin.save_user_personnel_atomic(uuid,bigint,uuid,bigint,jsonb,text,text,boolean,text) to authenticated;
 
 create or replace function public.admin_save_user_personnel_atomic(
  p_auth_user_id uuid,
@@ -174,8 +174,8 @@ language sql set search_path='' as $function$
   p_auth_user_id,p_expected_profile_revision,p_personnel_id,p_expected_personnel_revision,p_personnel_data,p_dni,p_reason,p_identity_verified,p_action
  );
 $function$;
-revoke all on function public.admin_save_user_personnel_atomic(uuid,bigint,uuid,jsonb,text,text,boolean,text) from public,anon,authenticated;
-grant execute on function public.admin_save_user_personnel_atomic(uuid,bigint,uuid,jsonb,text,text,boolean,text) to authenticated;
+revoke all on function public.admin_save_user_personnel_atomic(uuid,bigint,uuid,bigint,jsonb,text,text,boolean,text) from public,anon,authenticated;
+grant execute on function public.admin_save_user_personnel_atomic(uuid,bigint,uuid,bigint,jsonb,text,text,boolean,text) to authenticated;
 
 notify pgrst,'reload schema';
 commit;
