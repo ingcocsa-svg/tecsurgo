@@ -96,6 +96,13 @@ begin
   raise exception 'La ficha laboral debe estar activa para recuperar el acceso' using errcode='22023';
  end if;
 
+ if person.auth_user_id=target.id and p_action='save'
+    and target.dni is distinct from nullif(btrim(p_dni),'') then
+  perform tareo360_user_admin.manage_user(target.id,'update',target.role,target.department_id,
+   p_reason,target.revision,target.full_name,nullif(btrim(p_dni),''));
+  select * into target from public.profiles where id=target.id for update;
+ end if;
+
  if not created_personnel then
   perform tareo360_user_admin.correct_personnel(person.id,person.revision,p_personnel_data,p_reason);
   select * into person from public.personnel_directory where id=person.id for update;
@@ -121,11 +128,6 @@ begin
    select * into target from public.profiles where id=target.id for update;
    perform tareo360_user_admin.manage_user(target.id,'approve',person.authorized_role,person.department_id,
     p_reason,target.revision,official_name,nullif(btrim(p_dni),''));
-  else
-   if target.dni is distinct from nullif(btrim(p_dni),'') then
-    perform tareo360_user_admin.manage_user(target.id,'update',target.role,target.department_id,
-     p_reason,target.revision,target.full_name,nullif(btrim(p_dni),''));
-   end if;
   end if;
  end if;
 
