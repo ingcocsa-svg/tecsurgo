@@ -21,8 +21,12 @@ before(async()=>{
  const personnel=await fs.readFile(new URL('../supabase/migrations/20261113162103_personnel_directory.sql',import.meta.url),'utf8');
  await db.exec(personnel);
  await reviewOwner(db,'create table if not exists public.team_assignments(supervisor_id uuid,chief_id uuid,valid_from date,valid_until date)');
+ await reviewOwner(db,'alter table public.profiles add column if not exists section_id uuid');
+ await reviewOwner(db,'alter table public.personnel_directory add column if not exists section_id uuid');
  const recovery=await fs.readFile(new URL('../supabase/migrations/20261206205950_recover_rejected_accounts_via_personnel.sql',import.meta.url),'utf8');
  await db.exec(recovery);
+ const unified=await fs.readFile(new URL('../supabase/migrations/20261206213000_unify_user_personnel_management.sql',import.meta.url),'utf8');
+ await db.exec(unified);
 });
 after(async()=>{if(db)await db.close()});
 
@@ -56,4 +60,48 @@ test('recupera la misma cuenta rechazada al vincular una ficha oficial, sin move
  assert.equal((await reviewOwner(db,"select count(*)::int n from public.personnel_link_audit where auth_user_id=$1 and action='attach'",[rejected.id])).rows[0].n,1);
  assert.equal((await reviewOwner(db,"select count(*)::int n from public.user_approval_audit where target_id=$1 and action='approve'",[rejected.id])).rows[0].n,1);
  assert.deepEqual((await reviewOwner(db,'select id,owner_id,department_id,task_detail from public.work_records order by id')).rows,recordsBefore);
+});
+
+
+test('administra y recupera una cuenta rechazada creando su ficha desde una sola RPC',async()=>{
+ const rejected=await addGoogleUser(18);
+ await reviewOwner(db,"update public.profiles set full_name='Jose Garcia',role='supervisor',active=false,approval_status='rejected',department_id=$2 where id=$1",[rejected.id,department]);
+ const profileRevision=(await reviewOwner(db,'select revision from public.profiles where id=$1',[rejected.id])).rows[0].revision;
+ const official={personnel_code:'SUP-RECOVER-16',given_names:'JOSE',paternal_surname:'GARCIA',maternal_surname:'ROJAS',
+  job_title:'Jefe de sección',authorized_role:'jefe',department_id:department,section_id:null,
+  authorized_email:rejected.email,employment_status:'active'};
+ await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
+  rejected.id,profileRevision,null,null,JSON.stringify(official),'12345678','Identidad y cargo verificados por Recursos Humanos',true,'approve'
+ ]);
+ const profile=(await reviewOwner(db,'select id,email,full_name,dni,role,active,approval_status,department_id from public.profiles where id=$1',[rejected.id])).rows[0];
+ const linked=(await reviewOwner(db,"select auth_user_id,link_status,personnel_code from public.personnel_directory where personnel_code='SUP-RECOVER-16'")).rows[0];
+ assert.equal(profile.id,rejected.id);assert.equal(profile.email,rejected.email);
+ assert.equal(profile.full_name,'JOSE GARCIA ROJAS');assert.equal(profile.dni,'12345678');
+ assert.equal(profile.role,'jefe');assert.equal(profile.active,true);assert.equal(profile.approval_status,'approved');
+ assert.equal(profile.department_id,department);assert.equal(linked.auth_user_id,rejected.id);assert.equal(linked.link_status,'linked');
+ assert.equal((await reviewOwner(db,"select count(*)::int n from public.personnel_link_audit where auth_user_id=$1 and action='attach'",[rejected.id])).rows[0].n,1);
+ assert.equal((await reviewOwner(db,"select count(*)::int n from public.user_approval_audit where target_id=$1 and action='approve'",[rejected.id])).rows[0].n,1);
+});
+
+test('edita ficha vinculada y DNI de una cuenta activa de forma atómica',async()=>{
+ const active=await addGoogleUser(19);
+ await reviewOwner(db,"update public.profiles set full_name='Usuario Inicial',role='supervisor',active=false,approval_status='rejected',department_id=$2 where id=$1",[active.id,department]);
+ const official={personnel_code:'SUP-LINKED-19',given_names:'USUARIO',paternal_surname:'INICIAL',maternal_surname:null,
+  job_title:'Supervisor',authorized_role:'supervisor',department_id:department,section_id:null,
+  authorized_email:active.email,employment_status:'active'};
+ await reviewUser(db,admin,'select public.admin_import_personnel($1::jsonb)',[JSON.stringify([official])]);
+ const person=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-LINKED-19'")).rows[0];
+ await reviewUser(db,admin,'select public.admin_attach_existing_personnel($1,$2,$3,$4)',[person.id,active.id,'Identidad verificada por Recursos Humanos',true]);
+ const linked=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[person.id])).rows[0];
+ const profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
+ const revised={...official,given_names:'NOMBRE CORREGIDO',paternal_surname:'APELLIDO',job_title:'Jefe de sección',authorized_role:'jefe'};
+ await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
+  active.id,profile.revision,linked.id,linked.revision,JSON.stringify(revised),'87654321','Corrección autorizada y cotejada con RRHH',false,'save'
+ ]);
+ const saved=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
+ const savedPerson=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[person.id])).rows[0];
+ assert.equal(saved.full_name,'NOMBRE CORREGIDO APELLIDO');assert.equal(saved.dni,'87654321');
+ assert.equal(saved.role,'jefe');assert.equal(saved.department_id,department);assert.equal(saved.active,true);
+ assert.equal(savedPerson.given_names,'NOMBRE CORREGIDO');assert.equal(savedPerson.authorized_role,'jefe');
+ assert.equal(savedPerson.auth_user_id,active.id);assert.equal(savedPerson.link_status,'linked');
 });
