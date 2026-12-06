@@ -156,3 +156,6 @@ input, select, textarea { outline-color: var(--blue); }
   .mobile-tabs button { font-size: 8.5px; }
   .topbar-right .admin-pending-button { font-size: 10px; padding: 6px; }
 }
+
+.app-version { display:inline-flex; align-items:center; white-space:nowrap; border:1px solid #DCE6F1; border-radius:6px; padding:6px 9px; background:#F4F7FC; color:#536F8A; font-size:10px; font-weight:700; letter-spacing:.45px; font-variant-numeric:tabular-nums; }
+@media (max-width: 380px) { .app-version { padding:5px 6px; font-size:8px; letter-spacing:0; } }
