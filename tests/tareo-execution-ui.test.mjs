@@ -103,10 +103,10 @@ test('Tareo V9 mantiene una sola cabecera, permite fecha de fin editable y aplic
 });
 test('la cabecera resuelve el nombre de sección desde el catálogo autorizado',async()=>{
  const source=await fs.readFile('src/App.tsx','utf8');
- assert.match(source,/client\\.from\\('organizational_sections'\\)\\.select\\('id,name'\\)/);
- assert.match(source,/const sectionNames=new Map<string,string>/);
- assert.match(source,/section_name:person\\.section_id\\?sectionNames\\.get\\(person\\.section_id\\)\\|\\|null:null/);
- assert.match(source,/setProfiles\\(loadedProfiles\\)/);
+ assert.ok(source.includes("client.from('organizational_sections').select('id,name')"));
+ assert.ok(source.includes('const sectionNames=new Map<string,string>'));
+ assert.ok(source.includes('section_name:person.section_id?sectionNames.get(person.section_id)||null:null'));
+ assert.ok(source.includes('setProfiles(loadedProfiles)'));
 });
 test('envío de parámetro A exige actividad operativa antes de enviar',async()=>{
  const ui=await setup();try{
