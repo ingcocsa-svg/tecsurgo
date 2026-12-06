@@ -9,7 +9,7 @@ const section={id:id(301),name:'Sección sintética'};
 const createProfile=(n,role='supervisor',status='approved')=>({id:id(n),full_name:`Usuario sintético ${n}`,email:`usuario${n}@example.invalid`,dni:null,department_id:department.id,role,active:status==='approved',approval_status:status,created_at:'2026-11-12T12:00:00Z',approved_at:status==='approved'?'2026-11-12T13:00:00Z':null,approved_by:status==='approved'?id(1):null,revision:0});
 let code,developmentCode;
 before(async()=>{
- const bundle=dev=>build({entryPoints:['src/main.tsx'],write:false,bundle:true,format:'iife',platform:'browser',target:'es2022',loader:{'.css':'empty'},define:{'import.meta.env.DEV':String(dev),'process.env.NODE_ENV':'"production"'},plugins:[{name:'test-supabase',setup(b){b.onLoad({filter:/[\\/]src[\\/]supabase\.ts$/},()=>({loader:'js',contents:'export const configured=true;export const supabase=window.__supabase;'}))}}]});
+ const bundle=dev=>build({entryPoints:['src/main.tsx'],write:false,bundle:true,format:'iife',platform:'browser',target:'es2022',loader:{'.css':'empty'},define:{'import.meta.env.DEV':String(dev),'process.env.NODE_ENV':'"production"','__APP_BUILD_VERSION__':'"abcdef123456"'},plugins:[{name:'test-supabase',setup(b){b.onLoad({filter:/[\\/]src[\\/]supabase\.ts$/},()=>({loader:'js',contents:'export const configured=true;export const supabase=window.__supabase;'}))}}]});
  const [production,development]=await Promise.all([bundle(false),bundle(true)]);code=production.outputFiles[0].text;developmentCode=development.outputFiles[0].text;
 });
 const pause=()=>new Promise(resolve=>setTimeout(resolve,10));
