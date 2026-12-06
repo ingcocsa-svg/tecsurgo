@@ -423,7 +423,8 @@ export default function App(){
     setError(`Ya existe un Tareo ${statusText[existing[0].status].toLowerCase()} para esta fecha. Abre el registro desde la lista para consultarlo.`);
     return;
    }
-   openEditor(existing[0],ownerRows);setNotice('Ya existe un Tareo para esta fecha. Abrimos la jornada para continuarla.');setError('');return;
+   const openExisting=()=>{openEditor(existing[0],ownerRows);setNotice('Ya existe un Tareo para esta fecha. Abrimos la jornada para continuarla.');setError('')};
+   setPendingLeave(()=>openExisting);return;
   }
   setEditor({...editor,work_date,jornada_date:work_date,end_date:work_date});
   setJourneyActivities(items=>items.map(item=>({...item,work_date,jornada_date:work_date,end_date:rebaseJourneyEndDate(item.end_date||item.jornada_date||previousDate,item.jornada_date||previousDate,work_date)})));
