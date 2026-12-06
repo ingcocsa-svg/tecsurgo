@@ -15,7 +15,9 @@ async function setup(){
  const click=async text=>{let target=text;if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause()};
  const fill=async(label,value)=>{const aliases={'Inicio (HH:MM)':'Inicio actividad 1','Fin (HH:MM)':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea *'},resolved=aliases[label]||label;const input=w.document.querySelector(`[aria-label="${resolved}"]`)||[...w.document.querySelectorAll('label')].find(l=>l.querySelector('span')?.textContent===resolved)?.querySelector('input,textarea,select');assert.ok(input,resolved);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  await until(()=>w.document.querySelector('.demo-roles'));await click('Supervisor');await until(()=>w.document.querySelector('.app-shell'));
- const openNew=async()=>{const button=[...w.document.querySelectorAll('.quick-card')].find(b=>b.textContent.includes('Tareo diario'))||[...w.document.querySelectorAll('.head-tools button')].find(b=>b.textContent.includes('Nuevo'));assert.ok(button);button.click();await until(()=>w.document.querySelector('.record-header-card')||w.document.querySelector('.validation'))};
+ const newButton=()=>[...w.document.querySelectorAll('.quick-card')].find(b=>b.textContent.includes('Tareo diario'))||[...w.document.querySelectorAll('.head-tools button')].find(b=>b.textContent.includes('Nuevo'));
+ const openNew=async()=>{const button=newButton();assert.ok(button);button.click();await until(()=>Boolean(w.document.querySelector('.record-header-card')))};
+ const openNewBlocked=async()=>{const button=newButton();assert.ok(button);button.click();await until(()=>/Ya existe un Tareo enviado/i.test(w.document.querySelector('.validation')?.textContent||''))};
  const openFirstRecord=async()=>{const tile=w.document.querySelector('.record-tile');assert.ok(tile);tile.click();await until(()=>w.document.querySelector('[aria-label="Editar registro"]')&&w.document.querySelector('[aria-label="Inicio actividad 1"]'))};
  return {w,errors,click,fill,openNew,openFirstRecord,close:()=>dom.window.close()};
 }
@@ -130,7 +132,7 @@ test('no permite iniciar otro Tareo si la jornada de esa fecha ya fue enviada',a
   await ui.openNew();await ui.fill('Fecha','2025-08-13');await ui.fill('Inicio (HH:MM)','08:00');await ui.fill('Fin (HH:MM)','09:00');
   await ui.fill('Actividad operativa 1','Supervisión efectiva en campo');await ui.fill('Detalle de la tarea *','Supervisión del frente');
   await ui.click('Enviar a revisión');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  await ui.openNew();assert.equal(w.document.querySelector('[aria-label="Editar registro"]'),null);
+  await ui.openNewBlocked();assert.equal(w.document.querySelector('[aria-label="Editar registro"]'),null);
   assert.match(w.document.querySelector('.validation').textContent,/Ya existe un Tareo enviado/i);
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
