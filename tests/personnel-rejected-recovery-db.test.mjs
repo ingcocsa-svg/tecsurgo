@@ -66,11 +66,12 @@ test('recupera la misma cuenta rechazada al vincular una ficha oficial, sin move
 test('administra y recupera una cuenta rechazada creando su ficha desde una sola RPC',async()=>{
  const rejected=await addGoogleUser(18);
  await reviewOwner(db,"update public.profiles set full_name='Jose Garcia',role='supervisor',active=false,approval_status='rejected',department_id=$2 where id=$1",[rejected.id,department]);
+ const profileRevision=(await reviewOwner(db,'select revision from public.profiles where id=$1',[rejected.id])).rows[0].revision;
  const official={personnel_code:'SUP-RECOVER-16',given_names:'JOSE',paternal_surname:'GARCIA',maternal_surname:'ROJAS',
   job_title:'Jefe de sección',authorized_role:'jefe',department_id:department,section_id:null,
   authorized_email:rejected.email,employment_status:'active'};
  await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4::jsonb,$5,$6,$7,$8)',[
-  rejected.id,0,null,JSON.stringify(official),'12345678','Identidad y cargo verificados por Recursos Humanos',true,'approve'
+  rejected.id,profileRevision,null,JSON.stringify(official),'12345678','Identidad y cargo verificados por Recursos Humanos',true,'approve'
  ]);
  const profile=(await reviewOwner(db,'select id,email,full_name,dni,role,active,approval_status,department_id from public.profiles where id=$1',[rejected.id])).rows[0];
  const linked=(await reviewOwner(db,"select auth_user_id,link_status,personnel_code from public.personnel_directory where personnel_code='SUP-RECOVER-16'")).rows[0];
