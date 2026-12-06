@@ -194,33 +194,63 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
  await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail,contractor,sst) values($1,$2,'salida',$3,'No permitido','Contratista de prueba','SST-001')",[assistant,dept,date]),/policy|row-level|permiso|insert/i);
 });
 
-test('el corte V9 valida parámetros, almuerzo, actividad A y fechas futuras en PostgreSQL',async()=>{
+test('el corte V9 conserva datos históricos y exige las reglas nuevas en registros nuevos',async()=>{
  await owner(db,'select 1');
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230100_tareo_journey_cutover.sql',import.meta.url),'utf8'));
- await db.exec(await fs.readFile(new URL('../supabase/migrations/20261205230000_enforce_tareo_v9_business_rules.sql',import.meta.url),'utf8'));
  const saveAt=(jornada,rows)=>user(db,supervisor,
   'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6) result',
   [supervisor,jornada,JSON.stringify(rows),'[]','',BUILD]).then(r=>r.rows[0].result);
  const atDate=(n,jornada,patch={})=>({...record(n,'08:00','09:00'),work_date:jornada,jornada_date:jornada,execution_start:jornada+'T08:00:00-05:00',execution_end:jornada+'T09:00:00-05:00',...patch});
+ const editable=(row,patch={})=>({id:row.id,client_request_id:row.client_request_id,expected_revision:row.record_revision,work_date:row.work_date,jornada_date:row.jornada_date,status:row.status,execution_start:row.execution_start,execution_end:row.execution_end,unit_name:row.unit_name,service_name:row.service_name,sst:row.sst,task_detail:row.task_detail,parameter:row.parameter,comments:row.comments,...patch});
 
- const draft=atDate(901,'2025-03-02',{execution_start:null,execution_end:null,task_detail:'',parameter:'A'});
- const savedDraft=await saveAt('2025-03-02',[draft]);
- assert.equal(savedDraft.length,1);
- assert.equal(savedDraft[0].execution_start,null);
+ // Simulate records saved before the V9 database guard existed.
+ const legacySent=await saveAt(date,[
+  atDate(910,date,{execution_start:date+'T08:00:00-05:00',execution_end:date+'T09:00:00-05:00',status:'enviado',parameter:'A',service_name:null,task_detail:'Supervisión histórica A'}),
+  atDate(911,date,{execution_start:date+'T09:00:00-05:00',execution_end:date+'T10:00:00-05:00',status:'enviado',parameter:'F',task_detail:'Almuerzo',service_name:'Actividad histórica',sst:'5040887'})
+ ]);
+ const draftDate='2025-03-02';
+ const legacyDraft=await saveAt(draftDate,[
+  atDate(912,draftDate,{execution_start:draftDate+'T08:00:00-05:00',execution_end:draftDate+'T09:00:00-05:00',status:'borrador',parameter:'F',task_detail:'Almuerzo',service_name:'Actividad histórica',sst:'5040887'}),
+  atDate(913,draftDate,{execution_start:draftDate+'T09:00:00-05:00',execution_end:draftDate+'T10:00:00-05:00',status:'borrador',parameter:'F',task_detail:'Descanso'})
+ ]);
 
- await assert.rejects(saveAt('2025-03-03',[atDate(902,'2025-03-03',{parameter:'X'})]),/Parámetro Tareo inválido/i);
- await assert.rejects(saveAt('2025-03-04',[atDate(903,'2025-03-04',{parameter:'F',task_detail:'Almuerzo',service_name:'Actividad no permitida'})]),/no admite actividad operativa ni SST\/INC/i);
- await assert.rejects(saveAt('2025-03-05',[atDate(904,'2025-03-05',{parameter:'F',task_detail:'Almuerzo',sst:'5040887'})]),/no admite actividad operativa ni SST\/INC/i);
- await assert.rejects(saveAt('2025-03-06',[atDate(905,'2025-03-06',{parameter:'F',task_detail:''})]),/detalle debe ser Almuerzo/i);
+ await owner(db,'select 1');
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261205230000_enforce_tareo_v9_business_rules.sql',import.meta.url),'utf8'));
 
- const lunch=await saveAt('2025-03-07',[atDate(906,'2025-03-07',{parameter:'F',task_detail:'Almuerzo'})]);
- assert.equal(lunch.length,1);
+ // Existing submitted rows remain reviewable with their original values and IDs.
+ const approved=await review(chief,supervisor,'aprobado','',legacySent);
+ assert.deepEqual(approved.map(row=>row.id),legacySent.map(row=>row.id));
+ assert.equal(approved[0].service_name,null);
+ assert.equal(approved[1].service_name,'Actividad histórica');
+ assert.equal(approved[1].sst,'5040887');
+ assert.ok(approved.every(row=>row.status==='aprobado'));
+
+ // Legacy F drafts remain editable without silently erasing their old values.
+ const edited=await saveAt(draftDate,legacyDraft.map(row=>editable(row,{comments:'Corrección compatible'})));
+ assert.equal(edited[0].service_name,'Actividad histórica');
+ assert.equal(edited[0].sst,'5040887');
+ assert.equal(edited[1].task_detail,'Descanso');
+
+ // Each legacy field can be corrected incrementally; untouched legacy values survive.
+ const serviceFixed=await saveAt(draftDate,[editable(edited[0],{service_name:null})]);
+ assert.equal(serviceFixed.find(row=>row.id===edited[0].id)?.sst,'5040887');
+ const sstFixed=await saveAt(draftDate,[editable(serviceFixed.find(row=>row.id===edited[0].id),{sst:null})]);
+ assert.equal(sstFixed.find(row=>row.id===edited[0].id)?.service_name,null);
+ assert.equal(sstFixed.find(row=>row.id===edited[0].id)?.sst,null);
+ const detailFixed=await saveAt(draftDate,[editable(edited[1],{task_detail:'Almuerzo'})]);
+ assert.equal(detailFixed.find(row=>row.id===edited[1].id)?.task_detail,'Almuerzo');
+
+ // New rows remain strict: F cannot carry operational data and A needs service when submitted.
+ await assert.rejects(saveAt('2025-03-03',[atDate(914,'2025-03-03',{parameter:'F',task_detail:'Almuerzo',service_name:'Actividad no permitida'})]),/no admite actividad operativa ni SST\/INC/i);
+ await assert.rejects(saveAt('2025-03-04',[atDate(915,'2025-03-04',{parameter:'F',task_detail:'Almuerzo',sst:'5040887'})]),/no admite actividad operativa ni SST\/INC/i);
+ await assert.rejects(saveAt('2025-03-05',[atDate(916,'2025-03-05',{parameter:'F',task_detail:'Descanso'})]),/detalle debe ser Almuerzo/i);
+ await assert.rejects(saveAt('2025-03-06',[atDate(917,'2025-03-06',{status:'enviado'})]),/actividad operativa del bloque A/i);
+
+ const lunch=await saveAt('2025-03-07',[atDate(918,'2025-03-07',{parameter:'F',task_detail:'Almuerzo'})]);
  assert.equal(lunch[0].task_detail,'Almuerzo');
-
- await assert.rejects(saveAt('2025-03-08',[atDate(907,'2025-03-08',{status:'enviado'})]),/actividad operativa del bloque A/i);
- const submitted=await saveAt('2025-03-09',[atDate(908,'2025-03-09',{status:'enviado',service_name:'Supervisión efectiva en campo'})]);
+ const submitted=await saveAt('2025-03-08',[atDate(919,'2025-03-08',{status:'enviado',service_name:'Supervisión efectiva en campo'})]);
  assert.equal(submitted[0].status,'enviado');
 
  const future=(await owner(db,"select ((now() at time zone 'America/Lima')::date+1)::text as future_date")).rows[0].future_date;
- await assert.rejects(saveAt(future,[atDate(909,future,{execution_start:null,execution_end:null,task_detail:''})]),/fecha de inicio del Tareo no puede ser futura/i);
+ await assert.rejects(saveAt(future,[atDate(920,future,{execution_start:null,execution_end:null,task_detail:''})]),/fecha de inicio del Tareo no puede ser futura/i);
 });
