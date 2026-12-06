@@ -328,8 +328,10 @@ export default function App(){
  }
  function openEditor(r:Report,sourceRecords:Report[]=records){planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment(r.review_comment||'');if(r.kind==='tareo'&&executionReady){const jornada=r.jornada_date||r.work_date;const grouped=groupJourneyActivities(sourceRecords,r).map(editActivity);const states=new Set(grouped.map(row=>row.status));originalJourneyActivities.current=grouped.map(row=>({...row}));setJourneyActivities(grouped);setEditor({...editActivity(r),work_date:jornada,jornada_date:jornada,status:states.size===1?(grouped[0]?.status||'borrador'):'borrador',journey_status_mixed:states.size>1,journey_comment:r.journey_comment||null,review_comment:r.review_comment||null});}else{originalJourneyActivities.current=[];setJourneyActivities([]);setEditor(r.kind==='salida'?{...r,displacements:salidaDisplacements(r)}:{...r})}setError('')} async function newEditor(kind:Kind){
   if(!profile||isAssistant)return;
+  const recordDate=kind==='tareo'&&executionReady?peruNow().date:date;
   if(kind==='tareo'&&executionReady){
-   const dateProblem=tareoJourneyDateProblem(date);if(dateProblem){setError(dateProblem);return}
+   const dateProblem=tareoJourneyDateProblem(recordDate);if(dateProblem){setError(dateProblem);return}
+   setDate(recordDate);
    let ownerRows:Report[];
    try{
     if(demoMode)ownerRows=records.filter(row=>row.kind==='tareo'&&row.owner_id===profile.id);
@@ -337,7 +339,7 @@ export default function App(){
    }catch(e){setError(e instanceof Error?e.message:'No se pudo comprobar el Tareo de esta fecha.');return}
    finally{if(!demoMode)setBusy(false)}
    setReservationRecords(ownerRows);setReservationOwner(profile.id);setReservationState('ready');
-   const existing=groupJourneyActivities(ownerRows,{owner_id:profile.id,work_date:date,jornada_date:date});
+   const existing=groupJourneyActivities(ownerRows,{owner_id:profile.id,work_date:recordDate,jornada_date:recordDate});
    if(existing.length){
     const states=new Set(existing.map(row=>row.status));
     if(states.size!==1){setError('Ya existe un Tareo con estados históricos mixtos para esta fecha. No se creará otra jornada.');return}
@@ -351,9 +353,9 @@ export default function App(){
     return;
    }
   }
-  const e=blank(kind,date,profile.id,profile.department_id);
+  const e=blank(kind,recordDate,profile.id,profile.department_id);
   planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment('');originalJourneyActivities.current=[];
-  if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=date;e.end_date=date;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}
+  if(kind==='tareo'&&executionReady){e.execution_version=1;e.jornada_date=recordDate;e.end_date=recordDate;e.client_request_id=crypto.randomUUID();setJourneyActivities([e]);}
   else setJourneyActivities([]);
   setEditor(e);setError('');
  }
