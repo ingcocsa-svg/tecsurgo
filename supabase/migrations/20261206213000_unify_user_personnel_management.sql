@@ -44,6 +44,9 @@ begin
  end if;
 
  perform 1 from tareo360_user_admin.user_administration_lock where singleton for update;
+ if not tareo360_user_admin.personnel_is_admin() then
+  raise exception 'Acceso administrativo revocado' using errcode='42501';
+ end if;
  select * into target from public.profiles where id=p_auth_user_id for update;
  if not found then raise exception 'Perfil no encontrado' using errcode='P0002';end if;
  if p_expected_profile_revision is null or target.revision<>p_expected_profile_revision then
