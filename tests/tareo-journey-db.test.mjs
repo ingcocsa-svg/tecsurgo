@@ -201,6 +201,7 @@ test('el corte V9 conserva datos históricos y exige las reglas nuevas en regist
   'select public.save_tareo_journey($1,$2,$3::jsonb,$4::jsonb,$5,$6) result',
   [supervisor,jornada,JSON.stringify(rows),'[]','',BUILD]).then(r=>r.rows[0].result);
  const atDate=(n,jornada,patch={})=>({...record(n,'08:00','09:00'),work_date:jornada,jornada_date:jornada,execution_start:jornada+'T08:00:00-05:00',execution_end:jornada+'T09:00:00-05:00',...patch});
+ const editable=(row,patch={})=>({id:row.id,client_request_id:row.client_request_id,expected_revision:row.record_revision,work_date:row.work_date,jornada_date:row.jornada_date,status:row.status,execution_start:row.execution_start,execution_end:row.execution_end,unit_name:row.unit_name,service_name:row.service_name,sst:row.sst,task_detail:row.task_detail,parameter:row.parameter,comments:row.comments,...patch});
 
  // Simulate records saved before the V9 database guard existed.
  const legacySent=await saveAt(date,[
@@ -225,18 +226,18 @@ test('el corte V9 conserva datos históricos y exige las reglas nuevas en regist
  assert.ok(approved.every(row=>row.status==='aprobado'));
 
  // Legacy F drafts remain editable without silently erasing their old values.
- const edited=await saveAt(draftDate,legacyDraft.map(row=>({...row,comments:'Corrección compatible'})));
+ const edited=await saveAt(draftDate,legacyDraft.map(row=>editable(row,{comments:'Corrección compatible'})));
  assert.equal(edited[0].service_name,'Actividad histórica');
  assert.equal(edited[0].sst,'5040887');
  assert.equal(edited[1].task_detail,'Descanso');
 
  // Each legacy field can be corrected incrementally; untouched legacy values survive.
- const serviceFixed=await saveAt(draftDate,[{...edited[0],service_name:null}]);
+ const serviceFixed=await saveAt(draftDate,[editable(edited[0],{service_name:null})]);
  assert.equal(serviceFixed.find(row=>row.id===edited[0].id)?.sst,'5040887');
- const sstFixed=await saveAt(draftDate,[{...serviceFixed[0],sst:null}]);
+ const sstFixed=await saveAt(draftDate,[editable(serviceFixed.find(row=>row.id===edited[0].id),{sst:null})]);
  assert.equal(sstFixed.find(row=>row.id===edited[0].id)?.service_name,null);
  assert.equal(sstFixed.find(row=>row.id===edited[0].id)?.sst,null);
- const detailFixed=await saveAt(draftDate,[{...edited[1],task_detail:'Almuerzo'}]);
+ const detailFixed=await saveAt(draftDate,[editable(edited[1],{task_detail:'Almuerzo'})]);
  assert.equal(detailFixed.find(row=>row.id===edited[1].id)?.task_detail,'Almuerzo');
 
  // New rows remain strict: F cannot carry operational data and A needs service when submitted.
