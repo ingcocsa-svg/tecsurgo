@@ -12,7 +12,7 @@ async function until(predicate){for(let n=0;n<150;n++){if(predicate())return;awa
 async function setup(){
  const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:4173',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
- w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.structuredClone=structuredClone;let uuidCounter=0;if(typeof w.crypto.randomUUID!=='function')Object.defineProperty(w.crypto,'randomUUID',{configurable:true,value:()=>`00000000-0000-4000-8000-${String(++uuidCounter).padStart(12,'0')}`});w.fetch=()=>{throw new Error('Sin red en pruebas')};w.eval(code);
+ w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.structuredClone=structuredClone;let uuidCounter=0;if(typeof w.crypto.randomUUID!=='function')Object.defineProperty(w.crypto,'randomUUID',{configurable:true,value:()=>`00000000-0000-4000-8000-${String(++uuidCounter).padStart(12,'0')}`});w.fetch=url=>String(url).includes('/build-info.json')?Promise.resolve({ok:true,json:()=>Promise.resolve({git_commit:'abcdef123456'})}):Promise.reject(new Error('Sin red en pruebas'));w.eval(code);
  const click=async text=>{let target=text;if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause()};
  const fill=async(label,value)=>{const aliases={'Inicio (HH:MM)':'Inicio actividad 1','Fin (HH:MM)':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea *'},resolved=aliases[label]||label;const input=w.document.querySelector(`[aria-label="${resolved}"]`)||[...w.document.querySelectorAll('label')].find(l=>l.querySelector('span')?.textContent===resolved)?.querySelector('input,textarea,select');assert.ok(input,resolved);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  await until(()=>w.document.querySelector('.demo-roles'));await click('Supervisor');await until(()=>w.document.querySelector('.app-shell'));
@@ -98,6 +98,14 @@ test('Tareo V9 mantiene una sola cabecera, permite fecha de fin editable y aplic
   assert.equal(w.document.querySelector('[aria-label="Número INC actividad 1"]'),null);
   assert.match(w.document.querySelector('.journey-lunch-note').textContent,/Almuerzo/);
   assert.equal(w.document.querySelector('[aria-label="Fecha de fin actividad 1"]').value,'2025-03-06');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('muestra el identificador del build desplegado en la barra superior',async()=>{
+ const ui=await setup();try{
+  await until(()=>ui.w.document.querySelector('.app-version'));
+  assert.equal(ui.w.document.querySelector('.app-version')?.textContent,'VERSIÓN abcdef1');
+  assert.equal(ui.w.document.querySelector('.app-version')?.getAttribute('title'),'Identificador del código desplegado');
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
