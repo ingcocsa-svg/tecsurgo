@@ -26,7 +26,7 @@ async function setup(){
 test('el alta de Tareo usa la fecha de Perú aunque el navegador tenga otra zona horaria',async()=>{
  const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function newEditor(kind:Kind)'),end=source.indexOf('\\n const nav:',start),block=source.slice(start,end);
  assert.ok(start>=0&&end>start);
- assert.match(block,/const recordDate=kind==='tareo'&&executionReady\\?peruNow\\(\\).date:date/);
+ assert.ok(block.includes("const recordDate=kind==='tareo'&&executionReady?peruNow().date:date"));
  assert.match(block,/tareoJourneyDateProblem\\(recordDate\\)/);
  assert.match(block,/setDate\\(recordDate\\)/);
  assert.match(block,/work_date:recordDate,jornada_date:recordDate/);
