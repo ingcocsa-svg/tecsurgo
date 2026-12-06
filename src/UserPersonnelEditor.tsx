@@ -95,7 +95,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
   try{
    const action=rejected?'approve':'save';
    const result=await saveUserPersonnelAtomic({
-    userId:user.id,profileRevision:user.revision??0,personnelId:personId||null,personnelData:normalize(form),
+    userId:user.id,profileRevision:user.revision??0,personnelId:personId||null,personnelRevision:selected?.revision??null,personnelData:normalize(form),
     dni,reason,identityVerified,action
    });
    await onProfileUpdated(result.profile);
