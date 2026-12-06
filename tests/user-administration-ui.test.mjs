@@ -91,6 +91,7 @@ async function setup(role='admin',status='approved',development=false,authentica
     if(name==='admin_create_personnel_for_review'){personnelRpcCalls.push({name,args});const row=args.p_data;if(personnelRoster.some(p=>p.personnel_code===row.personnel_code))return Promise.resolve({data:null,error:{code:'23505',message:'Código ya registrado'}});const person={id:id(400+personnelRoster.length),...row,link_status:'unlinked',auth_user_id:null,revision:0};personnelRoster.push(person);return Promise.resolve({data:structuredClone(person),error:null})}
     if(name==='admin_correct_personnel'){personnelRpcCalls.push({name,args});const index=personnelRoster.findIndex(p=>p.id===args.p_id);if(index<0)return Promise.resolve({data:null,error:{message:'Ficha no encontrada'}});personnelRoster[index]={...personnelRoster[index],...args.p_data,revision:personnelRoster[index].revision+1};return Promise.resolve({data:structuredClone(personnelRoster[index]),error:null})}
     if(name==='admin_release_personnel_candidate'){personnelRpcCalls.push({name,args});const req=personnelRequests.find(r=>r.id===args.p_request_id);if(!req?.candidate_personnel_id)return Promise.resolve({data:null,error:{message:'Reserva no encontrada'}});const person=personnelRoster.find(p=>p.id===req.candidate_personnel_id);if(person){person.link_status='unlinked';person.revision++}const released_personnel_id=req.candidate_personnel_id;req.candidate_personnel_id=null;return Promise.resolve({data:{status:'pending',released_personnel_id},error:null})}
+    if(name==='admin_reopen_personnel_request'){personnelRpcCalls.push({name,args});const req=personnelRequests.find(r=>r.id===args.p_request_id&&r.status==='rejected');const target=req&&people.find(p=>p.id===req.auth_user_id);if(!req||!target||target.approval_status!=='rejected')return Promise.resolve({data:null,error:{message:'La solicitud no está rechazada'}});target.approval_status='pending';target.active=false;target.revision++;events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,target_name:target.full_name,target_email:target.email,action:'update',changed_at:'2026-11-15T15:30:00Z',reason:args.p_reason,previous_data:{approval_status:'rejected'},new_data:{approval_status:'pending'}});return Promise.resolve({data:{status:'pending'},error:null})}
     if(name==='admin_review_personnel_request'){personnelRpcCalls.push({name,args});const req=personnelRequests.find(r=>r.id===args.p_request_id);if(!req)return Promise.resolve({data:null,error:{message:'Solicitud no encontrada'}});if(args.p_action==='approve'&&!registrationRequests.find(r=>r.auth_user_id===req.auth_user_id&&r.status==='submitted'&&r.verified_by))return Promise.resolve({data:null,error:{code:'42501',message:'Solicitud sin corroborar'}});req.status=args.p_action==='approve'?'approved':'rejected';const person=personnelRoster.find(p=>p.id===args.p_personnel_id);if(args.p_action==='approve'&&person){person.link_status='linked';person.auth_user_id=req.auth_user_id}const target=people.find(p=>p.id===req.auth_user_id);if(target){target.approval_status=req.status;target.active=req.status==='approved';target.revision++;target.approved_at='2026-11-15T15:00:00Z';target.approved_by=current.id;if(person&&req.status==='approved'){target.role=person.authorized_role;target.department_id=person.department_id;target.full_name=[person.given_names,person.paternal_surname,person.maternal_surname].filter(Boolean).join(' ')}events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,target_name:target.full_name,target_email:target.email,action:args.p_action,changed_at:'2026-11-15T15:00:00Z',reason:args.p_reason,previous_data:{approval_status:'pending'},new_data:{approval_status:target.approval_status}})}return Promise.resolve({data:{status:req.status},error:null})}
    }
    if(name==='admin_list_users')return {range:async()=>({data:structuredClone(people),error:listError})};
@@ -448,5 +449,25 @@ test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',
   await ui.click('Supervisor');await until(()=>ui.body().includes('VISTA DEMO'));await ui.click('Tareo diario');await ui.click('Nuevo');
   await ui.fill('Fecha','2025-03-10');await ui.fill('Inicio','09:00');await ui.fill('Fin','10:00');await ui.fill('Detalle de la tarea *','Tareo sintético de regresión');await ui.click('Guardar registro');await until(()=>ui.body().includes('Guardado en modo demostración'));
   assert.ok(ui.body().includes('Tareo sintético de regresión'));assert.equal(ui.calls.length,0);assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('administrador puede reabrir un usuario rechazado y devolverlo a revisión sin darle acceso',async()=>{
+ const rejectedRequest={id:id(305),auth_user_id:id(5),candidate_personnel_id:null,google_email:'usuario5@example.invalid',match_method:'manual',status:'rejected'};
+ const registration={auth_user_id:id(5),given_names:'LUIS',paternal_surname:'DAMAS',maternal_surname:null,dni:null,requested_department_id:department.id,requested_section_id:section.id,job_title:'Supervisor',claimed_code:'SUP-005',requested_role:'supervisor',comments:'Solicitud recuperada',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:1,submitted_at:'2026-11-15T12:00:00Z'};
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,personnelRequests:[rejectedRequest],registrationRequests:[registration]});try{
+  await ui.openAdmin();await ui.click('Rechazado 1');await ui.review('usuario5@example.invalid');
+  assert.ok(ui.body().includes('Puedes reabrir esta solicitud'));
+  await ui.click('Reabrir para revisar y asignar');
+  assert.ok(ui.body().includes('Indica un motivo de reapertura'));
+  await ui.fill('Motivo de la decisión','Se recibió nueva evidencia laboral para revisar');
+  await ui.click('Reabrir para revisar y asignar');
+  await until(()=>ui.body().includes('Paso 1: revisa los datos'));
+  assert.ok(ui.body().includes('El usuario continúa sin acceso'));
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_reopen_personnel_request').length,1);
+  assert.equal(ui.personnelRpcCalls.filter(x=>x.name==='admin_approve_registration_atomic').length,0);
+  assert.equal(ui.rpcCalls.length,0);
+  assert.ok(ui.body().includes('Pendiente'));
+  assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
