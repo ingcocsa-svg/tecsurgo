@@ -7,6 +7,7 @@ create or replace function tareo360_user_admin.save_user_personnel_atomic(
  p_auth_user_id uuid,
  p_expected_profile_revision bigint,
  p_personnel_id uuid,
+ p_expected_personnel_revision bigint,
  p_personnel_data jsonb,
  p_dni text,
  p_reason text,
@@ -65,8 +66,14 @@ begin
   if p_personnel_id is not null and p_personnel_id<>person.id then
    raise exception 'La cuenta ya está vinculada a otra ficha. Corrige esa ficha, no la reemplaces.' using errcode='23505';
   end if;
+  if p_expected_personnel_revision is null or person.revision<>p_expected_personnel_revision then
+   raise exception 'La ficha cambió durante la revisión; actualiza la lista' using errcode='40001';
+  end if;
  else
   if p_personnel_id is null then
+   if p_expected_personnel_revision is not null then
+    raise exception 'Actualiza la lista antes de crear una ficha' using errcode='40001';
+   end if;
    code:=upper(btrim(coalesce(p_personnel_data->>'personnel_code','')));
    if exists(select 1 from public.personnel_directory where personnel_code=code) then
     raise exception 'El código ya existe. Selecciona la ficha oficial existente.' using errcode='23505';
@@ -77,6 +84,9 @@ begin
   else
    select * into person from public.personnel_directory where id=p_personnel_id for update;
    if not found then raise exception 'La ficha oficial seleccionada ya no existe' using errcode='P0002';end if;
+   if p_expected_personnel_revision is null or person.revision<>p_expected_personnel_revision then
+    raise exception 'La ficha cambió durante la revisión; actualiza la lista' using errcode='40001';
+   end if;
   end if;
   if person.link_status<>'unlinked' or person.auth_user_id is not null then
    raise exception 'La ficha seleccionada ya está vinculada o reservada' using errcode='23505';
@@ -145,13 +155,14 @@ begin
 end;
 $function$;
 
-revoke all on function tareo360_user_admin.save_user_personnel_atomic(uuid,bigint,uuid,jsonb,text,text,boolean,text) from public,anon,authenticated;
+revoke all on function tareo360_user_admin.save_user_personnel_atomic(uuid,bigint,uuid,bigint,jsonb,text,text,boolean,text) from public,anon,authenticated;
 grant execute on function tareo360_user_admin.save_user_personnel_atomic(uuid,bigint,uuid,jsonb,text,text,boolean,text) to authenticated;
 
 create or replace function public.admin_save_user_personnel_atomic(
  p_auth_user_id uuid,
  p_expected_profile_revision bigint,
  p_personnel_id uuid,
+ p_expected_personnel_revision bigint,
  p_personnel_data jsonb,
  p_dni text,
  p_reason text,
@@ -160,7 +171,7 @@ create or replace function public.admin_save_user_personnel_atomic(
 ) returns jsonb
 language sql set search_path='' as $function$
  select tareo360_user_admin.save_user_personnel_atomic(
-  p_auth_user_id,p_expected_profile_revision,p_personnel_id,p_personnel_data,p_dni,p_reason,p_identity_verified,p_action
+  p_auth_user_id,p_expected_profile_revision,p_personnel_id,p_expected_personnel_revision,p_personnel_data,p_dni,p_reason,p_identity_verified,p_action
  );
 $function$;
 revoke all on function public.admin_save_user_personnel_atomic(uuid,bigint,uuid,jsonb,text,text,boolean,text) from public,anon,authenticated;
