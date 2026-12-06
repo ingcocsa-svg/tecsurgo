@@ -23,6 +23,16 @@ async function setup(){
  const openFirstRecord=async()=>{const tile=w.document.querySelector('.record-tile');assert.ok(tile);tile.click();await until(()=>w.document.querySelector('[aria-label="Editar registro"]')&&w.document.querySelector('[aria-label="Inicio actividad 1"]'))};
  return {w,errors,click,fill,openNew,openNewBlocked,openFirstRecord,close:()=>dom.window.close()};
 }
+test('el alta de Tareo usa la fecha de Perú aunque el navegador tenga otra zona horaria',async()=>{
+ const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function newEditor(kind:Kind)'),end=source.indexOf('\\n const nav:',start),block=source.slice(start,end);
+ assert.ok(start>=0&&end>start);
+ assert.match(block,/const recordDate=kind==='tareo'&&executionReady\\?peruNow\\(\\).date:date/);
+ assert.match(block,/tareoJourneyDateProblem\\(recordDate\\)/);
+ assert.match(block,/setDate\\(recordDate\\)/);
+ assert.match(block,/work_date:recordDate,jornada_date:recordDate/);
+ assert.match(block,/blank\\(kind,recordDate,profile.id/);
+});
+
 test('la verificación periódica consulta solo identidad y perfil propio',async()=>{
  const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function load(checkOnly=false)'),light=source.indexOf('if(checkOnly){',start),full=source.indexOf("client.from('profiles').select('*')",light);
  assert.ok(start>=0&&light>start&&full>light);assert.match(source.slice(light,full),/setProfile\(real\);setAccessState\('active'\);return/);
