@@ -1,4 +1,5 @@
 import {test,before} from 'node:test';
+process.env.TZ='America/Lima';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {JSDOM,VirtualConsole} from 'jsdom';
