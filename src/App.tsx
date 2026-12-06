@@ -1,9 +1,10 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,Settings2,ShieldCheck,Truck,Users,X} from 'lucide-react';
+import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,RefreshCw,Settings2,ShieldCheck,Truck,Users,X} from 'lucide-react';
 import ExcelJS from 'exceljs';
 import {supabase,configured} from './supabase';
+import {APP_VERSION_CHECK_INTERVAL_MS,APP_VERSION_RETRY_INTERVAL_MS,fetchLatestAppBuild,isAppBuildOutdated} from './appVersion';
 import {ACCESS_POLL_INTERVAL,abortableRequest,accessCooldown,canStartAccessCheck,isAccessPoolTimeout} from './accessPolling';
 import type {Catalog,Department,Kind,Profile,Report,Role,Status} from './types';
 import {labels,roles} from './types';
@@ -63,6 +64,8 @@ export default function App(){
  const demoAllowed=import.meta.env.DEV;
  const demoMode=demoAllowed&&demo;
  const buildVersion=__APP_BUILD_VERSION__.slice(0,7);
+ const [updateRequired,setUpdateRequired]=useState(false),[latestBuild,setLatestBuild]=useState('');
+ const versionCheckInFlight=useRef(false),versionNextCheckAt=useRef(0),versionUpdateDetected=useRef(false);
  const [profile,setProfile]=useState<Profile|null>(null),[profiles,setProfiles]=useState<Profile[]>([]),[deps,setDeps]=useState<Department[]>([]),[catalog,setCatalog]=useState<Catalog[]>([]),[records,setRecords]=useState<Report[]>([]);
  const [view,setView]=useState<View>('inicio'),[date,setDate]=useState(peruNow().date),[query,setQuery]=useState(''),[editor,setEditor]=useState<Partial<Report>|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[authWarning,setAuthWarning]=useState(''),[notice,setNotice]=useState(''),[mobileMenu,setMobileMenu]=useState(false);
  const [draftAvailable,setDraftAvailable]=useState(false);
@@ -86,6 +89,41 @@ export default function App(){
  const [catalogEditor,setCatalogEditor]=useState<Partial<Catalog>|null>(null),[scope,setScope]=useState('dia');
  useEffect(()=>{if(!supabase)return;let initialized=false;const timer=window.setTimeout(()=>{if(!initialized){setAccessState('error');setError('No se pudo iniciar la sesión. Comprueba tu conexión e inténtalo de nuevo.')}},15000);const {data:{subscription}}=supabase.auth.onAuthStateChange((event,s)=>{if(event==='INITIAL_SESSION'){initialized=true;window.clearTimeout(timer)}if(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='USER_UPDATED'||event==='TOKEN_REFRESHED'){const userId=s?.user.id||null;const changed=lastAuthUser.current!==userId;lastAuthUser.current=userId;if(!s){setSession(null);setAccessState('signedOut')}else if(changed){setSession(s);setAccessState('loadingProfile')}}});return()=>{window.clearTimeout(timer);subscription.unsubscribe()}},[]);
  useEffect(()=>{setProfile(null);setRecords([]);setProfiles([]);setDeps([]);setCatalog([]);setEditor(null);setCatalogEditor(null);setView('inicio');if(demoMode){setProfile(demoProfiles.find(x=>x.role===demoRole)!);setProfiles(demoProfiles);setDeps([{id:'demo-dept',name:'Emergencia BT/MT'}]);setCatalog(demoCatalog);setRecords(demoRecords);setAccessState('active');setBusy(false);return;}if(!session||!supabase)return;setAccessState('loadingProfile');void load();return()=>{loadVersion.current++}},[session?.user.id,demoMode,demoRole]);
+ 
+ useEffect(()=>{
+  if(import.meta.env.DEV||!/^[a-f0-9]{40}$/i.test(__APP_BUILD_VERSION__))return;
+  let live=true;
+  const check=async()=>{
+   const now=Date.now();
+   if(!live||versionUpdateDetected.current||versionCheckInFlight.current||now<versionNextCheckAt.current)return;
+   versionCheckInFlight.current=true;
+   versionNextCheckAt.current=now+APP_VERSION_CHECK_INTERVAL_MS;
+   try{
+    const latest=await fetchLatestAppBuild();
+    if(live&&latest&&isAppBuildOutdated(__APP_BUILD_VERSION__,latest)){
+     versionUpdateDetected.current=true;
+     setLatestBuild(latest.slice(0,7));
+     setUpdateRequired(true);
+    }
+   }catch{
+    if(live)versionNextCheckAt.current=Date.now()+APP_VERSION_RETRY_INTERVAL_MS;
+   }finally{
+    versionCheckInFlight.current=false;
+   }
+  };
+  void check();
+  const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void check()},APP_VERSION_CHECK_INTERVAL_MS);
+  const onFocus=()=>void check();
+  const onVisibility=()=>{if(document.visibilityState==='visible')void check()};
+  window.addEventListener('focus',onFocus);
+  document.addEventListener('visibilitychange',onVisibility);
+  return()=>{
+   live=false;
+   window.clearInterval(timer);
+   window.removeEventListener('focus',onFocus);
+   document.removeEventListener('visibilitychange',onVisibility);
+  };
+ },[]);
  useEffect(()=>{const onBack=()=>{if(menuHistory.current){menuHistory.current=false;setMobileMenu(false)}};window.addEventListener('popstate',onBack);return()=>window.removeEventListener('popstate',onBack)},[]);
  useEffect(()=>{if(!mobileMenu)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[mobileMenu]);
  function openMobileMenu(){if(mobileMenu)return;window.history.pushState({tareo360Menu:true},'');menuHistory.current=true;setMobileMenu(true)}
@@ -95,6 +133,53 @@ export default function App(){
  useEffect(()=>{if(!demoMode||!editor||!profile)return;try{localStorage.setItem(`tareo360_draft_${profile.id}`,JSON.stringify(editor));setDraftAvailable(true)}catch{}},[editor,profile?.id]);
  function discardDraft(){if(!profile)return;try{localStorage.removeItem(`tareo360_draft_${profile.id}`)}catch{}setDraftAvailable(false)}
  function restoreDraft(){if(!demoMode||!profile)return;try{const saved=localStorage.getItem(`tareo360_draft_${profile.id}`);if(saved)setEditor(JSON.parse(saved))}catch{}}
+
+ useEffect(()=>{
+  if(!profile||demoMode)return;
+  const key='tareo360:update-draft:v1';
+  let raw:string|null=null;
+  try{raw=sessionStorage.getItem(key)}catch{return}
+  if(!raw)return;
+  try{
+   const saved=JSON.parse(raw);
+   if(saved.userId!==profile.id||!Number.isFinite(saved.savedAt)||Date.now()-saved.savedAt>24*60*60*1000){
+    sessionStorage.removeItem(key);return;
+   }
+   sessionStorage.removeItem(key);
+   if(saved.editor&&typeof saved.editor==='object'&&['tareo','salida','acompanamiento'].includes(saved.editor.kind)){
+    const restored=saved.editor as Partial<Report>;
+    setEditor(restored);
+    setJourneyActivities(Array.isArray(saved.journeyActivities)?saved.journeyActivities as Partial<Report>[]:[]);
+    originalJourneyActivities.current=Array.isArray(saved.originalJourneyActivities)?saved.originalJourneyActivities as Partial<Report>[]:[];
+    setPlanningTasks(Array.isArray(saved.planningTasks)?saved.planningTasks as string[]:[]);
+    planningKeys.current=new Map<string,string>(Array.isArray(saved.planningKeys)?saved.planningKeys as [string,string][]:[]);
+    setReviewComment(typeof saved.reviewComment==='string'?saved.reviewComment:'');
+    if(typeof restored.work_date==='string')setDate(restored.work_date);
+    setNotice('Recuperamos el formulario que estaba abierto antes de actualizar. Revísalo y vuelve a guardarlo.');
+   }
+   if(saved.catalogEditor&&typeof saved.catalogEditor==='object')setCatalogEditor(saved.catalogEditor as Partial<Catalog>);
+   if(typeof saved.view==='string'&&['inicio','tareo','salida','acompanamiento','reportes','catalogos','personas'].includes(saved.view))setView(saved.view as View);
+  }catch{
+   try{sessionStorage.removeItem(key)}catch{}
+  }
+ },[profile?.id,demoMode]);
+ function refreshForLatestVersion(){
+  if(busy)return;
+  const hasOpenForm=Boolean(editor||catalogEditor);
+  let preserved=!hasOpenForm;
+  if(profile&&hasOpenForm){
+   try{
+    sessionStorage.setItem('tareo360:update-draft:v1',JSON.stringify({
+     userId:profile.id,savedAt:Date.now(),view,editor,journeyActivities,
+     originalJourneyActivities:originalJourneyActivities.current,planningTasks,
+     planningKeys:[...planningKeys.current.entries()],reviewComment,catalogEditor
+    }));
+    preserved=true;
+   }catch{}
+  }
+  if(hasOpenForm&&!preserved&&!window.confirm('No se pudo conservar el formulario temporalmente en este navegador. Si actualizas ahora, los cambios que aún no guardaste podrían perderse. ¿Deseas continuar?'))return;
+  window.location.reload();
+ }
 
  async function load(checkOnly=false){
   const started=Date.now();if(demoMode||!supabase||!session||loadInFlight.current||(checkOnly&&!canStartAccessCheck(started,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current)))return;loadInFlight.current=true;if(checkOnly)lastAccessCheck.current=started;const client=supabase;const version=++loadVersion.current;if(!checkOnly){setBusy(true);setError('');setAuthWarning('')}
@@ -380,6 +465,8 @@ export default function App(){
   :<OperationalModuleFields value={editor} records={records} catalog={catalog} onChange={setEditor} executionReady={executionReady} reservationRecords={reservationReady?reservationRecords:[]} planningTasks={planningTasks} onPlanningChange={setPlanningTasks} validation={activityCheck} reservationState={reservationReady?'ready':reservationState} reservationError={reservationError}/>}
  </fieldset>{authWarning&&<div className="validation" role="status">{authWarning}<button className="btn light" onClick={()=>void load()}>Reintentar</button><button aria-label="Cerrar aviso" onClick={()=>setAuthWarning('')}><X size={16}/></button></div>}{error&&<div className="validation">{error}{executionConflict&&<button className="btn light" disabled={!executionConflict.latest.length} onClick={discardConflictedChanges}>Descartar mis cambios y cargar versión actualizada</button>}</div>}{editor.id&&canReview&&((editor.kind==='tareo'&&executionReady)?editor.status==='enviado'&&!editor.journey_status_mixed:['enviado','observado'].includes(editor.status||''))&&<div className="review-comment-field"><label>Motivo de observación <span>(obligatorio al observar)</span><textarea rows={3} value={reviewComment} onChange={e=>setReviewComment(e.target.value)} placeholder="Indica qué debe corregir el supervisor..."/></label></div>}{editor.id&&canReview&&((editor.kind==='tareo'&&executionReady)?editor.status==='enviado'&&!editor.journey_status_mixed:['enviado','observado'].includes(editor.status||''))&&<div className="review-actions">{canApprove&&<button className="btn good" disabled={busy||Boolean(executionConflict)} onClick={()=>void approve(editor as Report,'aprobado')}>{editor.kind==='tareo'&&executionReady?'Aprobar jornada':'Aprobar'}</button>}<button className="btn light" disabled={busy||Boolean(executionConflict)||reviewComment.trim().length<10} onClick={()=>void approve(editor as Report,'observado')}>{editor.kind==='tareo'&&executionReady?'Observar jornada':'Observar'}</button></div>}</div><div className="drawer-footer"><button className="btn subtle" onClick={()=>{setEditor(null);setJourneyActivities([]);setExecutionConflict(null)}}>Cancelar</button>{!editorDetailsReadOnly&&<div className="editor-save-actions"><button className="btn light" disabled={busy||Boolean(executionConflict)} onClick={()=>void saveReport('borrador')}>Guardar borrador</button><button className="btn primary" disabled={busy||Boolean(executionConflict)||(editor.kind==='tareo'&&executionReady&&!reservationReady)} onClick={()=>void saveReport('enviado')}><Check size={17}/> Enviar a revisión</button></div>}</div></section></div>}
  {catalogEditor&&<div className="overlay"><section className="mini-modal"><div className="modal-title"><h2>Catálogo</h2><IconButton title="Cerrar" onClick={()=>setCatalogEditor(null)}><X/></IconButton></div><Field title="Tipo"><select value={catalogEditor.kind||'actividad'} onChange={e=>setCatalogEditor({...catalogEditor,kind:e.target.value})}>{['actividad','unidad','servicio','contratista','capataz','turno'].map(s=><option key={s}>{s}</option>)}</select></Field><Field title="Nombre"><input value={catalogEditor.name||''} onChange={e=>setCatalogEditor({...catalogEditor,name:e.target.value})}/></Field><Field title="Departamento"><select value={catalogEditor.department_id||''} onChange={e=>setCatalogEditor({...catalogEditor,department_id:e.target.value||null})}><option value="">Todos</option>{deps.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></Field><Field title="Estado"><select value={catalogEditor.active?'activo':'inactivo'} onChange={e=>setCatalogEditor({...catalogEditor,active:e.target.value==='activo'})}><option value="activo">Activo</option><option value="inactivo">Inactivo</option></select></Field><button className="btn primary full" onClick={()=>void saveCatalog()}>Guardar catálogo</button></section></div>}
+
+ {updateRequired&&<div className="version-update-overlay" role="alertdialog" aria-modal="true" aria-labelledby="version-update-title"><section className="version-update-card"><div className="version-update-icon"><RefreshCw size={24}/></div><span className="version-update-kicker">ACTUALIZACIÓN OBLIGATORIA</span><h2 id="version-update-title">Hay una versión nueva de TAREO360</h2><p>Esta pestaña está usando la versión {buildVersion}. La versión disponible es {latestBuild}. Actualiza para continuar trabajando.</p><p className="version-update-safe">Los registros que ya guardaste se mantienen en el sistema. Si tienes un formulario abierto, conservaremos una copia temporal en esta pestaña para recuperarla después de actualizar.</p><button className="btn primary full" disabled={busy} onClick={refreshForLatestVersion}>{busy?'Terminando una operación en curso...':'Actualizar aplicación'}</button></section></div>}
 
  </div>
 }
