@@ -92,6 +92,7 @@ async function setup(role='admin',status='approved',development=false,authentica
      if(!target||target.revision!==args.p_expected_profile_revision)return Promise.resolve({data:null,error:{code:'40001',message:'El usuario cambió durante la revisión'}});
      const selected=args.p_personnel_id?personnelRoster.find(p=>p.id===args.p_personnel_id):personnelRoster.find(p=>p.auth_user_id===target.id);
      if(selected&&selected.auth_user_id&&selected.auth_user_id!==target.id)return Promise.resolve({data:null,error:{code:'23505',message:'La ficha ya está vinculada'}});
+     if(selected&&args.p_expected_personnel_revision!==selected.revision)return Promise.resolve({data:null,error:{code:'40001',message:'La ficha cambió durante la revisión'}});
      if(!selected&&personnelRoster.some(p=>p.personnel_code===args.p_personnel_data.personnel_code))return Promise.resolve({data:null,error:{code:'23505',message:'El código ya existe'}});
      if(args.p_action==='approve'&&!args.p_identity_verified)return Promise.resolve({data:null,error:{code:'22023',message:'Confirma la identidad'}});
      const official=args.p_personnel_data;
@@ -477,7 +478,7 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
   await ui.click('Guardar cambios');
   await until(()=>ui.body().includes('Cambios del usuario y del Padrón guardados correctamente.'));
   const call=ui.personnelRpcCalls.find(x=>x.name==='admin_save_user_personnel_atomic');
-  assert.ok(call);assert.equal(call.args.p_auth_user_id,id(3));assert.equal(call.args.p_personnel_id,id(402));
+  assert.ok(call);assert.equal(call.args.p_auth_user_id,id(3));assert.equal(call.args.p_personnel_id,id(402));assert.equal(call.args.p_expected_personnel_revision,2);
   assert.equal(call.args.p_action,'save');assert.equal(call.args.p_dni,'87654321');
   assert.equal(call.args.p_personnel_data.given_names,'NOMBRE CORREGIDO');assert.equal(ui.rpcCalls.length,0);
   assert.deepEqual(ui.errors,[]);
@@ -499,7 +500,7 @@ test('Revisar usuario permite reactivar una ficha laboral inactiva desde la mism
   await ui.click('Guardar y reactivar acceso');
   await until(()=>ui.body().includes('Cuenta recuperada y aprobada.'));
   const call=ui.personnelRpcCalls.find(x=>x.name==='admin_save_user_personnel_atomic');
-  assert.ok(call);assert.equal(call.args.p_action,'approve');assert.equal(call.args.p_personnel_data.employment_status,'active');
+  assert.ok(call);assert.equal(call.args.p_action,'approve');assert.equal(call.args.p_expected_personnel_revision,3);assert.equal(call.args.p_personnel_data.employment_status,'active');
   assert.equal(ui.getPersonnelRoster()[0].employment_status,'active');
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
