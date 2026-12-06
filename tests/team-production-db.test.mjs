@@ -35,6 +35,7 @@ before(async()=>{
  assignment=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefA,'2000-01-01','Autorización sintética independiente'])).rows[0];
  await owner(db,'select 1');
  await db.exec(await fs.readFile(path('20261204235900_organizational_sections_registration.sql'),'utf8'));
+ await db.exec(await fs.readFile(path('20261206024522_allow_department_scoped_section_reads.sql'),'utf8'));
  const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
  const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
  for(const [who,section] of [[supA,sectionA],[chiefA,sectionA],[supB,sectionB],[chiefB,sectionB],[peer,sectionB]])
@@ -51,6 +52,16 @@ test('migración productiva limita lectura a propios, jefe asignado y administra
  assert.equal((await user(db,admin,'select id from public.work_records where id=$1',[records.b])).rows.length,1);
  assert.equal((await user(db,'','select id from public.work_records where id=$1',[records.a],'anon')).rows.length,0);
 });
+test('secciones visibles solo dentro del departamento para perfiles aprobados',async()=>{
+ const local=(await owner(db,'select id from public.organizational_sections where department_id=$1 order by name limit 1',[dept])).rows[0]?.id;
+ const external=(await owner(db,'select id from public.organizational_sections where department_id=$1 order by name limit 1',[autoDept])).rows[0]?.id;
+ assert.ok(local&&external);
+ assert.equal((await user(db,supA,'select id from public.organizational_sections where id=$1',[local])).rows.length,1);
+ assert.equal((await user(db,supA,'select id from public.organizational_sections where id=$1',[external])).rows.length,0);
+ assert.equal((await user(db,supC,'select id from public.organizational_sections where id=$1',[external])).rows.length,1);
+ assert.equal((await user(db,admin,'select id from public.organizational_sections where id=$1',[external])).rows.length,1);
+});
+
 test('RPC deniega cliente ajeno y escritura directa; exige fichas vinculadas',async()=>{
  await assert.rejects(user(db,supA,'select public.admin_create_team_assignment($1,$2,$3,$4)',[supB,chiefB,'2000-01-01','Intento no autorizado']),{code:'42501'});
  await assert.rejects(user(db,admin,"insert into public.team_assignments(supervisor_id,chief_id,department_id,valid_from,verified_by,reason) values($1,$2,$3,'2000-01-01',$4,'Escritura directa')",[supB,chiefB,dept,admin]),{code:'42501'});
