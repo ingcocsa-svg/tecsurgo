@@ -159,3 +159,17 @@ input, select, textarea { outline-color: var(--blue); }
 
 .app-version { display:inline-flex; align-items:center; white-space:nowrap; border:1px solid #DCE6F1; border-radius:6px; padding:6px 9px; background:#F4F7FC; color:#536F8A; font-size:10px; font-weight:700; letter-spacing:.45px; font-variant-numeric:tabular-nums; }
 @media (max-width: 380px) { .app-version { padding:5px 6px; font-size:8px; letter-spacing:0; } }
+
+
+.unsaved-changes-overlay{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(18,35,57,.46);backdrop-filter:blur(2px)}
+.unsaved-changes-dialog{position:relative;width:min(650px,100%);padding:30px 28px 26px;border:1px solid #E2E8F0;border-radius:20px;background:#FFF;color:#173657;box-shadow:0 24px 80px rgba(8,30,60,.24)}
+.unsaved-changes-dialog h2{margin:0 52px 25px 0;color:#173657;font-size:21px;font-weight:800;line-height:1.3;letter-spacing:-.25px}
+.unsaved-changes-dialog p{margin:0 0 24px;color:#27384B;font-size:18px;line-height:1.62}
+.unsaved-changes-actions{display:flex;flex-wrap:wrap;gap:12px}
+.unsaved-changes-actions button{min-height:48px;padding:0 18px;border:1px solid #D7E2EF;border-radius:11px;background:#FFF;color:#173657;font-size:14px;font-weight:750}
+.unsaved-changes-actions button:hover{background:#F5F8FC}
+.unsaved-changes-actions .unsaved-changes-discard{border-color:#F2C7C7;color:#C62828}
+.unsaved-changes-actions .unsaved-changes-discard:hover{background:#FFF7F7}
+.unsaved-changes-close{position:absolute;top:24px;right:24px;display:grid;place-items:center;width:40px;height:40px;border:1px solid #D7E2EF;border-radius:12px;background:#FFF;color:#173657}
+.unsaved-changes-close:hover{background:#F5F8FC}
+@media(max-width:600px){.unsaved-changes-overlay{padding:16px}.unsaved-changes-dialog{padding:25px 20px 20px;border-radius:18px}.unsaved-changes-dialog h2{font-size:19px;margin-bottom:20px}.unsaved-changes-dialog p{font-size:16px;line-height:1.55}.unsaved-changes-actions{display:grid;grid-template-columns:1fr}.unsaved-changes-actions button{width:100%}.unsaved-changes-close{top:17px;right:17px;width:36px;height:36px}}
