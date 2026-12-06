@@ -38,7 +38,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
  const [dni,setDni]=useState(user.dni||'');
  const [reason,setReason]=useState('');
  const [identityVerified,setIdentityVerified]=useState(false);
- const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
+ const [loading,setLoading]=useState(true),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const rejected=user.approval_status==='rejected'||user.approval_status==='disabled'||(!user.active&&user.approval_status!=='pending');
  const isLinked=roster.some(person=>person.id===personId&&person.auth_user_id===user.id);
@@ -52,7 +52,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
   setLoading(true);setError('');
   Promise.all([listPersonnel(),listOrganizationalSections().catch(()=>[])]).then(([people,sectionRows])=>{
    if(!live)return;
-   setRoster(people);setSections(sectionRows);
+   setRoster(people);setSections(sectionRows);setLoaded(true);
    const linked=people.find(person=>person.auth_user_id===user.id);
    const match=linked||people.find(person=>person.link_status==='unlinked'&&person.employment_status==='active'&&person.authorized_email?.toLowerCase()===user.email?.toLowerCase());
    if(match){setPersonId(match.id);setForm(fromPersonnel(match))}
@@ -77,7 +77,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
   if(!value.given_names||value.given_names.length>120||!value.paternal_surname||value.paternal_surname.length>80||(value.maternal_surname||'').length>80)return 'Completa nombres y apellidos oficiales.';
   if(!value.job_title||value.job_title.length>150)return 'Indica el cargo oficial.';
   if(!['jefe','supervisor','asistente_operativo'].includes(value.authorized_role))return 'Selecciona un rol válido.';
-  if(!availableDepartments.some(department=>department.id===value.department_id)&&!departments.some(department=>department.id===value.department_id&&department.active!==false))return 'Selecciona un departamento activo.';
+  if(!availableDepartments.some(department=>department.id===value.department_id))return 'Selecciona un departamento activo.';
   if(value.section_id&&!sections.some(section=>section.id===value.section_id&&section.active&&section.department_id===value.department_id))return 'La sección debe estar activa y pertenecer al departamento.';
   if(value.authorized_role==='asistente_operativo'&&value.section_id)return 'El asistente operativo no utiliza una sección.';
   if((rejected||!isLinked)&&value.employment_status!=='active')return 'La ficha debe estar laboralmente activa para vincular o recuperar el acceso.';
@@ -108,12 +108,12 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
  }
  return <section className="user-personnel-editor" aria-label="Datos de usuario y Padrón maestro">
   <div className="user-personnel-heading"><div><strong>Datos del usuario y ficha oficial</strong><p>Corrige la cuenta y el Padrón desde esta misma ventana. No se crea otra cuenta Google ni se trasladan registros históricos.</p></div><span className={'user-status '+(rejected?'rejected':'approved')}>{rejected?'Requiere recuperación':'Cuenta activa'}</span></div>
-  {loading&&<p role="status">Consultando ficha oficial…</p>}
+  {loading&&<p role="status">Consultando ficha oficial…</p>}{!loading&&!loaded&&<button className="btn light" onClick={()=>window.location.reload()}>Actualizar ventana para volver a consultar el Padrón</button>}
   {error&&<p role="alert" className="validation">{error}</p>}
   {notice&&<p role="status" className="success-banner">{notice}</p>}
-  {!loading&&<div className="personnel-form">
+  {!loading&&loaded&&<div className="personnel-form">
    <h3>Identificación</h3>
-   <label>Código de personal<input aria-label="Código oficial del usuario" value={form.personnel_code} onChange={e=>change('personnel_code',e.target.value.toUpperCase())} disabled={saving||Boolean(selected?.auth_user_id===user.id)}/></label>
+   <label>Código de personal<input aria-label="Código oficial del usuario" value={form.personnel_code} onChange={e=>change('personnel_code',e.target.value.toUpperCase())} disabled={saving}/></label>
    <label>Nombres<input aria-label="Nombres oficiales del usuario" value={form.given_names} onChange={e=>change('given_names',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
    <label>Apellido paterno<input aria-label="Apellido paterno oficial del usuario" value={form.paternal_surname} onChange={e=>change('paternal_surname',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
    <label>Apellido materno<input aria-label="Apellido materno oficial del usuario" value={form.maternal_surname||''} onChange={e=>change('maternal_surname',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
@@ -128,9 +128,9 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    {!selected&&<p className="hint">No hay una ficha oficial vinculada. Al guardar, se creará la ficha con estos datos y se vinculará a la misma cuenta.</p>}
    {selected&&selected.auth_user_id!==user.id&&<p className="hint">Se vinculará la ficha existente <strong>{selected.personnel_code}</strong>; revisa que los datos coincidan con la fuente laboral oficial.</p>}
   </div>}
-  {!loading&&<div className="personnel-form">
+  {!loading&&loaded&&<div className="personnel-form">
    <h3>Ficha del Padrón</h3>
-   <label>Ficha oficial existente<select aria-label="Ficha oficial existente" value={personId} onChange={e=>selectPerson(e.target.value)} disabled={saving||Boolean(roster.some(person=>person.auth_user_id===user.id))}><option value="">Crear ficha nueva (solo si no existe una oficial)</option>{available.map(person=><option key={person.id} value={person.id}>{person.personnel_code} · {officialName(person)} · {person.authorized_email||'Sin correo'}</option>)}</select></label>
+   <label>Ficha oficial existente<select aria-label="Ficha oficial existente" value={personId} onChange={e=>selectPerson(e.target.value)} disabled={saving||Boolean(roster.some(person=>person.auth_user_id===user.id))}><option value="">Crear ficha nueva (solo si no existe una oficial)</option>{selected?.auth_user_id===user.id&&<option value={selected.id}>{selected.personnel_code} · {officialName(selected)} · Ficha vinculada</option>}{available.map(person=><option key={person.id} value={person.id}>{person.personnel_code} · {officialName(person)} · {person.authorized_email||'Sin correo'}</option>)}</select></label>
    <p className="hint">Si el selector no muestra fichas, puedes registrar la ficha oficial aquí. El código debe provenir del padrón laboral; no inventes uno.</p>
    <label>Justificación / fuente de verificación<textarea aria-label="Justificación de los cambios" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} disabled={saving} placeholder="Ej.: Verificado contra el padrón oficial y confirmado por RR. HH."/></label>
    {needsIdentity&&<label className="personnel-check"><input type="checkbox" aria-label="Confirmo identidad independiente" checked={identityVerified} onChange={e=>setIdentityVerified(e.target.checked)} disabled={saving}/> Confirmo que verifiqué la identidad por una fuente independiente del nombre y del código.</label>}
