@@ -41,8 +41,8 @@ test('una respuesta sin SHA válida no fuerza una actualización y los errores H
 
 test('Cloudflare no almacena el HTML ni el manifiesto de versión y puede cachear assets con hash',async()=>{
  const headers=await fs.readFile('public/_headers','utf8');
- assert.match(headers,/^\/\s+\n\s+Cache-Control: no-store/m);
- assert.match(headers,/^\/index\.html\s+\n\s+Cache-Control: no-store/m);
- assert.match(headers,/^\/build-info\.json\s+\n\s+Cache-Control: no-store/m);
- assert.match(headers,/^\/assets\/\*\s+\n\s+Cache-Control: public, max-age=31536000, immutable/m);
+ assert.match(headers,/^\/\n[ \t]+Cache-Control: no-store$/m);
+ assert.match(headers,/^\/index\.html\n[ \t]+Cache-Control: no-store$/m);
+ assert.match(headers,/^\/build-info\.json\n[ \t]+Cache-Control: no-store$/m);
+ assert.match(headers,/^\/assets\/\*\n[ \t]+Cache-Control: public, max-age=31536000, immutable$/m);
 });
