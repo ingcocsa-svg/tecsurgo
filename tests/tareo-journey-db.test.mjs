@@ -239,8 +239,8 @@ test('el corte V9 conserva datos históricos y exige las reglas nuevas en regist
  assert.equal(detailFixed.find(row=>row.id===edited[1].id)?.task_detail,'Almuerzo');
 
  // New rows remain strict: F cannot carry operational data and A needs service when submitted.
- await assert.rejects(saveAt('2025-03-03',[atDate(914,'2025-03-03',{parameter:'F',task_detail:'Almuerzo',service_name:'Actividad no permitida'})]),/no admite actividad operativa ni SST\\/INC/i);
- await assert.rejects(saveAt('2025-03-04',[atDate(915,'2025-03-04',{parameter:'F',task_detail:'Almuerzo',sst:'5040887'})]),/no admite actividad operativa ni SST\\/INC/i);
+ await assert.rejects(saveAt('2025-03-03',[atDate(914,'2025-03-03',{parameter:'F',task_detail:'Almuerzo',service_name:'Actividad no permitida'})]),/no admite actividad operativa ni SST\/INC/i);
+ await assert.rejects(saveAt('2025-03-04',[atDate(915,'2025-03-04',{parameter:'F',task_detail:'Almuerzo',sst:'5040887'})]),/no admite actividad operativa ni SST\/INC/i);
  await assert.rejects(saveAt('2025-03-05',[atDate(916,'2025-03-05',{parameter:'F',task_detail:'Descanso'})]),/detalle debe ser Almuerzo/i);
  await assert.rejects(saveAt('2025-03-06',[atDate(917,'2025-03-06',{status:'enviado'})]),/actividad operativa del bloque A/i);
 
