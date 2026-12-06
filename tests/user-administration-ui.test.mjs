@@ -412,6 +412,19 @@ test('aprobar pide confirmación, usa RPC y muestra aprobación e historial',asy
   assert.ok(ui.body().includes('Usuario sintético 1'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+test('el administrador recupera una cuenta rechazada en modo padrón sin crear otra identidad',async()=>{
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true});try{
+  await ui.openAdmin();await ui.click('Rechazado 1');await ui.review('usuario5@example.invalid');
+  await ui.fill('Nombre del usuario','Usuario recuperado');await ui.fill('DNI (identificación, no contraseña)','12345678');
+  await ui.fill('Rol asignado','jefe');await ui.fill('Departamento asignado',department.id);
+  await ui.click('Recuperar y aprobar');assert.equal(ui.rpcCalls.length,0);
+  await ui.click('Confirmar decisión');await until(()=>ui.rpcCalls.length===1&&ui.body().includes('Cuenta recuperada y aprobada'));
+  assert.equal(ui.rpcCalls[0].p_action,'approve');assert.equal(ui.rpcCalls[0].p_target_id,id(5));
+  assert.equal(ui.rpcCalls[0].p_role,'jefe');assert.equal(ui.rpcCalls[0].p_department_id,department.id);
+  assert.equal(ui.rpcCalls[0].p_expected_revision,0);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
 test('rechazar y desactivar exigen motivo y confirmación explícita',async()=>{
  const ui=await setup();try{
   await ui.openAdmin();await ui.review('usuario2@example.invalid');await ui.click('Rechazar solicitud');assert.ok(ui.body().includes('Indica el motivo'));assert.equal(ui.rpcCalls.length,0);
