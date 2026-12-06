@@ -23,7 +23,13 @@ export function validateUserAction(actor:Profile,target:Profile,action:UserActio
 
 export function userAdministrationError(error:{code?:string;message?:string}){
  if(['PGRST202','PGRST205','42883','42703','42P01'].includes(error.code||''))return 'Administración pendiente de activar: la migración SQL local aún debe revisarse y aplicarse con autorización.';
- if(error.code==='42501')return 'Tu sesión no tiene permiso de administrador activo. Actualiza tu sesión.';
+ if(error.code==='42501'){
+  const detail=error.message||'';
+  if(detail.includes('Primero vincula una ficha autorizada del padrón'))return 'Esta cuenta no tiene una ficha vinculada al Padrón maestro. Vincúlala antes de aprobarla.';
+  if(detail.includes('Rol, departamento o nombre no coinciden'))return 'Los datos de la cuenta no coinciden con su ficha oficial. Corrige el Padrón maestro antes de aprobar.';
+  if(detail.includes('administrador activo')||detail.includes('Administrador activo')||detail.includes('Acceso administrativo revocado'))return 'Tu cuenta no tiene permisos administrativos activos. Actualiza tu sesión.';
+  return 'Supabase bloqueó la operación por una regla de seguridad. Revisa la ficha del Padrón maestro o actualiza tu sesión.';
+ }
  if(error.code==='40001')return 'El usuario cambió durante la revisión. Actualiza la lista y vuelve a intentarlo.';
  if(error.code==='23505')return 'El DNI ya está asignado a otra cuenta. Revisa los datos del usuario.';
  return error.message||'No se pudo completar la operación. Inténtalo de nuevo.';
