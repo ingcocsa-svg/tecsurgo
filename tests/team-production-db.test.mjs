@@ -35,7 +35,7 @@ before(async()=>{
  assignment=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supA,chiefA,'2000-01-01','Autorización sintética independiente'])).rows[0];
  await owner(db,'select 1');
  await db.exec(await fs.readFile(path('20261204235900_organizational_sections_registration.sql'),'utf8'));
- await db.exec(await fs.readFile(path('20261206024143_allow_department_scoped_section_reads.sql'),'utf8'));
+ await db.exec(await fs.readFile(path('20261206024522_allow_department_scoped_section_reads.sql'),'utf8'));
  const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
  const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
  for(const [who,section] of [[supA,sectionA],[chiefA,sectionA],[supB,sectionB],[chiefB,sectionB],[peer,sectionB]])
