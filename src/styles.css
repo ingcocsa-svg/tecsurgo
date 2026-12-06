@@ -60,3 +60,14 @@
 .journey-lunch-note{display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:70px;padding:11px 13px;border:1px solid #dfe7f1;border-radius:9px;background:#f7f9fc;color:#17365d;font-size:11px}
 .journey-lunch-note span{color:#64748b;font-size:9px;line-height:1.5}
 .journey-gap-warning{margin-top:10px;padding:9px 11px;border:1px solid #f0dfb5;border-radius:9px;background:#fff7e6;color:#8a5a09;font-size:10px;line-height:1.5}
+
+/* Mandatory app version refresh */
+.version-update-overlay{position:fixed;inset:0;z-index:20000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(7,24,45,.72);backdrop-filter:blur(3px)}
+.version-update-card{width:min(100%,440px);padding:28px;border:1px solid #dce5ef;border-radius:18px;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.24);color:#17365d}
+.version-update-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:16px;border-radius:14px;background:#eaf2fb;color:#0c5598}
+.version-update-kicker{font-size:10px;font-weight:850;letter-spacing:.12em;color:#0c5598}
+.version-update-card h2{margin:9px 0 10px;font-size:22px;line-height:1.25;color:#12345a}
+.version-update-card p{margin:0 0 12px;font-size:13px;line-height:1.6;color:#53677d}
+.version-update-card .version-update-safe{padding:11px 12px;border-radius:10px;background:#f2f6fb;color:#3d5874;font-size:12px}
+.version-update-card .btn{margin-top:8px}
+@media(max-width:520px){.version-update-card{padding:22px;border-radius:15px}.version-update-card h2{font-size:20px}}
