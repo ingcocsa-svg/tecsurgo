@@ -70,8 +70,8 @@ test('administra y recupera una cuenta rechazada creando su ficha desde una sola
  const official={personnel_code:'SUP-RECOVER-16',given_names:'JOSE',paternal_surname:'GARCIA',maternal_surname:'ROJAS',
   job_title:'Jefe de sección',authorized_role:'jefe',department_id:department,section_id:null,
   authorized_email:rejected.email,employment_status:'active'};
- await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4::jsonb,$5,$6,$7,$8)',[
-  rejected.id,profileRevision,null,JSON.stringify(official),'12345678','Identidad y cargo verificados por Recursos Humanos',true,'approve'
+ await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
+  rejected.id,profileRevision,null,null,JSON.stringify(official),'12345678','Identidad y cargo verificados por Recursos Humanos',true,'approve'
  ]);
  const profile=(await reviewOwner(db,'select id,email,full_name,dni,role,active,approval_status,department_id from public.profiles where id=$1',[rejected.id])).rows[0];
  const linked=(await reviewOwner(db,"select auth_user_id,link_status,personnel_code from public.personnel_directory where personnel_code='SUP-RECOVER-16'")).rows[0];
@@ -95,8 +95,8 @@ test('edita ficha vinculada y DNI de una cuenta activa de forma atómica',async(
  const linked=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[person.id])).rows[0];
  const profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
  const revised={...official,given_names:'NOMBRE CORREGIDO',paternal_surname:'APELLIDO',job_title:'Jefe de sección',authorized_role:'jefe'};
- await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4::jsonb,$5,$6,$7,$8)',[
-  active.id,profile.revision,linked.id,JSON.stringify(revised),'87654321','Corrección autorizada y cotejada con RRHH',false,'save'
+ await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
+  active.id,profile.revision,linked.id,linked.revision,JSON.stringify(revised),'87654321','Corrección autorizada y cotejada con RRHH',false,'save'
  ]);
  const saved=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
  const savedPerson=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[person.id])).rows[0];
