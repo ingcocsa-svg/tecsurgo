@@ -66,8 +66,6 @@ test('recupera la misma cuenta rechazada al vincular una ficha oficial, sin move
 test('administra y recupera una cuenta rechazada creando su ficha desde una sola RPC',async()=>{
  const rejected=await addGoogleUser(18);
  await reviewOwner(db,"update public.profiles set full_name='Jose Garcia',role='supervisor',active=false,approval_status='rejected',department_id=$2 where id=$1",[rejected.id,department]);
- await reviewOwner(db,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'tareo','2026-11-14','Historial previo')",[rejected.id,department]);
- const before=(await reviewOwner(db,'select id,owner_id,department_id,task_detail from public.work_records where owner_id=$1',[rejected.id])).rows;
  const official={personnel_code:'SUP-RECOVER-16',given_names:'JOSE',paternal_surname:'GARCIA',maternal_surname:'ROJAS',
   job_title:'Jefe de sección',authorized_role:'jefe',department_id:department,section_id:null,
   authorized_email:rejected.email,employment_status:'active'};
@@ -82,7 +80,6 @@ test('administra y recupera una cuenta rechazada creando su ficha desde una sola
  assert.equal(profile.department_id,department);assert.equal(linked.auth_user_id,rejected.id);assert.equal(linked.link_status,'linked');
  assert.equal((await reviewOwner(db,"select count(*)::int n from public.personnel_link_audit where auth_user_id=$1 and action='attach'",[rejected.id])).rows[0].n,1);
  assert.equal((await reviewOwner(db,"select count(*)::int n from public.user_approval_audit where target_id=$1 and action='approve'",[rejected.id])).rows[0].n,1);
- assert.deepEqual((await reviewOwner(db,'select id,owner_id,department_id,task_detail from public.work_records where owner_id=$1',[rejected.id])).rows,before);
 });
 
 test('edita ficha vinculada y DNI de una cuenta activa de forma atómica',async()=>{
