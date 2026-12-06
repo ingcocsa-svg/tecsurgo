@@ -23,6 +23,24 @@ async function setup(){
  const openFirstRecord=async()=>{const tile=w.document.querySelector('.record-tile');assert.ok(tile);tile.click();await until(()=>w.document.querySelector('[aria-label="Editar registro"]')&&w.document.querySelector('[aria-label="Inicio actividad 1"]'))};
  return {w,errors,click,fill,openNew,openNewBlocked,openFirstRecord,close:()=>dom.window.close()};
 }
+test('Tareo inicia con fecha de Perú y conserva una fecha retroactiva elegida',async()=>{
+ const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function newEditor(kind:Kind)'),end=source.indexOf('const nav:',start),block=source.slice(start,end);
+ assert.ok(source.includes("[date,setDate]=useState(peruNow().date)"));
+ assert.ok(block.includes('const recordDate=date'));
+ assert.ok(block.includes('tareoJourneyDateProblem(recordDate)'));
+ assert.ok(block.includes('work_date:recordDate,jornada_date:recordDate'));
+ assert.ok(block.includes('blank(kind,recordDate,profile.id'));
+ assert.ok(!block.includes('setDate(recordDate)'));
+ const ui=await setup();const {w}=ui;
+ try{
+  const filter=w.document.querySelector('.date-wrap input');assert.ok(filter);
+  Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(filter,'2025-03-01');
+  filter.dispatchEvent(new w.Event('input',{bubbles:true}));filter.dispatchEvent(new w.Event('change',{bubbles:true}));await pause();
+  await ui.openNew();
+  assert.equal(w.document.querySelector('[aria-label="Fecha"]').value,'2025-03-01');
+ }finally{ui.close()}
+});
+
 test('la verificación periódica consulta solo identidad y perfil propio',async()=>{
  const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function load(checkOnly=false)'),light=source.indexOf('if(checkOnly){',start),full=source.indexOf("client.from('profiles').select('*')",light);
  assert.ok(start>=0&&light>start&&full>light);assert.match(source.slice(light,full),/setProfile\(real\);setAccessState\('active'\);return/);
