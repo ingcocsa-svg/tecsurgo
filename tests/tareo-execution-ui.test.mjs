@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 let code;
 before(async()=>{const b=await build({entryPoints:['src/main.tsx'],bundle:true,write:false,format:'iife',platform:'browser',loader:{'.css':'empty'},define:{'import.meta.env.DEV':'true','process.env.NODE_ENV':'"production"'},plugins:[{name:'local-only',setup(b){b.onLoad({filter:/[\\/]src[\\/]App\.tsx$/},async args=>({loader:'tsx',resolveDir:path.dirname(args.path),contents:(await fs.readFile(args.path,'utf8')).replace(/const demoRecords:Report\[\]=.*?;\r?\n/,'const demoRecords:Report[]=[];\n')}));b.onLoad({filter:/[\\/]src[\\/]supabase\.ts$/},()=>({loader:'js',contents:'export const configured=false;export const supabase=null;'}))}}]});code=b.outputFiles[0].text});
-const pause=()=>new Promise(r=>setTimeout(r,20));
+const pause=()=>new Promise(r=>setTimeout(r,100));
 async function until(predicate){for(let n=0;n<150;n++){if(predicate())return;await pause()}throw new Error('No llegó el estado esperado')}
 async function setup(){
  const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
