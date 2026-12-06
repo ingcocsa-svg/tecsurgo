@@ -135,7 +135,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    <p className="hint">Si el selector no muestra fichas, puedes registrar la ficha oficial aquí. El código debe provenir del padrón laboral; no inventes uno.</p>
    <label>Justificación / fuente de verificación<textarea aria-label="Justificación de los cambios" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} disabled={saving} placeholder="Ej.: Verificado contra el padrón oficial y confirmado por RR. HH."/></label>
    {needsIdentity&&<label className="personnel-check"><input type="checkbox" aria-label="Confirmo identidad independiente" checked={identityVerified} onChange={e=>setIdentityVerified(e.target.checked)} disabled={saving}/> Confirmo que verifiqué la identidad por una fuente independiente del nombre y del código.</label>}
-   <button className="btn primary" onClick={()=>void save()} disabled={saving||loading}>{saving?'Guardando…':rejected?'Guardar y recuperar cuenta':isLinked?'Guardar cambios':'Guardar y vincular cuenta'}</button>
+   <button className="btn primary" onClick={()=>void save()} disabled={saving||loading}>{saving?'Guardando…':rejected?recoveryLabel:isLinked?'Guardar cambios':'Guardar y vincular cuenta'}</button>
   </div>}
  </section>;
 }
