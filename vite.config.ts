@@ -36,5 +36,5 @@ export default defineConfig(({mode,command})=>{
  }
  const sourceSha=sourceFingerprint();let commit=process.env.CF_PAGES_COMMIT_SHA||null;let dirty=true;
  try{commit=commit||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',windowsHide:true}).trim();dirty=Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8',windowsHide:true}).trim())}catch{}
- return {plugins:[react(),{name:'tareo360-build-info',generateBundle(){this.emitFile({type:'asset',fileName:'build-info.json',source:JSON.stringify({source_sha256:sourceSha,git_commit:commit,working_tree_dirty:dirty,project_ref:'lzinqccixnlxjyghozyf',mode},null,2)})}}],build:{outDir:'dist'}};
+ return {define:{__APP_BUILD_VERSION__:JSON.stringify(commit||'local')},plugins:[react(),{name:'tareo360-build-info',generateBundle(){this.emitFile({type:'asset',fileName:'build-info.json',source:JSON.stringify({source_sha256:sourceSha,git_commit:commit,working_tree_dirty:dirty,project_ref:'lzinqccixnlxjyghozyf',mode},null,2)})}}],build:{outDir:'dist'}};
 });
