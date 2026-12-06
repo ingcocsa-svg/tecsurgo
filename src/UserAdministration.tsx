@@ -6,6 +6,7 @@ import {actionLabels,approvalLabels,approvalStatus,canManageUsers,validateUserAc
 import {listManagedUsers,listUserHistory,manageUser} from './userAdminApi';
 import PendingPersonnelReview from './PendingPersonnelReview';
 import {listRegistrations} from './registrationApi';
+import {listPersonnelRequests,reopenPersonnelRequest} from './personnelApi';
 import type {RegistrationRequest} from './registrationApi';
 import './user-administration.css';
 
@@ -19,14 +20,14 @@ export default function UserAdministration({currentUser,departments,demo,personn
  const [fullName,setFullName]=useState(''),[dni,setDni]=useState('');
  const [confirmation,setConfirmation]=useState<UserAction|null>(null),[history,setHistory]=useState<UserApprovalAudit[]>([]),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[hasMoreHistory,setHasMoreHistory]=useState(false);
  const [demoAudit,setDemoAudit]=useState<UserApprovalAudit[]>([]);
- const [registrations,setRegistrations]=useState<RegistrationRequest[]>([]);
+ const [registrations,setRegistrations]=useState<RegistrationRequest[]>([]),[personnelRequests,setPersonnelRequests]=useState<import('./personnelApi').PersonnelRequest[]>([]);
  const historyVersion=useRef(0),mounted=useRef(true),fetchVersion=useRef(0);
  const authorized=canManageUsers(currentUser);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;historyVersion.current++;fetchVersion.current++}},[]);
  const refresh=useCallback(async()=>{
   if(!authorized||demo)return;
   const version=++fetchVersion.current;setLoading(true);setError('');
-  try{const [rows,declared]=await Promise.all([listManagedUsers(),personnelEnabled?listRegistrations():Promise.resolve([])]);if(!mounted.current||version!==fetchVersion.current)return;setUsers(rows);setRegistrations(declared);onUsersLoaded(rows)}
+  try{const [rows,declared,links]=await Promise.all([listManagedUsers(),personnelEnabled?listRegistrations():Promise.resolve([]),personnelEnabled?listPersonnelRequests():Promise.resolve([])]);if(!mounted.current||version!==fetchVersion.current)return;setUsers(rows);setRegistrations(declared);setPersonnelRequests(links);onUsersLoaded(rows)}
   catch(e){if(mounted.current&&version===fetchVersion.current)setError(e instanceof Error?e.message:'No se pudo cargar la lista.')}
   finally{if(mounted.current&&version===fetchVersion.current)setLoading(false)}
  },[authorized,demo,onUsersLoaded,personnelEnabled]);
@@ -56,6 +57,25 @@ export default function UserAdministration({currentUser,departments,demo,personn
   setUsers(next);onUsersLoaded(next);setSelected(updated);setDni(updated.dni||'');await showHistory(updated);
  }
  function registrationUpdated(updated:RegistrationRequest){setRegistrations(old=>[updated,...old.filter(row=>row.auth_user_id!==updated.auth_user_id)])}
+ async function reopenRejected(){
+  if(!selected||selectedStatus!=='rejected'||saving)return;
+  if(reason.trim().length<10){setError('Indica un motivo de reapertura de al menos 10 caracteres.');return;}
+  const rejectedRequest=personnelRequests.find(row=>row.auth_user_id===selected.id&&row.status==='rejected');
+  if(!rejectedRequest){setError('No se encontró una solicitud de vinculación rechazada para esta cuenta. No se modificó su acceso.');return;}
+  if(!window.confirm('¿Reabrir esta solicitud para revisar nuevamente la identidad, el padrón y la asignación? El usuario seguirá sin acceso hasta que completes y confirmes la aprobación.'))return;
+  setSaving(true);setError('');
+  try{
+   await reopenPersonnelRequest(rejectedRequest.id,reason.trim());
+   const [rows,declared,links]=await Promise.all([listManagedUsers(),listRegistrations(),listPersonnelRequests()]);
+   const updated=rows.find(row=>row.id===selected.id);
+   if(!updated)throw new Error('La solicitud se reabrió, pero no se pudo volver a cargar el perfil. Actualiza la lista.');
+   setUsers(rows);setRegistrations(declared);setPersonnelRequests(links);onUsersLoaded(rows);
+   setSelected(updated);setRole(updated.role);setDepartment(updated.department_id||'');setFullName(updated.full_name);setDni(updated.dni||'');setReason('');
+   setNotice('Solicitud reabierta. El usuario continúa sin acceso; revisa sus datos y completa la aprobación y asignación.');
+   await showHistory(updated);onAccessCheck();
+  }catch(e){setError(e instanceof Error?e.message:'No se pudo reabrir la solicitud.')}
+  finally{setSaving(false)}
+ }
  function requestAction(action:UserAction){if(!selected)return;const problem=validateUserAction(currentUser,selected,action,role,department||null,reason);if(problem){setError(problem);return}if((action==='approve'||action==='update')&&(!fullName.trim()||(dni&&!/^\d{8}$/.test(dni)))){setError('Indica el nombre y, si corresponde, un DNI de 8 dígitos.');return}setError('');setConfirmation(action)}
  async function confirmAction(){
   if(!selected||!confirmation||saving)return;
@@ -106,8 +126,9 @@ export default function UserAdministration({currentUser,departments,demo,personn
    <label className="field"><span>Motivo de la decisión</span><textarea aria-label="Motivo de la decisión" maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)} disabled={self||saving} placeholder="Obligatorio para rechazar o desactivar"/></label></>}
    {error&&<p className="validation" role="alert">{error}</p>}
    {personnelEnabled&&selected.role!=='admin'&&selectedStatus==='pending'&&!demo&&<PendingPersonnelReview key={selected.id} user={selected} departments={departments} registration={registrationFor(selected.id)||null} onRegistrationUpdated={registrationUpdated} onDecision={personnelDecision} onProfileUpdated={personnelProfileUpdated}/>}
-   {personnelEnabled&&selected.role!=='admin'&&selectedStatus!=='pending'&&<p className="hint">Las fichas oficiales y vinculaciones se gestionan en Padrón maestro.</p>}
-   {!self&&!confirmation&&<div className="user-review-actions">{selectedStatus!=='approved'&&(!personnelEnabled||selectedStatus==='disabled')&&<button className="btn primary" disabled={saving} onClick={()=>requestAction('approve')}>{selectedStatus==='disabled'?'Reactivar acceso':'Aprobar solicitud'}</button>}{selectedStatus==='pending'&&(!personnelEnabled||demo)&&<button className="btn danger" disabled={saving||selected.role==='admin'} onClick={()=>requestAction('reject')}>Rechazar solicitud</button>}{selectedStatus==='approved'&&<>{!personnelEnabled&&<button className="btn primary" disabled={saving} onClick={()=>requestAction('update')}>Guardar permisos</button>}<button className="btn danger" disabled={saving||isLastAdmin} onClick={()=>requestAction('disable')}>Desactivar acceso</button></>}</div>}
+   {personnelEnabled&&selected.role!=='admin'&&selectedStatus==='rejected'&&<p className="hint">Puedes reabrir esta solicitud para volver a verificar identidad y asignación. El acceso seguirá bloqueado hasta aprobarla.</p>}
+   {personnelEnabled&&selected.role!=='admin'&&selectedStatus!=='pending'&&selectedStatus!=='rejected'&&<p className="hint">Las fichas oficiales y vinculaciones se gestionan en Padrón maestro.</p>}
+   {!self&&!confirmation&&<div className="user-review-actions">{personnelEnabled&&selected.role!=='admin'&&selectedStatus==='rejected'&&<button className="btn primary" disabled={saving} onClick={()=>void reopenRejected()}>Reabrir para revisar y asignar</button>}{selectedStatus!=='approved'&&(!personnelEnabled||selectedStatus==='disabled')&&<button className="btn primary" disabled={saving} onClick={()=>requestAction('approve')}>{selectedStatus==='disabled'?'Reactivar acceso':'Aprobar solicitud'}</button>}{selectedStatus==='pending'&&(!personnelEnabled||demo)&&<button className="btn danger" disabled={saving||selected.role==='admin'} onClick={()=>requestAction('reject')}>Rechazar solicitud</button>}{selectedStatus==='approved'&&<>{!personnelEnabled&&<button className="btn primary" disabled={saving} onClick={()=>requestAction('update')}>Guardar permisos</button>}<button className="btn danger" disabled={saving||isLastAdmin} onClick={()=>requestAction('disable')}>Desactivar acceso</button></>}</div>}
    {confirmation&&<div className="user-confirmation" role="alertdialog" aria-labelledby="user-confirm-title"><h3 id="user-confirm-title">Confirmar: {actionLabels[confirmation]}</h3><p>Usuario: <strong>{selected.email||selected.full_name}</strong></p><p>{confirmation==='reject'||confirmation==='disable'?'Se impedirá el acceso a la información operativa.':`Nombre: ${fullName}. DNI: ${dni||'No registrado'}. Rol: ${roles[role]}. Departamento: ${departmentName(department||null)}.`}</p>{reason.trim()&&<p>Motivo: {reason.trim()}</p>}<div><button className="btn light" disabled={saving} onClick={()=>setConfirmation(null)}>Volver</button><button className="btn primary" disabled={saving} onClick={()=>void confirmAction()}>{saving?'Procesando…':'Confirmar decisión'}</button></div></div>}
    <section className="user-approval-history" aria-label="Historial de aprobaciones"><h3>Historial de aprobaciones</h3>{historyLoading&&<p role="status">Cargando historial…</p>}{historyError&&<p role="alert" className="validation">{historyError}</p>}{!historyLoading&&!historyError&&!history.length&&<p>No hay decisiones registradas para este usuario.</p>}{history.map(event=><article key={event.id}><strong>{event.action==='bootstrap'?'Activación inicial':actionLabels[event.action]}</strong><time dateTime={event.changed_at}>{dateText(event.changed_at)}</time><p>{event.actor_name} {event.actor_email&&`· ${event.actor_email}`}</p>{event.reason&&<p>{event.reason}</p>}<details><summary>Ver cambios</summary><pre>{JSON.stringify({antes:event.previous_data,después:event.new_data},null,2)}</pre></details></article>)}{hasMoreHistory&&<button className="btn light" disabled={historyLoading} onClick={()=>void showHistory(selected,true)}>Cargar más historial</button>}</section>
   </section></div>}
