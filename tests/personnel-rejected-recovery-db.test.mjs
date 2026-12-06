@@ -21,7 +21,7 @@ before(async()=>{
  const personnel=await fs.readFile(new URL('../supabase/migrations/20261113162103_personnel_directory.sql',import.meta.url),'utf8');
  await db.exec(personnel);
  await reviewOwner(db,'create table if not exists public.team_assignments(supervisor_id uuid,chief_id uuid,valid_from date,valid_until date)');
- const recovery=await fs.readFile(new URL('../supabase/migrations/20261206210000_recover_rejected_accounts_via_personnel.sql',import.meta.url),'utf8');
+ const recovery=await fs.readFile(new URL('../supabase/migrations/20261206205950_recover_rejected_accounts_via_personnel.sql',import.meta.url),'utf8');
  await db.exec(recovery);
 });
 after(async()=>{if(db)await db.close()});
