@@ -86,6 +86,30 @@ async function setup(role='admin',status='approved',development=false,authentica
      return Promise.resolve({data:{status:'approved',personnel_id:savedPerson.id,personnel_code:savedPerson.personnel_code,
        created_personnel:!previousPerson,approved_user_id:target.id},error:null});
     }
+    if(name==='admin_save_user_personnel_atomic'){
+     personnelRpcCalls.push({name,args});
+     const target=people.find(p=>p.id===args.p_auth_user_id);
+     if(!target||target.revision!==args.p_expected_profile_revision)return Promise.resolve({data:null,error:{code:'40001',message:'El usuario cambió durante la revisión'}});
+     const selected=args.p_personnel_id?personnelRoster.find(p=>p.id===args.p_personnel_id):personnelRoster.find(p=>p.auth_user_id===target.id);
+     if(selected&&selected.auth_user_id&&selected.auth_user_id!==target.id)return Promise.resolve({data:null,error:{code:'23505',message:'La ficha ya está vinculada'}});
+     if(!selected&&personnelRoster.some(p=>p.personnel_code===args.p_personnel_data.personnel_code))return Promise.resolve({data:null,error:{code:'23505',message:'El código ya existe'}});
+     if(args.p_action==='approve'&&!args.p_identity_verified)return Promise.resolve({data:null,error:{code:'22023',message:'Confirma la identidad'}});
+     const official=args.p_personnel_data;
+     if(!official.personnel_code||!official.given_names||!official.paternal_surname||!official.job_title)return Promise.resolve({data:null,error:{code:'22023',message:'Ficha incompleta'}});
+     const previous={...target};
+     const person=selected?{...selected,...official,link_status:'linked',auth_user_id:target.id,revision:(selected.revision||0)+1}:
+      {id:id(400+personnelRoster.length),...official,link_status:'linked',auth_user_id:target.id,revision:0};
+     if(selected)personnelRoster=personnelRoster.map(p=>p.id===selected.id?person:p);else personnelRoster.push(person);
+     const inactive=official.employment_status==='inactive';
+     Object.assign(target,{full_name:[official.given_names,official.paternal_surname,official.maternal_surname].filter(Boolean).join(' '),
+      dni:args.p_dni,role:official.authorized_role,department_id:official.department_id,section_id:official.section_id||null,
+      active:!inactive,approval_status:inactive?'disabled':'approved',approved_at:args.p_action==='approve'?'2026-11-15T15:00:00Z':target.approved_at,
+      approved_by:args.p_action==='approve'?current.id:target.approved_by,revision:target.revision+1});
+     events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,
+      target_name:target.full_name,target_email:target.email,action:args.p_action==='approve'?'approve':'update',changed_at:'2026-11-15T15:00:00Z',
+      reason:args.p_reason,previous_data:previous,new_data:{...target}});
+     return Promise.resolve({data:{profile:structuredClone(target),personnel:structuredClone(person),recovered:args.p_action==='approve',created_personnel:!selected},error:null});
+    }
     if(name==='admin_prepare_personnel_review'){personnelRpcCalls.push({name,args});if(options.invalidGoogle)return Promise.resolve({data:null,error:{code:'42501',message:'Identidad Google no verificada'}});const target=people.find(p=>p.id===args.p_target_id);if(!target||target.revision!==args.p_expected_revision)return Promise.resolve({data:null,error:{message:'Revisión obsoleta'}});let req=personnelRequests.find(r=>r.auth_user_id===target.id&&r.status==='pending');if(!req){req={id:id(300+personnelRequests.length),auth_user_id:target.id,candidate_personnel_id:null,google_email:target.email,match_method:'manual',status:'pending'};personnelRequests.push(req)}return Promise.resolve({data:{id:req.id,google_email:req.google_email,status:'pending'},error:null})}
     if(name==='admin_update_pending_dni'){personnelRpcCalls.push({name,args});if(options.invalidGoogle)return Promise.resolve({data:null,error:{code:'42501',message:'Identidad Google no verificada'}});const target=people.find(p=>p.id===args.p_target_id);if(!target||target.revision!==args.p_expected_revision)return Promise.resolve({data:null,error:{message:'Revisión obsoleta'}});const previous={...target};target.dni=args.p_dni;target.revision++;events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,target_name:target.full_name,target_email:target.email,action:'update',changed_at:'2026-11-15T14:00:00Z',reason:args.p_reason,previous_data:previous,new_data:{...target}});return Promise.resolve({data:structuredClone(target),error:null})}
     if(name==='admin_create_personnel_for_review'){personnelRpcCalls.push({name,args});const row=args.p_data;if(personnelRoster.some(p=>p.personnel_code===row.personnel_code))return Promise.resolve({data:null,error:{code:'23505',message:'Código ya registrado'}});const person={id:id(400+personnelRoster.length),...row,link_status:'unlinked',auth_user_id:null,revision:0};personnelRoster.push(person);return Promise.resolve({data:structuredClone(person),error:null})}
@@ -412,16 +436,50 @@ test('aprobar pide confirmación, usa RPC y muestra aprobación e historial',asy
   assert.ok(ui.body().includes('Usuario sintético 1'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
-test('la recuperación rechazada exige ficha del padrón y no permite aprobación directa',async()=>{
+test('Revisar usuario permite corregir y recuperar una cuenta rechazada sin salir de la ventana',async()=>{
  const ui=await setup('admin','approved',false,true,{personnelFeature:true});try{
   await ui.openAdmin();await ui.click('Rechazado 1');await ui.review('usuario5@example.invalid');
-  assert.ok(ui.body().includes('Padrón maestro'));
-  assert.ok(ui.body().includes('Vincular o recuperar cuentas existentes'));
-  assert.equal(ui.w.document.querySelector('[role="alertdialog"]'),null);
-  assert.equal(ui.w.document.querySelector('input[aria-label="Nombre del usuario"]').disabled,true);
-  assert.equal(ui.w.document.querySelector('select[aria-label="Rol asignado"]').disabled,true);
-  assert.equal(ui.w.document.querySelector('select[aria-label="Departamento asignado"]').disabled,true);
-  assert.equal(ui.rpcCalls.length,0);
+  await until(()=>ui.body().includes('Datos del usuario y ficha oficial'));
+  assert.ok(ui.w.document.querySelector('[aria-label="Ficha oficial existente"]'));
+  await ui.fill('Código oficial del usuario','SUP-REC-005');
+  await ui.fill('Nombres oficiales del usuario','JOSE');
+  await ui.fill('Apellido paterno oficial del usuario','GARCIA');
+  await ui.fill('Cargo oficial del usuario','Jefe de sección');
+  await ui.fill('DNI oficial del usuario','12345678');
+  await ui.fill('Rol oficial del usuario','jefe');
+  await ui.fill('Departamento oficial del usuario',department.id);
+  await ui.fill('Justificación de los cambios','Identidad y cargo confirmados con Recursos Humanos');
+  const verified=ui.w.document.querySelector('[aria-label="Confirmo identidad independiente"]');assert.ok(verified);verified.click();await pause();
+  await ui.click('Guardar y recuperar cuenta');
+  await until(()=>ui.w.document.querySelector('[aria-labelledby="user-review-title"]')?.textContent.includes('Activo'));
+  const calls=ui.personnelRpcCalls.filter(x=>x.name==='admin_save_user_personnel_atomic');
+  assert.equal(calls.length,1);assert.equal(calls[0].args.p_auth_user_id,id(5));
+  assert.equal(calls[0].args.p_action,'approve');assert.equal(calls[0].args.p_personnel_id,null);
+  assert.equal(calls[0].args.p_personnel_data.authorized_role,'jefe');
+  assert.equal(calls[0].args.p_personnel_data.personnel_code,'SUP-REC-005');
+  assert.equal(calls[0].args.p_dni,'12345678');assert.equal(calls[0].args.p_identity_verified,true);
+  assert.equal(ui.personnelRoster[0].auth_user_id,id(5));assert.equal(ui.personnelRoster[0].link_status,'linked');
+  assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta activa vinculada',async()=>{
+ const person={id:id(402),personnel_code:'SUP-003',given_names:'USUARIO',paternal_surname:'SINTETICO',maternal_surname:'3',job_title:'Supervisor',authorized_role:'supervisor',department_id:department.id,authorized_email:'usuario3@example.invalid',employment_status:'active',link_status:'linked',auth_user_id:id(3),revision:2};
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,personnelRoster:[person]});try{
+  await ui.openAdmin();await ui.click('Activo 2');await ui.review('usuario3@example.invalid');
+  await until(()=>ui.body().includes('Datos del usuario y ficha oficial'));
+  await ui.fill('Código oficial del usuario','SUP-003');
+  await ui.fill('Nombres oficiales del usuario','NOMBRE CORREGIDO');
+  await ui.fill('Apellido paterno oficial del usuario','APELLIDO');
+  await ui.fill('Cargo oficial del usuario','Jefe de sección');
+  await ui.fill('DNI oficial del usuario','87654321');
+  await ui.fill('Rol oficial del usuario','jefe');
+  await ui.fill('Justificación de los cambios','Corrección autorizada y cotejada con el padrón');
+  await ui.click('Guardar cambios');
+  await until(()=>ui.w.document.querySelector('[aria-labelledby="user-review-title"]')?.textContent.includes('Jefe de sección'));
+  const call=ui.personnelRpcCalls.find(x=>x.name==='admin_save_user_personnel_atomic');
+  assert.ok(call);assert.equal(call.args.p_auth_user_id,id(3));assert.equal(call.args.p_personnel_id,id(402));
+  assert.equal(call.args.p_action,'save');assert.equal(call.args.p_dni,'87654321');
+  assert.equal(call.args.p_personnel_data.given_names,'NOMBRE CORREGIDO');assert.equal(ui.rpcCalls.length,0);
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
