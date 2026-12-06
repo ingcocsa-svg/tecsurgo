@@ -134,7 +134,7 @@ async function setup(role='admin',status='approved',development=false,authentica
  const fill=async(label,value)=>{const aliases={'Inicio':'Inicio actividad 1','Fin':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea'},candidates=[aliases[label],label].filter(Boolean);const input=[...w.document.querySelectorAll('input,select,textarea')].find(x=>candidates.includes(x.getAttribute('aria-label')))||[...w.document.querySelectorAll('label')].find(x=>candidates.includes(x.querySelector('span')?.textContent))?.querySelector('input,select,textarea');assert.ok(input,'No existe campo '+candidates.join(' / '));const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  const openAdmin=async()=>{await click('Administración de usuarios');await until(()=>body().includes('1 solicitudes pendientes'))};
  const review=async(email)=>{const row=[...w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes(email));assert.ok(row,email);row.querySelector('button').click();await until(()=>w.document.querySelector('[aria-labelledby="user-review-title"]'));};
- return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
+ return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,getPersonnelRoster:()=>personnelRoster,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
 }
 
 test('una falla temporal al verificar la sesión conserva el formulario abierto',async()=>{
@@ -458,7 +458,7 @@ test('Revisar usuario permite corregir y recuperar una cuenta rechazada sin sali
   assert.equal(calls[0].args.p_personnel_data.authorized_role,'jefe');
   assert.equal(calls[0].args.p_personnel_data.personnel_code,'SUP-REC-005');
   assert.equal(calls[0].args.p_dni,'12345678');assert.equal(calls[0].args.p_identity_verified,true);
-  assert.equal(ui.personnelRoster[0].auth_user_id,id(5));assert.equal(ui.personnelRoster[0].link_status,'linked');
+  assert.equal(ui.getPersonnelRoster()[0].auth_user_id,id(5));assert.equal(ui.getPersonnelRoster()[0].link_status,'linked');
   assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
@@ -475,7 +475,7 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
   await ui.fill('Rol oficial del usuario','jefe');
   await ui.fill('Justificación de los cambios','Corrección autorizada y cotejada con el padrón');
   await ui.click('Guardar cambios');
-  await until(()=>ui.w.document.querySelector('[aria-labelledby="user-review-title"]')?.textContent.includes('Jefe de sección'));
+  await until(()=>ui.body().includes('Cambios del usuario y del Padrón guardados correctamente.'));
   const call=ui.personnelRpcCalls.find(x=>x.name==='admin_save_user_personnel_atomic');
   assert.ok(call);assert.equal(call.args.p_auth_user_id,id(3));assert.equal(call.args.p_personnel_id,id(402));
   assert.equal(call.args.p_action,'save');assert.equal(call.args.p_dni,'87654321');
