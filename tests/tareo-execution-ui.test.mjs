@@ -51,7 +51,7 @@ test('una pantalla planifica varias actividades y completa el mismo registro ret
 });
 test('la fecha de Tareo limita el calendario a hoy y no acepta cambiar una jornada a fecha futura',async()=>{
  const ui=await setup();try{
-  await ui.openNew();const date=ui.w.document.querySelector('.record-header-card input[aria-label="Fecha"]');assert.ok(date.max);
+  await ui.openNew();const date=ui.w.document.querySelector('.record-header-card input[aria-label="Fecha"]');assert.ok(date.max);assert.equal(date.value,date.max);
   const original=date.value;await ui.fill('Fecha','2035-03-01');
   assert.equal(date.value,original);
   assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));
