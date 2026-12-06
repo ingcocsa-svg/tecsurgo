@@ -204,13 +204,13 @@ test('el corte V9 conserva datos históricos y exige las reglas nuevas en regist
 
  // Simulate records saved before the V9 database guard existed.
  const legacySent=await saveAt(date,[
-  atDate(910,date,{status:'enviado',parameter:'A',service_name:null,task_detail:'Supervisión histórica A'}),
-  atDate(911,date,{status:'enviado',parameter:'F',task_detail:'Almuerzo',service_name:'Actividad histórica',sst:'5040887'})
+  atDate(910,date,{execution_start:date+'T08:00:00-05:00',execution_end:date+'T09:00:00-05:00',status:'enviado',parameter:'A',service_name:null,task_detail:'Supervisión histórica A'}),
+  atDate(911,date,{execution_start:date+'T09:00:00-05:00',execution_end:date+'T10:00:00-05:00',status:'enviado',parameter:'F',task_detail:'Almuerzo',service_name:'Actividad histórica',sst:'5040887'})
  ]);
  const draftDate='2025-03-02';
  const legacyDraft=await saveAt(draftDate,[
-  atDate(912,draftDate,{status:'borrador',parameter:'F',task_detail:'Almuerzo',service_name:'Actividad histórica',sst:'5040887'}),
-  atDate(913,draftDate,{status:'borrador',parameter:'F',task_detail:'Descanso'})
+  atDate(912,draftDate,{execution_start:draftDate+'T08:00:00-05:00',execution_end:draftDate+'T09:00:00-05:00',status:'borrador',parameter:'F',task_detail:'Almuerzo',service_name:'Actividad histórica',sst:'5040887'}),
+  atDate(913,draftDate,{execution_start:draftDate+'T09:00:00-05:00',execution_end:draftDate+'T10:00:00-05:00',status:'borrador',parameter:'F',task_detail:'Descanso'})
  ]);
 
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261205230000_enforce_tareo_v9_business_rules.sql',import.meta.url),'utf8'));
