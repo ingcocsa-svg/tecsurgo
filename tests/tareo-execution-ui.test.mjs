@@ -21,7 +21,7 @@ async function setup(){
  const openNew=async()=>{const button=newButton();assert.ok(button);button.click();await until(()=>Boolean(w.document.querySelector('.record-header-card')))};
  const openNewBlocked=async()=>{const button=newButton();assert.ok(button);button.click();await until(()=>/Ya existe un Tareo enviado/i.test(w.document.querySelector('.validation')?.textContent||''))};
  const openFirstRecord=async()=>{const tile=w.document.querySelector('.record-tile');assert.ok(tile);tile.click();await until(()=>w.document.querySelector('[aria-label="Editar registro"]')&&w.document.querySelector('[aria-label="Inicio actividad 1"]'))};
- return {w,errors,click,fill,openNew,openFirstRecord,close:()=>dom.window.close()};
+ return {w,errors,click,fill,openNew,openNewBlocked,openFirstRecord,close:()=>dom.window.close()};
 }
 test('la verificación periódica consulta solo identidad y perfil propio',async()=>{
  const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function load(checkOnly=false)'),light=source.indexOf('if(checkOnly){',start),full=source.indexOf("client.from('profiles').select('*')",light);
