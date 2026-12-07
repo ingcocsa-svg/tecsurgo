@@ -20,11 +20,13 @@ export const emptyDisplacement=():Displacement=>({scheduled_time:'',start_time:'
 export function salidaDisplacements(record:Partial<Report>):Displacement[]{
  const stored=Array.isArray(record.displacements)?record.displacements:[];
  const legacyShared=stored.length>0&&stored.every(item=>!item.contractor&&!item.foreman&&!item.activity&&!item.sst);
- const normalize=(item:Partial<Displacement>,inheritTopLevel=false):Displacement=>{
+ const v9Comments=stored.some(item=>Object.prototype.hasOwnProperty.call(item,'comments'));
+ const normalize=(item:Partial<Displacement>,inheritTopLevel=false,index=0):Displacement=>{
   const legacyNextDay=Boolean(item.start_time&&item.end_time&&item.end_time.slice(0,5)<item.start_time.slice(0,5));
+  const legacyComment=!v9Comments&&index===0?record.comments||'':'';
   return {...emptyDisplacement(),...item,
    scheduled_time:item.scheduled_time||'',start_time:item.start_time||'',end_time:item.end_time||'',
-   incidents:item.incidents??item.comments??'',comments:item.comments??item.incidents??'',
+   incidents:item.incidents??item.comments??legacyComment,comments:item.comments??item.incidents??legacyComment,
    contractor:item.contractor||(inheritTopLevel?record.contractor||'':''),
    foreman:item.foreman||(inheritTopLevel?record.foreman||'':''),
    activity:item.activity||(inheritTopLevel?record.task_detail||'':''),
@@ -34,8 +36,8 @@ export function salidaDisplacements(record:Partial<Report>):Displacement[]{
    arrival_next_day:item.arrival_next_day===undefined?legacyNextDay:Boolean(item.arrival_next_day)
   };
  };
- if(stored.length)return stored.map(item=>normalize(item,legacyShared));
- if(record.start_time||record.end_time||record.comments||record.contractor||record.sst||record.task_detail)return [normalize({scheduled_time:'',start_time:record.start_time||'',end_time:record.end_time||'',incidents:record.comments||'',comments:record.comments||'',status:'REALIZADA'},true)];
+ if(stored.length)return stored.map((item,index)=>normalize(item,legacyShared,index));
+ if(record.start_time||record.end_time||record.comments||record.contractor||record.sst||record.task_detail)return [normalize({scheduled_time:'',start_time:record.start_time||'',end_time:record.end_time||'',incidents:record.comments||'',comments:record.comments||'',status:'REALIZADA'},true,0)];
  return [emptyDisplacement()];
 }
 export function blank(kind:Kind,date:string,owner:string,dept:string|null):Partial<Report>{return {kind,owner_id:owner,department_id:dept,work_date:date,status:'borrador',shift:'',unit_name:'',service_name:'',sst:'',contractor:'',foreman:'',task_detail:'',parameter:'A',start_time:'',end_time:'',comments:'',crew:emptyCrew(),...(kind==='salida'?{displacements:[emptyDisplacement()],journey_comment:''}:{})}}
