@@ -83,6 +83,7 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
  if(record.kind==='acompanamiento'&&record.status!=='borrador'){
   const data=record.accompaniment_data;
   if(!record.contractor?.trim())return 'Selecciona el contratista de la cuadrilla.';
+  if(catalog&&!record.id&&!catalog.some(item=>item.kind==='contratista'&&item.active&&normalizeCatalogName(item.name)===normalizeCatalogName(record.contractor||'')&&(!item.department_id||item.department_id===record.department_id)))return 'Selecciona un contratista activo del catálogo de tu departamento.';
   if(!record.foreman?.trim())return 'Indica el capataz o responsable de la cuadrilla.';
   if(!data?.activity?.trim())return 'Selecciona una actividad operativa para el acompañamiento.';
   if(!data.activity_catalog_id)return 'Selecciona una actividad válida del catálogo del departamento.';
