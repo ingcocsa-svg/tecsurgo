@@ -161,6 +161,7 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
     Boolean(saved.start_next_day)!==Boolean(item.start_next_day)||Boolean(saved.arrival_next_day)!==Boolean(item.arrival_next_day);
   })
  );
- const accompanimentMismatch=record.kind==='acompanamiento'&&stableJson(read.accompaniment_data??{})!==stableJson(payload.accompaniment_data??{});\n if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||accompanimentMismatch||(record.kind==='salida'&&(read.comments||null)!==(payload.comments||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
+ const accompanimentMismatch=record.kind==='acompanamiento'&&stableJson(read.accompaniment_data??{})!==stableJson(payload.accompaniment_data??{});
+ if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||accompanimentMismatch||(record.kind==='salida'&&(read.comments||null)!==(payload.comments||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
  return read as Report;
 }
