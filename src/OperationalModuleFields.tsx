@@ -25,8 +25,8 @@ const ACOMP_ROLE_FIELDS:Array<[string,string]>=[['capataz','CAPATAZ'],['operario
 const emptyAcompInterval=():AccompanimentInterval=>({type:'TRABAJO OPERATIVO',start_time:'',end_time:'',start_next_day:false,end_next_day:false,description:'',incident:''});
 const parseSsts=(value:string)=>{
  const seen=new Set<string>();
- return value.split(/[\\r\\n,;]+/).map(item=>item.trim()).filter(item=>{
-  const key=item.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\s+/g,' ').toLocaleUpperCase('es');
+ return value.split(/[\r\n,;]+/).map(item=>item.trim()).filter(item=>{
+  const key=item.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toLocaleUpperCase('es');
   if(!key||seen.has(key))return false;
   seen.add(key);return true;
  });
@@ -91,7 +91,8 @@ export default function OperationalModuleFields(props:Props){
    </section>
    <section className="operational-section wide acomp-v9">
     <div className="operational-section-head"><div className="operational-icon blue"><Users/></div><div><h3>Composición de la cuadrilla</h3><p>Indica una sola vez la cantidad de personas por cargo.</p></div><div className="metric-chip"><b>{total}</b><span>total cuadrilla</span></div></div>
-    <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>\n    <small className="acomp-v9-note">El total de personas se calcula automáticamente. La cantidad de capataces está pendiente de aprobación (PEND-09).</small>
+    <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>
+    <small className="acomp-v9-note">El total de personas se calcula automáticamente. La cantidad de capataces está pendiente de aprobación (PEND-09).</small>
    </section>
    <section className="operational-section wide acomp-v9">
     <div className="operational-section-head"><div className="operational-icon green"><ShieldCheck/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Agrega un intervalo por cada actividad observada. La actividad principal se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>intervalos</span></div></div>
