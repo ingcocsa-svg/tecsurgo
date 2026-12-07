@@ -23,7 +23,14 @@ const clockDelta=(scheduled:string|undefined,start:string|undefined,nextDay=fals
 const ACOMP_TYPE_OPTIONS=['TRABAJO OPERATIVO','CHARLA DE SEGURIDAD','VERIFICACIÓN','TRASLADO','ESPERA','OTROS'] as const;
 const ACOMP_ROLE_FIELDS:Array<[string,string]>=[['capataz','CAPATAZ'],['operario','OPERARIO'],['conductor','CONDUCTOR'],['empalmador','EMPALMADOR'],['conductor_grua','CONDUCTOR DE GRÚA'],['tecnico','TÉCNICO'],['ayudante','AYUDANTE'],['otro','OTRO']];
 const emptyAcompInterval=():AccompanimentInterval=>({type:'TRABAJO OPERATIVO',start_time:'',end_time:'',start_next_day:false,end_next_day:false,description:'',incident:''});
-const parseSsts=(value:string)=>[...new Set(value.split(/[,;\n]+/).map(item=>item.trim()).filter(Boolean))];
+const parseSsts=(value:string)=>{
+ const seen=new Set<string>();
+ return value.split(/[\\r\\n,;]+/).map(item=>item.trim()).filter(item=>{
+  const key=item.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\s+/g,' ').toLocaleUpperCase('es');
+  if(!key||seen.has(key))return false;
+  seen.add(key);return true;
+ });
+};
 const normalizeAcompData=(value:Partial<Report>):AccompanimentData=>{
  const saved=value.accompaniment_data;
  if(saved&&Array.isArray(saved.details)&&saved.details.length)return {...saved,base:saved.base||'',work:saved.work||'',activity:saved.activity||'',activity_catalog_id:saved.activity_catalog_id??null,activity_department_id:saved.activity_department_id??null,ssts:Array.isArray(saved.ssts)?saved.ssts:[],details:saved.details.map(item=>({...emptyAcompInterval(),...item}))};
@@ -67,7 +74,7 @@ export default function OperationalModuleFields(props:Props){
   const updateCrew=(key:string,raw:string)=>set({crew:{...crew,[key]:Math.min(99,Math.max(0,Math.trunc(Number(raw)||0))) }});
   return <>
    <section className="operational-section wide acomp-v9" aria-labelledby="acomp-v9-context-title">
-    <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Cabecera del acompañamiento</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div><div className="metric-chip"><b>{total}</b><span>personas</span></div></div>
+    <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Datos de la cuadrilla y visita</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div><div className="metric-chip"><b>{total}</b><span>personas</span></div></div>
     <datalist id="acomp-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <datalist id="acomp-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <div className="module-grid acomp-v9-header-grid">
@@ -78,13 +85,13 @@ export default function OperationalModuleFields(props:Props){
     </div>
     <div className="module-grid acomp-v9-common-grid">
      <Field title="Actividad operativa *" hint={activityMatch?'Actividad vinculada al catálogo autorizado.':'Selecciona una actividad activa de tu departamento.'}><input list="acomp-activities" value={data.activity} onChange={e=>{const match=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(e.target.value));setData({activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Buscar actividad operativa"/>{data.activity.trim()&&!activityMatch&&<small className="acomp-v9-warning">Debes seleccionar una actividad válida del catálogo.</small>}</Field>
-     <Field title="SST atendidas" hint="Opcional. Separa los identificadores con coma, punto y coma o salto de línea."><textarea rows={3} value={data.ssts.join('\n')} onChange={e=>setData({ssts:parseSsts(e.target.value)})} placeholder="Ej.: 5040887, 5040888, 5040889"/></Field>
+     <Field title={`SST atendidas · ${data.ssts.length} únicas`} hint="Opcional. Separa los identificadores con coma, punto y coma o salto de línea."><textarea rows={3} value={data.ssts.join('\n')} onChange={e=>setData({ssts:parseSsts(e.target.value)})} placeholder="Ej.: 5040887, 5040888, 5040889"/></Field>
     </div>
     {value.id&&(!value.accompaniment_data||!Array.isArray(value.accompaniment_data.details))&&<div className="inline-warning"><AlertTriangle size={16}/><span>Este registro fue creado con el formato anterior. Su información histórica se conserva; completa la actividad operativa y revisa los intervalos antes de reenviarlo.</span></div>}
    </section>
    <section className="operational-section wide acomp-v9">
     <div className="operational-section-head"><div className="operational-icon blue"><Users/></div><div><h3>Composición de la cuadrilla</h3><p>Indica una sola vez la cantidad de personas por cargo.</p></div><div className="metric-chip"><b>{total}</b><span>total cuadrilla</span></div></div>
-    <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>
+    <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>\n    <small className="acomp-v9-note">El total de personas se calcula automáticamente. La cantidad de capataces está pendiente de aprobación (PEND-09).</small>
    </section>
    <section className="operational-section wide acomp-v9">
     <div className="operational-section-head"><div className="operational-icon green"><ShieldCheck/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Agrega un intervalo por cada actividad observada. La actividad principal se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>intervalos</span></div></div>
