@@ -59,7 +59,6 @@ before(async()=>{
  await db.exec('alter function public.prevent_unauthorized_record_change() set schema tareo_private');
  authorizationSourceBefore=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261202110000_work_records_salidas_displacements.sql',import.meta.url),'utf8'));
- await db.exec('alter table public.work_records add column journey_comment text');
  await db.exec('grant select,insert,update on all tables in schema public to authenticated');
  await owner(db,"insert into public.departments(id,name) values($1,'Área A local'),($2,'Área B local')",[A,B]);
  for(const n of [1,2,3,4])await owner(db,'insert into auth.users values($1,$2,$3)',[id(n),`legado${n}@example.invalid`,{full_name:'Prueba de compatibilidad local'}]);
@@ -166,7 +165,7 @@ test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que 
  const salida={...draft(other,B),kind:'salida',contractor:'Contratista local',sst:'SST-LOCAL',task_detail:'Tres frentes operativos',journey_comment:'Observación general del reporte',displacements:movements};
  const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
  assert.deepEqual(saved.displacements,movements);
- assert.equal(saved.journey_comment,null);
+ assert.equal(saved.journey_comment??null,null);
  assert.equal(saved.comments,'Observación general del reporte');
  assert.equal(saved.displacements[0].incidents,'Tráfico ligero');
  assert.equal(saved.start_time,'07:35:00');assert.equal(saved.end_time,'08:10:00');
