@@ -169,7 +169,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
     personnelId:linkedPersonnel.id,personnelRevision:linkedPersonnel.revision,registrationRevision:registration.revision,
     dni:registration.dni||'',personnelCode:transferCode,reason:transferReason,identityVerified:transferConfirmed
    });
-   setNotice('Ficha transferida y cuenta nueva aprobada. La cuenta anterior quedó deshabilitada; se conservaron los registros y auditorías.');
+   setNotice('Ficha transferida y cuenta nueva aprobada. La cuenta anterior quedó deshabilitada y la operación quedó auditada.');
    try{await onDecision('approve')}catch{setNotice('La transferencia se completó en Supabase. Actualiza Administración para ver el nuevo estado.')}
   }catch(e){setTransferError(e instanceof Error?e.message:'No se pudo transferir la ficha. No se guardaron cambios parciales.')}
   finally{setTransferring(false)}
