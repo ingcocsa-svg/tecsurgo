@@ -14,11 +14,11 @@ type Props={
 
 const Field=({title,children,wide=false,hint}:{title:string;children:React.ReactNode;wide?:boolean;hint?:string})=><label className={'field '+(wide?'wide':'')}><span>{title}</span>{children}{hint&&<small>{hint}</small>}</label>;
 const list=(catalog:Catalog[],kind:string)=>catalog.filter(item=>item.active&&item.kind===kind);
-const clockDelta=(scheduled:string|undefined,start:string|undefined)=>{
+const clockDelta=(scheduled:string|undefined,start:string|undefined,nextDay=false)=>{
  const match=scheduled?.match(/([01]\d|2[0-3]):[0-5]\d/),actual=minutes(start||null);
  if(!match||actual===null)return null;
  const expected=minutes(match[0]);if(expected===null)return null;
- let value=actual-expected;if(value>720)value-=1440;if(value<-720)value+=1440;return value;
+ let value=actual+(nextDay?1440:0)-expected;if(value>720)value-=1440;if(value<-720)value+=1440;return value;
 };
 
 export default function OperationalModuleFields(props:Props){
