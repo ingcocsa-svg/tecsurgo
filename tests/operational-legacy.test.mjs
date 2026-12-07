@@ -23,7 +23,7 @@ test('tareo v1 valida ejecución real y conserva la validación horaria antigua'
  assert.match(validateOperationalRecord({...current,execution_start:'2026-11-12T10:00:00.000Z',execution_end:'2026-11-12T09:00:00.000Z'},actor(supervisor)),/posterior/);
  assert.match(validateOperationalRecord({...draft(supervisor),start_time:'09:00'},actor(supervisor)),/Completa inicio y fin/);
 });
-const acompCatalog=[{id:'activity-1',kind:'actividad',name:'Supervisión de campo',department_id:A,active:true}];
+const acompCatalog=[{id:'activity-1',kind:'actividad',name:'Supervisión de campo',department_id:A,active:true},{id:'contractor-1',kind:'contratista',name:'Contratista A',department_id:A,active:true}];
 const validAcomp={...draft(supervisor,A),kind:'acompanamiento',status:'enviado',contractor:'Contratista A',foreman:'Capataz A',task_detail:'Supervisión de campo',sst:'SST-001',start_time:'08:00',end_time:'12:00',duration_minutes:180,crew:{capataz:1,operario:2,conductor:0,empalmador:0,conductor_grua:0,tecnico:0,ayudante:0,otro:0},accompaniment_data:{base:'Base A',work:'Zona 1',activity:'Supervisión de campo',activity_catalog_id:'activity-1',activity_department_id:A,ssts:['SST-001'],details:[{type:'TRABAJO OPERATIVO',start_time:'08:00',end_time:'10:00',start_next_day:false,end_next_day:false,description:'Supervisión de cuadrilla',incident:''},{type:'VERIFICACIÓN',start_time:'10:30',end_time:'12:00',start_next_day:false,end_next_day:false,description:'Verificación de trabajo',incident:'Sin hallazgos'}],incidents:[]}};
 test('Acompañamiento V9 valida cabecera, cuadrilla y varios intervalos',()=>{
  assert.equal(validateOperationalRecord(validAcomp,actor(supervisor),acompCatalog),null);
