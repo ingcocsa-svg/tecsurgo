@@ -90,7 +90,7 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
  const problem=validateOperationalRecord(record,actor);if(problem)throw new Error(problem);
  const payload={owner_id:record.owner_id,department_id:record.department_id,kind:record.kind,work_date:record.work_date,status:record.status,
   shift:record.shift||null,unit_name:record.unit_name||null,service_name:record.service_name||null,sst:record.sst||null,
-  contractor:record.contractor||null,foreman:record.foreman||null,task_detail:record.task_detail?.trim(),parameter:record.parameter||null,
+  contractor:record.contractor||null,foreman:record.foreman||null,task_detail:record.task_detail?.trim()||null,parameter:record.parameter||null,
   start_time:record.start_time||null,end_time:record.end_time||null,duration_minutes:record.duration_minutes??null,comments:record.comments||null,crew:record.crew??{},...(record.kind==='salida'?{displacements:record.displacements??[],journey_comment:record.journey_comment||null}:{})};
  // UPDATE must not run the legacy BEFORE INSERT ownership trigger (UPSERT did).
  const write=record.id?client.from('work_records').update(payload).eq('id',record.id):client.from('work_records').insert(payload);
