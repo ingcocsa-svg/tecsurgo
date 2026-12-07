@@ -85,13 +85,13 @@ export function validateOperationalRecord(record:Report,actor:Profile){
 export async function saveOperationalRecord(client:SupabaseClient,record:Report,actor:Profile):Promise<Report>{
  if(record.kind==='salida'){
   const displacements=persistedDisplacements(record),first=displacements[0],primary=displacements.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=displacements.find(item=>item.activity?.trim())||first,contractor=displacements.find(item=>item.contractor?.trim())?.contractor||record.contractor||null,sst=displacements.find(item=>item.sst?.trim())?.sst||record.sst||null;
-  record={...record,displacements,contractor,foreman:first?.foreman||displacements.find(item=>item.foreman?.trim())?.foreman||record.foreman||null,sst,task_detail:activity?.activity?.trim()||record.task_detail||null,start_time:primary?.start_time||null,end_time:primary?.end_time||null,duration_minutes:primary?displacementDuration(primary):null,comments:first?.comments??first?.incidents??null};
+  record={...record,displacements,contractor,foreman:first?.foreman||displacements.find(item=>item.foreman?.trim())?.foreman||record.foreman||null,sst,task_detail:activity?.activity?.trim()||record.task_detail||null,start_time:primary?.start_time||null,end_time:primary?.end_time||null,duration_minutes:primary?displacementDuration(primary):null,comments:record.journey_comment?.trim()||record.comments||null,journey_comment:null};
  }
  const problem=validateOperationalRecord(record,actor);if(problem)throw new Error(problem);
  const payload={owner_id:record.owner_id,department_id:record.department_id,kind:record.kind,work_date:record.work_date,status:record.status,
   shift:record.shift||null,unit_name:record.unit_name||null,service_name:record.service_name||null,sst:record.sst||null,
   contractor:record.contractor||null,foreman:record.foreman||null,task_detail:record.task_detail?.trim()||null,parameter:record.parameter||null,
-  start_time:record.start_time||null,end_time:record.end_time||null,duration_minutes:record.duration_minutes??null,comments:record.comments||null,crew:record.crew??{},...(record.kind==='salida'?{displacements:record.displacements??[],journey_comment:record.journey_comment||null}:{})};
+  start_time:record.start_time||null,end_time:record.end_time||null,duration_minutes:record.duration_minutes??null,comments:record.comments||null,crew:record.crew??{},...(record.kind==='salida'?{displacements:record.displacements??[]}:{})};
  // UPDATE must not run the legacy BEFORE INSERT ownership trigger (UPSERT did).
  const write=record.id?client.from('work_records').update(payload).eq('id',record.id):client.from('work_records').insert(payload);
  const {data:written,error:writeError}=await write.select('id').single();
@@ -110,6 +110,6 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
     Boolean(saved.start_next_day)!==Boolean(item.start_next_day)||Boolean(saved.arrival_next_day)!==Boolean(item.arrival_next_day);
   })
  );
- if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||(record.kind==='salida'&&(read.journey_comment||null)!==(record.journey_comment||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
+ if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||(record.kind==='salida'&&(read.comments||null)!==(payload.comments||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
  return read as Report;
 }
