@@ -23,10 +23,12 @@ async function setup(){
  const section=(await reviewOwner(db,'insert into public.organizational_sections(department_id,name) values($1,$2) returning id',[department,'ALUMBRADO PUBLICO'])).rows[0].id;
  await reviewUser(db,newUser,'select public.save_my_registration($1::jsonb,true,null)',[JSON.stringify({...declaration,requested_section_id:section})]);
  const oldEmail='old-alexander@example.invalid';
- await reviewOwner(db,'insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at,last_sign_in_at) values($1,$2,$3,now(),now())',[oldUser,oldEmail,{full_name:'Alexander Quiroz Caceres'}]);
+ await reviewOwner(db,'alter table auth.users disable trigger auth_profile_created');
+ await reviewOwner(db,'insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at,last_sign_in_at) values($1,$2,$3,now(),now())',[oldUser,oldEmail,{full_name:'Alexander Maximiliano Quiroz Caceres'}]);
  await reviewOwner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',$2)",[oldUser,{email:oldEmail,email_verified:true}]);
  await reviewOwner(db,`insert into public.profiles(id,email,full_name,dni,role,active,approval_status,department_id,section_id)
-  values($1,$2,'ALEXANDER QUIROZ CACERES','74535713','supervisor',true,'approved',$3,$4)`,[oldUser,oldEmail,department,section]);
+  values($1,$2,'ALEXANDER MAXIMILIANO QUIROZ CÁCERES','74535713','supervisor',true,'approved',$3,$4)`,[oldUser,oldEmail,department,section]);
+ await reviewOwner(db,'alter table auth.users enable trigger auth_profile_created');
  await db.exec(await readMigration('20261206205950_recover_rejected_accounts_via_personnel.sql'));
  await db.exec(await readMigration('20261206213000_unify_user_personnel_management.sql'));
  const official={personnel_code:'0000000000',given_names:'ALEXANDER MAXIMILIANO',paternal_surname:'QUIROZ',maternal_surname:'CÁCERES',
