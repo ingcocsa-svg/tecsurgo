@@ -2,7 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import type {AccompanimentData,Catalog,Displacement,Profile,Report} from './types';
 
 const normalizeCatalogName=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleUpperCase('es').trim().replace(/\s+/g,' ');
-const parseClock=(value:string)=>{const match=value.match(/^([01]\d|2[0-3]):([0-5]\d)/);return match?Number(match[1])*60+Number(match[2]):null};
+const parseClock=(value:string)=>{const match=value.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);return match?Number(match[1])*60+Number(match[2]):null};
 const displacementDuration=(item:Displacement)=>{
  const start=parseClock(item.start_time||''),end=parseClock(item.end_time||'');
  if(start===null||end===null)return null;
