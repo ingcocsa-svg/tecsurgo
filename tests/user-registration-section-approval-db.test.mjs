@@ -29,6 +29,7 @@ test('approval persists an administrator-selected section for a legacy request a
   await db.exec(await read('20261204235900_organizational_sections_registration.sql'));
   const section=(await reviewOwner(db,'insert into public.organizational_sections(department_id,name) values($1,$2) returning id',[department,'REDES'])).rows[0].id;
   await db.exec(await read('20261207170000_harden_legacy_section_assignment.sql'));
+  await db.exec(await read('20261207180000_allow_registration_section_audit_action.sql'));
 
   const profile=(await reviewOwner(db,'select revision from public.profiles where id=$1',[worker])).rows[0];
   const declaration=(await reviewOwner(db,'select revision,requested_section_id from public.user_registration_requests where auth_user_id=$1',[worker])).rows[0];
