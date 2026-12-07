@@ -152,6 +152,20 @@ test('Salidas V9 valida estados operativos independientes por desplazamiento',()
  assert.equal(validateOperationalRecord({...base,displacements:[{...base.displacements[0],start_time:'23:50',end_time:'00:10',start_next_day:false,arrival_next_day:true}]},actor(supervisor)),null);
 });
 
+test('Salidas V9 persiste estado, horarios y comentarios independientes por desplazamiento',async()=>{
+ const salida={...draft(other,B),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',journey_comment:'Observación general del reporte',displacements:[
+  {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'Incidencia del primer frente',contractor:'Contratista A',foreman:'Capataz A',activity:'Instalación',sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false},
+  {scheduled_time:'09:00',start_time:'',end_time:'',incidents:'',comments:'',contractor:'Contratista B',foreman:'Capataz B',activity:'Inspección',sst:'',status:'CANCELADA',status_reason:'Sin acceso al frente',start_next_day:false,arrival_next_day:false}
+ ]};
+ const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
+ assert.equal(saved.comments,'Observación general del reporte');
+ assert.equal(saved.displacements[0].status,'REALIZADA');
+ assert.equal(saved.displacements[0].comments,'Incidencia del primer frente');
+ assert.equal(saved.displacements[1].status,'CANCELADA');
+ assert.equal(saved.displacements[1].status_reason,'Sin acceso al frente');
+ assert.equal(saved.displacements[1].contractor,'Contratista B');
+});
+
 test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que un jefe altere los ajenos',async()=>{
  const authorization=(await owner(db,"select n.nspname,p.prosrc from pg_trigger t join pg_proc p on p.oid=t.tgfoid join pg_namespace n on n.oid=p.pronamespace where t.tgrelid='public.work_records'::regclass and t.tgname='record_write_authorization'")).rows[0];
  assert.equal(authorization.nspname,'tareo_private');
