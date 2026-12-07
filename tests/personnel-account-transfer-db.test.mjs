@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {createReviewFixture,reviewId,reviewOwner,reviewUser} from './fixtures/migration-review-db.mjs';
 
-const admin=reviewId(1),newUser=reviewId(4),oldUser=reviewId(5),department=reviewId(101);
+const admin=reviewId(1),newUser=reviewId(4),oldUser=reviewId(6),department=reviewId(101);
 const readMigration=name=>fs.readFile(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8');
 const declaration={given_names:'ALEXANDER MAXIMILIANO',paternal_surname:'QUIROZ',maternal_surname:'CÁCERES',dni:'74535713',
  requested_department_id:department,requested_section_id:null,job_title:'Supervisor',claimed_code:null,requested_role:'supervisor',comments:'Cuenta nueva confirmada por RR. HH.'};
