@@ -33,7 +33,11 @@ const parseSsts=(value:string)=>{
 };
 const normalizeAcompData=(value:Partial<Report>):AccompanimentData=>{
  const saved=value.accompaniment_data;
- if(saved&&Array.isArray(saved.details)&&saved.details.length)return {...saved,base:saved.base||'',work:saved.work||'',activity:saved.activity||'',activity_catalog_id:saved.activity_catalog_id??null,activity_department_id:saved.activity_department_id??null,ssts:parseSsts(Array.isArray(saved.ssts)?saved.ssts.join('\n'):''),details:saved.details.map(item=>({...emptyAcompInterval(),...item}))};
+ if(saved&&Object.keys(saved).length){
+  const start=value.start_time||'',end=value.end_time||'';
+  const details=Array.isArray(saved.details)&&saved.details.length?saved.details.map(item=>({...emptyAcompInterval(),...item})):[emptyAcompInterval()];
+  return {...saved,base:saved.base||'',work:saved.work||'',activity:saved.activity||'',activity_catalog_id:saved.activity_catalog_id??null,activity_department_id:saved.activity_department_id??null,ssts:parseSsts(Array.isArray(saved.ssts)?saved.ssts.join('\n'):''),details};
+ }
  const start=value.start_time||'',end=value.end_time||'';
  return {base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:parseSsts(value.sst||''),details:[{...emptyAcompInterval(),start_time:start,end_time:end,end_next_day:Boolean(start&&end&&end.slice(0,5)<start.slice(0,5)),description:value.task_detail||'',incident:value.comments||''}],incidents:[]};
 };
