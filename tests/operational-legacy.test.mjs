@@ -75,8 +75,8 @@ before(async()=>{
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261207023459_allow_incomplete_salida_drafts.sql',import.meta.url),'utf8'));
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261207120000_work_records_accompaniment_v9.sql',import.meta.url),'utf8'));
  const authorizationSourceAfter=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
- assert.match(authorizationSourceAfter,/new\\.accompaniment_data/);
- assert.match(authorizationSourceAfter,/old\\.accompaniment_data/);
+ assert.match(authorizationSourceAfter,/new\.accompaniment_data/);
+ assert.match(authorizationSourceAfter,/old\.accompaniment_data/);
 
  await db.exec('grant select,insert,update on all tables in schema public to authenticated');
  await owner(db,"insert into public.departments(id,name) values($1,'Área A local'),($2,'Área B local')",[A,B]);
