@@ -37,7 +37,7 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
  if(!['tareo','salida','acompanamiento'].includes(record.kind))return 'Formato de registro no válido.';
  if(!['borrador','enviado','aprobado','observado'].includes(record.status))return 'Estado no válido.';
  if(record.kind==='salida'){
-  const items=persistedDisplacements(record),submitting=['enviado','aprobado'].includes(record.status);
+  const items=persistedDisplacements(record),submitting=record.status!=='borrador';
   if(!items.length)return 'Agrega al menos un desplazamiento.';
   if(submitting&&(!record.contractor?.trim()||!record.sst?.trim()))return 'Para enviar Salidas se requiere al menos un contratista y un SST en el reporte.';
   for(let i=0;i<items.length;i++){
