@@ -24,7 +24,7 @@ const localDateISO=()=>{
 const addCalendarDay=(date:string)=>{const [year,month,day]=date.split('-').map(Number);return new Date(Date.UTC(year,month-1,day+1)).toISOString().slice(0,10)};
 const futureLocalTime=(date:string,time:string,nextDay:boolean)=>{
  const actualDate=nextDay?addCalendarDay(date):date;
- return Date.parse(`${actualDate}T${time}:00-05:00`)>Date.now();
+ return Date.parse(`${actualDate}T${time.slice(0,5)}:00-05:00`)>Date.now();
 };
 
 export function validateOperationalRecord(record:Report,actor:Profile,catalog?:Catalog[]){
