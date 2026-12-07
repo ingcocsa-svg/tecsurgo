@@ -95,6 +95,14 @@ test('Acompañamiento V9 guarda y confirma los detalles JSON en work_records',as
 });
 
 
+test('Acompañamiento V9 permite escribir y guardar una contratista fuera del catálogo',async()=>{
+ const contractor='CONTRATISTA NUEVA S.A.C.';
+ const custom={...validAcomp,contractor};
+ assert.equal(validateOperationalRecord(custom,actor(supervisor),acompCatalog),null);
+ const saved=await saveOperationalRecord(clientFor(supervisor),custom,actor(supervisor),acompCatalog);
+ assert.equal(saved.contractor,contractor);
+});
+
 test('Supabase admite borradores incompletos de Acompañamiento V9',async()=>{
  const incomplete={...draft(supervisor,A),kind:'acompanamiento',status:'borrador',task_detail:'',contractor:'',foreman:'',crew:{capataz:0,operario:0},accompaniment_data:{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:[],details:[],incidents:[]}};
  const client=clientFor(supervisor);
