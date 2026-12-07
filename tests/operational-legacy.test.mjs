@@ -89,6 +89,14 @@ test('Acompañamiento V9 guarda y confirma los detalles JSON en work_records',as
 });
 
 
+test('Supabase admite borradores incompletos de Acompañamiento V9',async()=>{
+ const incomplete={...draft(supervisor,A),kind:'acompanamiento',status:'borrador',task_detail:'',contractor:'',foreman:'',crew:{capataz:0,operario:0},accompaniment_data:{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:[],details:[],incidents:[]}};
+ const client=clientFor(supervisor);
+ const saved=await saveOperationalRecord(client,incomplete,actor(supervisor),acompCatalog);
+ assert.equal(saved.status,'borrador');
+ assert.equal(saved.contractor,null);
+ assert.deepEqual(saved.accompaniment_data,incomplete.accompaniment_data);
+});
 test('el esquema original permite crear y releer un tareo de administrador sin departamento ni RPC',async()=>{
  assert.equal((await owner(db,"select exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='revision') present")).rows[0].present,false);
  assert.equal((await owner(db,"select to_regprocedure('public.admin_manage_user(uuid,text,text,uuid,text,bigint,text,text)') is null absent")).rows[0].absent,true);
