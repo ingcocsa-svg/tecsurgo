@@ -55,7 +55,7 @@ export default function OperationalModuleFields(props:Props){
  </>;
 
  if(value.kind==='acompanamiento'){
-  const crew=value.crew||emptyCrew(),data=normalizeAcompData(value);
+  const crew:Record<string,number>=value.crew||emptyCrew(),data=normalizeAcompData(value);
   const total=Object.values(crew).reduce<number>((sum,item)=>sum+Number(item||0),0);
   const contractors=list(catalog,'contratista').filter(item=>!item.department_id||item.department_id===value.department_id);
   const foremen=list(catalog,'capataz').filter(item=>!item.department_id||item.department_id===value.department_id);
