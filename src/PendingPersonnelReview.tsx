@@ -157,7 +157,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
  async function transferAccount(){
   if(transferring||saving||!registration||!dniOwner||!linkedPersonnel||!transferEligible)return;
   setTransferError('');
-  if(!/^\\d{8}$/.test(registration.dni||'')){setTransferError('La solicitud no contiene un DNI válido de 8 dígitos.');return;}
+  if(!/^\d{8}$/.test(registration.dni||'')){setTransferError('La solicitud no contiene un DNI válido de 8 dígitos.');return;}
   if(!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(transferCode.trim().toUpperCase())){setTransferError('Indica un código válido de 2 a 32 caracteres.');return;}
   if(transferReason.trim().length<10){setTransferError('Documenta la verificación con al menos 10 caracteres.');return;}
   if(!transferConfirmed){setTransferError('Confirma que verificaste la identidad mediante una fuente independiente.');return;}
