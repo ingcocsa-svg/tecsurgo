@@ -19,7 +19,8 @@ function recordIntervals(record:Partial<Report>):Array<[number,number]>{
  if(!record.start_time||!record.end_time)return [];
  const start=minutes(record.start_time),end=minutes(record.end_time);
  if(start===null||end===null||start===end)return [];
- return [[start,end>start?end:end+1440]];
+ if(end>start)return [[start,end]];
+ return [[start,1440],[0,end]];
 }
 export function conflict(records:Report[],draft:Partial<Report>):string|null{
  if(!['tareo','acompanamiento'].includes(draft.kind||'')||!draft.work_date)return null;
