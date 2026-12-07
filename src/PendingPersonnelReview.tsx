@@ -209,9 +209,10 @@ export default function PendingPersonnelReview({user,departments,registration,on
   {notice&&<p role="status" className="success-banner">{notice}</p>}
   {dniOwner&&<section className="account-transfer-panel" aria-label="Transferir ficha laboral">
    <h3>El DNI ya está registrado en otra cuenta</h3>
-   <p>El DNI <strong>{registration?.dni}</strong> pertenece a <strong>{dniOwner.email}</strong>. Para evitar un perfil duplicado, puedes transferir su ficha a la cuenta que estás revisando.</p>
+   <p>El DNI <strong>{registration?.dni}</strong> pertenece a <strong>{dniOwner.email}</strong>. Para evitar un perfil duplicado, puedes transferir su ficha a la cuenta que estás revisando. La ficha adoptará el nombre completo de la solicitud verificada.</p>
    {linkedPersonnel&&<div className="account-transfer-summary">
-    <p><strong>Ficha actual:</strong> {officialName(linkedPersonnel)}</p>
+    <p><strong>Nombre actual en padrón:</strong> {officialName(linkedPersonnel)}</p>
+    <p><strong>Nombre de la solicitud:</strong> {[registration?.given_names,registration?.paternal_surname,registration?.maternal_surname].filter(Boolean).join(' ')}</p>
     <p><strong>Código actual:</strong> {linkedPersonnel.personnel_code}</p>
     <p><strong>Cuenta nueva:</strong> {user.email}</p>
     <p><strong>Estado:</strong> {transferEligible?'Lista para transferir con verificación administrativa':'La cuenta o la ficha no cumple las condiciones de transferencia.'}</p>

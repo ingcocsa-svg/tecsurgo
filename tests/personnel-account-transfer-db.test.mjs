@@ -38,6 +38,7 @@ async function setup(){
  const person=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='0000000000'")).rows[0];
  await reviewOwner(db,"update public.personnel_directory set auth_user_id=$2,link_status='linked' where id=$1",[person.id,oldUser]);
  await db.exec(await readMigration('20261207120000_transfer_personnel_account.sql'));
+ await db.exec(await readMigration('20261207150000_transfer_uses_verified_registration_name.sql'));
  const profileRevisions=(await reviewOwner(db,'select id,revision from public.profiles where id in($1,$2)',[newUser,oldUser])).rows;
  const personRevision=(await reviewOwner(db,'select revision from public.personnel_directory where id=$1',[person.id])).rows[0].revision;
  const registration=(await reviewOwner(db,'select revision from public.user_registration_requests where auth_user_id=$1',[newUser])).rows[0];
