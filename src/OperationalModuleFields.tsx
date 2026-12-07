@@ -1,5 +1,5 @@
 import {AlertTriangle, Clock3, MapPin, Plus, ShieldCheck, Trash2, Truck, Users} from 'lucide-react';
-import type {Catalog,Report} from './types';
+import type {AccompanimentData,AccompanimentInterval,Catalog,Report} from './types';
 import {parameters} from './types';
 import {duration,emptyCrew,emptyDisplacement,formatDuration,minutes,salidaDisplacements} from './utils';
 import Time24Input from './Time24Input';
@@ -20,6 +20,24 @@ const clockDelta=(scheduled:string|undefined,start:string|undefined,nextDay=fals
  const expected=minutes(match[0]);if(expected===null)return null;
  return actual+(nextDay?1440:0)-expected;
 };
+const ACOMP_TYPE_OPTIONS=['TRABAJO OPERATIVO','CHARLA DE SEGURIDAD','VERIFICACIÓN','TRASLADO','ESPERA','OTROS'] as const;
+const ACOMP_ROLE_FIELDS:Array<[string,string]>=[['capataz','CAPATAZ'],['operario','OPERARIO'],['conductor','CONDUCTOR'],['empalmador','EMPALMADOR'],['conductor_grua','CONDUCTOR DE GRÚA'],['tecnico','TÉCNICO'],['ayudante','AYUDANTE'],['otro','OTRO']];
+const emptyAcompInterval=():AccompanimentInterval=>({type:'TRABAJO OPERATIVO',start_time:'',end_time:'',start_next_day:false,end_next_day:false,description:'',incident:''});
+const parseSsts=(value:string)=>[...new Set(value.split(/[,;\\n]+/).map(item=>item.trim()).filter(Boolean))];
+const normalizeAcompData=(value:Partial<Report>):AccompanimentData=>{
+ const saved=value.accompaniment_data;
+ if(saved&&Array.isArray(saved.details)&&saved.details.length)return {...saved,base:saved.base||'',work:saved.work||'',activity:saved.activity||'',activity_catalog_id:saved.activity_catalog_id??null,activity_department_id:saved.activity_department_id??null,ssts:Array.isArray(saved.ssts)?saved.ssts:[],details:saved.details.map(item=>({...emptyAcompInterval(),...item}))};
+ const start=value.start_time||'',end=value.end_time||'';
+ return {base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:parseSsts(value.sst||''),details:[{...emptyAcompInterval(),start_time:start,end_time:end,end_next_day:Boolean(start&&end&&end.slice(0,5)<start.slice(0,5)),description:value.task_detail||'',incident:value.comments||''}],incidents:[]};
+};
+const acompIntervalMinutes=(item:AccompanimentInterval)=>{
+ const start=minutes(item.start_time||null),end=minutes(item.end_time||null);
+ if(start===null||end===null)return null;
+ const elapsed=end+(item.end_next_day?1440:0)-start-(item.start_next_day?1440:0);
+ return elapsed>0?elapsed:null;
+};
+const normalizeAcompCatalog=(value:string)=>value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().replace(/\\s+/g,' ').toLocaleLowerCase('es');
+
 
 export default function OperationalModuleFields(props:Props){
  const {value,catalog,onChange}=props,set=(patch:Partial<Report>)=>onChange({...value,...patch});
@@ -37,17 +55,64 @@ export default function OperationalModuleFields(props:Props){
  </>;
 
  if(value.kind==='acompanamiento'){
-  const crew=value.crew||emptyCrew(),total=Object.values(crew).reduce<number>((sum,item)=>sum+Number(item||0),0);
+  const crew=value.crew||emptyCrew(),data=normalizeAcompData(value);
+  const total=Object.values(crew).reduce<number>((sum,item)=>sum+Number(item||0),0);
+  const contractors=list(catalog,'contratista').filter(item=>!item.department_id||item.department_id===value.department_id);
+  const foremen=list(catalog,'capataz').filter(item=>!item.department_id||item.department_id===value.department_id);
+  const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!item.department_id||item.department_id===value.department_id));
+  const activityMatch=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(data.activity));
+  const totalMinutes=data.details.reduce((sum,item)=>sum+(acompIntervalMinutes(item)||0),0);
+  const setData=(patch:Partial<AccompanimentData>)=>set({accompaniment_data:{...data,...patch}});
+  const changeDetail=(index:number,patch:Partial<AccompanimentInterval>)=>setData({details:data.details.map((item,i)=>i===index?{...item,...patch}:item)});
+  const updateCrew=(key:string,raw:string)=>set({crew:{...crew,[key]:Math.min(99,Math.max(0,Math.trunc(Number(raw)||0))) }});
   return <>
-   <section className="operational-section wide" aria-labelledby="acomp-context-title"><div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-context-title">Cuadrilla y seguridad</h3><p>Identifica a la empresa, responsables y referencia SST de la visita.</p></div><div className="metric-chip"><b>{total}</b><span>personas</span></div></div><div className="module-grid">
-    <Field title="Contratista *"><input list="contractors" value={value.contractor||''} onChange={e=>set({contractor:e.target.value})}/><datalist id="contractors">{list(catalog,'contratista').map(c=><option key={c.id} value={c.name}/>)}</datalist></Field>
-    <Field title="Capataz"><input list="foremen" value={value.foreman||''} onChange={e=>set({foreman:e.target.value})}/><datalist id="foremen">{list(catalog,'capataz').map(c=><option key={c.id} value={c.name}/>)}</datalist></Field>
-    <Field title="SST / Orden" hint="Referencia de seguridad u orden asociada."><input value={value.sst||''} onChange={e=>set({sst:e.target.value})} placeholder="Número de SST u orden"/></Field>
-   </div><div className="crew-panel"><div className="crew-panel-head"><b>Composición de cuadrilla</b><span>Total automático: {total}</span></div><div className="crew-grid">{Object.entries(crew).map(([key,count])=><Field title={key.replaceAll('_',' ')} key={key}><input type="number" min="0" max="99" value={count} onChange={e=>set({crew:{...crew,[key]:Math.min(99,Math.max(0,Number(e.target.value)||0))}})}/></Field>)}</div></div></section>
-   <section className="operational-section wide"><div className="operational-section-head"><div className="operational-icon green"><ShieldCheck/></div><div><span className="section-kicker">INTERVALO 01</span><h3>Intervalo de acompañamiento</h3><p>El intervalo se contrasta con otros acompañamientos del supervisor.</p></div><div className="metric-chip"><b>{formatDuration(elapsed)}</b><span>acompañamiento</span></div></div><div className="module-grid timing-grid"><Field title="Inicio"><Time24Input label="Inicio" value={value.start_time||''} onChange={start_time=>set({start_time})}/></Field><Field title="Fin"><Time24Input label="Fin" value={value.end_time||''} onChange={end_time=>set({end_time})}/></Field></div><Field title="Actividad y ubicación *" wide><textarea rows={3} value={value.task_detail||''} onChange={e=>set({task_detail:e.target.value})} placeholder="Actividad observada, ubicación y resultado del acompañamiento"/></Field><Field title="Hallazgos / incidencias" wide><textarea rows={2} value={value.comments||''} onChange={e=>set({comments:e.target.value})} placeholder="Condiciones relevantes, compromisos o medidas adoptadas"/></Field><button type="button" className="btn light backend-pending-action" disabled title="Requiere aprobación de la migración accompaniment_intervals"><Plus size={16}/> Agregar intervalo</button><small className="backend-pending-note">El registro actual persiste un intervalo. Los intervalos múltiples se habilitarán después de aprobar la migración aditiva.</small></section>
+   <section className="operational-section wide acomp-v9" aria-labelledby="acomp-v9-context-title">
+    <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Cabecera del acompañamiento</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div><div className="metric-chip"><b>{total}</b><span>personas</span></div></div>
+    <datalist id="acomp-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
+    <datalist id="acomp-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
+    <datalist id="acomp-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
+    <div className="module-grid acomp-v9-header-grid">
+     <Field title="Contratista *"><input list="acomp-contractors" value={value.contractor||''} onChange={e=>set({contractor:e.target.value})} placeholder="Buscar contratista"/></Field>
+     <Field title="Capataz / responsable *"><input list="acomp-foremen" value={value.foreman||''} onChange={e=>set({foreman:e.target.value})} placeholder="Buscar responsable"/></Field>
+     <Field title="Ubicación base"><input value={data.base} onChange={e=>setData({base:e.target.value})} placeholder="Base de salida de la cuadrilla"/></Field>
+     <Field title="Zona de trabajo"><input value={data.work} onChange={e=>setData({work:e.target.value})} placeholder="Zona o sector de trabajo"/></Field>
+    </div>
+    <div className="module-grid acomp-v9-common-grid">
+     <Field title="Actividad operativa *" hint={activityMatch?'Actividad vinculada al catálogo autorizado.':'Selecciona una actividad activa de tu departamento.'}><input list="acomp-activities" value={data.activity} onChange={e=>{const match=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(e.target.value));setData({activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Buscar actividad operativa"/>{data.activity.trim()&&!activityMatch&&<small className="acomp-v9-warning">Debes seleccionar una actividad válida del catálogo.</small>}</Field>
+     <Field title="SST atendidas" hint="Opcional. Separa los identificadores con coma, punto y coma o salto de línea."><textarea rows={3} value={data.ssts.join('\n')} onChange={e=>setData({ssts:parseSsts(e.target.value)})} placeholder="Ej.: 5040887, 5040888, 5040889"/></Field>
+    </div>
+    {value.id&&!value.accompaniment_data&&<div className="inline-warning"><AlertTriangle size={16}/><span>Este registro fue creado con el formato anterior. Su información histórica se conserva; completa la actividad operativa y revisa los intervalos antes de reenviarlo.</span></div>}
+   </section>
+   <section className="operational-section wide acomp-v9">
+    <div className="operational-section-head"><div className="operational-icon blue"><Users/></div><div><h3>Composición de la cuadrilla</h3><p>Indica una sola vez la cantidad de personas por cargo.</p></div><div className="metric-chip"><b>{total}</b><span>total cuadrilla</span></div></div>
+    <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>
+   </section>
+   <section className="operational-section wide acomp-v9">
+    <div className="operational-section-head"><div className="operational-icon green"><ShieldCheck/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Agrega un intervalo por cada actividad observada. La actividad principal se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>intervalos</span></div></div>
+    <div className="acomp-v9-details">{data.details.map((item,index)=>{
+     const elapsed=acompIntervalMinutes(item);
+     return <article className="journey-card acomp-v9-detail" key={index}>
+      <header><div><span>INTERVALO {String(index+1).padStart(2,'0')}</span><strong>{item.type||'Actividad de campo'}</strong></div><div className="journey-card-tools"><b>{formatDuration(elapsed)}</b><button type="button" aria-label={`Eliminar intervalo ${index+1}`} disabled={data.details.length===1} onClick={()=>setData({details:data.details.filter((_,i)=>i!==index)})}><Trash2 size={16}/></button></div></header>
+      <div className="module-grid acomp-v9-detail-grid">
+       <Field title="Tipo de registro *"><select value={item.type} onChange={e=>changeDetail(index,{type:e.target.value})}>{ACOMP_TYPE_OPTIONS.map(type=><option key={type} value={type}>{type}</option>)}</select></Field>
+       <Field title="Hora de inicio *"><div className="acomp-v9-time"><Time24Input label={`Inicio intervalo ${index+1}`} value={item.start_time||''} onChange={start_time=>changeDetail(index,{start_time})}/><label className="next-day-toggle"><input type="checkbox" checked={Boolean(item.start_next_day)} onChange={e=>changeDetail(index,{start_next_day:e.target.checked})}/>Día siguiente</label></div></Field>
+       <Field title="Hora de fin *"><div className="acomp-v9-time"><Time24Input label={`Fin intervalo ${index+1}`} value={item.end_time||''} onChange={end_time=>changeDetail(index,{end_time})}/><label className="next-day-toggle"><input type="checkbox" checked={Boolean(item.end_next_day)} onChange={e=>changeDetail(index,{end_next_day:e.target.checked})}/>Día siguiente</label></div></Field>
+      </div>
+      <div className="module-grid acomp-v9-description-grid">
+       <Field title="Descripción de la actividad observada *"><textarea rows={3} value={item.description} onChange={e=>changeDetail(index,{description:e.target.value})} placeholder="Describe el trabajo realizado, avances o verificaciones."/></Field>
+       <Field title="Incidencias operativas"><textarea rows={3} value={item.incident} onChange={e=>changeDetail(index,{incident:e.target.value})} placeholder="Novedades, restricciones o hallazgos de campo."/></Field>
+      </div>
+     </article>;
+    })}</div>
+    <button type="button" className="btn light journey-add acomp-v9-add" onClick={()=>setData({details:[...data.details,emptyAcompInterval()]})}><Plus size={16}/> Agregar intervalo</button>
+    <div className="journey-summary acomp-v9-summary"><Clock3 size={18}/><div><b>{data.details.length} intervalos registrados</b><span>Tiempo total documentado: {formatDuration(totalMinutes)} · No se suman estos intervalos al módulo Tareo.</span></div></div>
+   </section>
+   <section className="operational-section wide acomp-v9">
+    <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales</h3><p>Comentarios que aplican a toda la visita, no a un intervalo específico.</p></div></div>
+    <Field title="Observaciones generales del acompañamiento" wide><textarea rows={3} value={value.comments||''} onChange={e=>set({comments:e.target.value})} placeholder="Comentarios generales, compromisos o medidas adoptadas."/></Field>
+   </section>
   </>;
  }
-
  const displacements=salidaDisplacements(value);
  const scoped=(kind:string)=>list(catalog,kind).filter(item=>!item.department_id||item.department_id===value.department_id);
  const contractors=scoped('contratista'),foremen=scoped('capataz');
