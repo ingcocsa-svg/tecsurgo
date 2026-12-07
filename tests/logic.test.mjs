@@ -33,4 +33,17 @@ test('Acompañamiento V9 detecta cruces entre cualquier par de intervalos',()=>{
  assert.match(conflict([visit],overlap),/Cruce/);
  assert.equal(conflict([visit],clear),null);
 });
+test('Acompañamiento V9 compara correctamente intervalos que cruzan medianoche',()=>{
+ const visit={...base,kind:'acompanamiento',accompaniment_data:{details:[
+  {start_time:'23:00',end_time:'01:00',start_next_day:false,end_next_day:true}
+ ]}};
+ const nextDayOverlap={kind:'acompanamiento',owner_id:'u1',work_date:'2026-11-12',accompaniment_data:{details:[
+  {start_time:'00:30',end_time:'01:30',start_next_day:true,end_next_day:true}
+ ]}};
+ const sameClockPreviousDay={...nextDayOverlap,accompaniment_data:{details:[
+  {start_time:'00:30',end_time:'01:30',start_next_day:false,end_next_day:false}
+ ]}};
+ assert.match(conflict([visit],nextDayOverlap),/Cruce/);
+ assert.equal(conflict([visit],sameClockPreviousDay),null);
+});
 test('suggestion inicia en final previo',()=>assert.equal(nextTareoStart([base],'u1','2026-11-12'),'05:30'));
