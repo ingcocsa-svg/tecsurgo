@@ -15,6 +15,7 @@ const persistedDisplacements=(record:Partial<Report>):Displacement[]=>{
  if(record.start_time||record.end_time||record.comments||record.contractor||record.sst||record.task_detail)return [{scheduled_time:'',start_time:record.start_time||'',end_time:record.end_time||'',incidents:record.comments||'',comments:record.comments||'',contractor:record.contractor||'',foreman:record.foreman||'',activity:record.task_detail||'',sst:record.sst||'',status:'REALIZADA'}];
  return [{scheduled_time:'',start_time:'',end_time:'',incidents:''}];
 };
+const localDateISO=()=>{const now=new Date();return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')};
 const addCalendarDay=(date:string)=>{const [year,month,day]=date.split('-').map(Number);return new Date(Date.UTC(year,month-1,day+1)).toISOString().slice(0,10)};
 const futureLocalTime=(date:string,time:string,nextDay:boolean)=>{
  const actualDate=nextDay?addCalendarDay(date):date;
@@ -53,7 +54,7 @@ export function validateOperationalRecord(record:Report,actor:Profile){
    if(status==='REALIZADA'){
     if(!item.start_time||!item.end_time)return `Para REALIZADA completa salida y llegada del desplazamiento ${number}.`;
     if(item.reschedule_at)return `Elimina la reprogramación del desplazamiento ${number} porque figura como REALIZADA.`;
-    if(record.work_date>new Date().toLocaleDateString('en-CA'))return `Una salida REALIZADA no puede tener fecha futura (desplazamiento ${number}).`;
+    if(record.work_date>localDateISO())return `Una salida REALIZADA no puede tener fecha futura (desplazamiento ${number}).`;
     if(futureLocalTime(record.work_date,item.start_time,Boolean(item.start_next_day))||futureLocalTime(record.work_date,item.end_time,Boolean(item.arrival_next_day)))return `Una salida REALIZADA no puede tener horas reales futuras (desplazamiento ${number}).`;
    }else{
     if(!item.status_reason?.trim())return `Completa el motivo del estado en el desplazamiento ${number}.`;
