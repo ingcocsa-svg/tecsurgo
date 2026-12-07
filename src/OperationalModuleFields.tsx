@@ -52,7 +52,7 @@ export default function OperationalModuleFields(props:Props){
  const scoped=(kind:string)=>list(catalog,kind).filter(item=>!item.department_id||item.department_id===value.department_id);
  const contractors=scoped('contratista'),foremen=scoped('capataz');
  const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!item.department_id||item.department_id===value.department_id));
- const elapsed=(item:typeof displacements[number])=>{
+ const salidaElapsed=(item:typeof displacements[number])=>{
   const start=minutes(item.start_time||null),end=minutes(item.end_time||null);
   if(start===null||end===null)return null;
   const total=end+(item.arrival_next_day?1440:0)-start-(item.start_next_day?1440:0);
@@ -61,7 +61,7 @@ export default function OperationalModuleFields(props:Props){
  const updateDisplacements=(items:typeof displacements)=>{
   const normalized=items.map(item=>({...item,incidents:item.comments??item.incidents??''}));
   const first=normalized[0],primary=normalized.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=normalized.find(item=>item.activity?.trim())||first,contractor=normalized.find(item=>item.contractor?.trim())?.contractor||'',sst=normalized.find(item=>item.sst?.trim())?.sst||'';
-  set({displacements:normalized,contractor,foreman:first?.foreman||normalized.find(item=>item.foreman?.trim())?.foreman||'',sst,task_detail:activity?.activity||'',start_time:primary?.start_time||null,end_time:primary?.end_time||null,duration_minutes:primary?elapsed(primary):null,comments:value.journey_comment||null});
+  set({displacements:normalized,contractor,foreman:first?.foreman||normalized.find(item=>item.foreman?.trim())?.foreman||'',sst,task_detail:activity?.activity||'',start_time:primary?.start_time||null,end_time:primary?.end_time||null,duration_minutes:primary?salidaElapsed(primary):null,comments:value.journey_comment||null});
  };
  const changeDisplacement=(index:number,patch:Partial<(typeof displacements)[number]>)=>updateDisplacements(displacements.map((item,i)=>i===index?{...item,...patch}:item));
  const setStatus=(index:number,status:'REALIZADA'|'CANCELADA'|'REPROGRAMADA'|'NO REALIZADA')=>{
@@ -79,7 +79,7 @@ export default function OperationalModuleFields(props:Props){
    <datalist id="salida-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <datalist id="salida-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <div className="journey-cards salida-v9-cards">{displacements.map((item,index)=>{
-    const status=item.status||'REALIZADA',travel=elapsed(item),delay=clockDelta(item.scheduled_time||undefined,item.start_time||undefined,Boolean(item.start_next_day));
+    const status=item.status||'REALIZADA',travel=salidaElapsed(item),delay=clockDelta(item.scheduled_time||undefined,item.start_time||undefined,Boolean(item.start_next_day));
     const showDelay=status==='REALIZADA'&&delay!==null&&delay>0;
     const activityMatch=activities.find(option=>normalize(option.name)===normalize(item.activity||''));
     return <article className="journey-card salida-v9-card" key={index}>
