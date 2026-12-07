@@ -267,10 +267,11 @@ export default function PendingPersonnelReview({user,departments,registration,on
    <p><strong>Código:</strong> {official.personnel_code} · <strong>Rol:</strong> {official.authorized_role==='jefe'?'Jefe de sección':'Supervisor'}</p>
    <p><strong>Departamento:</strong> {departments.find(d=>d.id===official.department_id)?.name||'No seleccionado'}</p>
    <p><strong>Sección:</strong> {selectedSectionName}</p>
+   {!registration?.requested_section_id&&<p className="validation">La solicitud original no indicó sección. Se guardará la sección que seleccionaste ({selectedSectionName}) y quedará auditada. Documenta qué fuente confirmó esa asignación.</p>}
    <p><strong>Ficha:</strong> {mode==='existing'?'Se reutilizará la existente':'Se creará durante la aprobación'}</p>
    <p>Una única transacción de Supabase guardará los cambios, comprobará Google, vinculará la ficha, aprobará el perfil y registrará las auditorías. Si falla, se desharán todos los cambios.</p>
    {needsReason&&<p className="validation">Existen diferencias o correcciones: indica cómo las verificaste.</p>}
-   <label className="field"><span>Motivo o evidencia {needsReason?'(obligatorio)':'(opcional)'}</span><textarea aria-label="Motivo o evidencia" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} placeholder="Ej.: Revisé el padrón y confirmé departamento e identidad con la fuente oficial."/></label>
+   <label className="field"><span>Motivo o evidencia {needsReason?'(obligatorio)':'(opcional)'}</span><textarea aria-label="Motivo o evidencia" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} placeholder={registration?.requested_section_id?"Ej.: Revisé el padrón y confirmé departamento e identidad con la fuente oficial.":"Ej.: La jefatura confirmó la sección REDES mediante el padrón oficial."}/></label>
   </div>}
   <div className="approval-navigation">
    {step>1&&<button type="button" className="btn light" disabled={saving} onClick={()=>{setStep(step===3?2:1);setError('')}}>Anterior</button>}
