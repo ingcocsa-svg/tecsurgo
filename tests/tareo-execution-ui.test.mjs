@@ -46,7 +46,7 @@ test('la verificación periódica consulta solo identidad y perfil propio',async
  assert.ok(start>=0&&light>start&&full>light);assert.match(source.slice(light,full),/setProfile\(real\);setAccessState\('active'\);return/);
  assert.match(source,/loadInFlight\.current/);assert.match(source,/\.abortSignal\(signal\)/);assert.match(source,/canStartAccessCheck\(started,lastAccessCheck\.current,accessRetryAt\.current/);assert.equal((source.match(/load\(true\)/g)||[]).length,1);
  assert.match(source,/select\('id,active,approval_status,role,department_id,section_id,revision'\)/);assert.doesNotMatch(source.slice(light,full),/from\('departments'\)|from\('catalog_items'\)|from\('work_records'\)/);
- assert.match(source,/accessFailures\.current=0;accessRetryAt\.current=0/);assert.match(source,/!invalidSession&&\(checkOnly\|\|profile\)/);
+ assert.match(source,/accessFailures\.current=0;accessRetryAt\.current=0/);assert.match(source,/!invalidSession&&profile/);assert.match(source,/accessState!=='active'\|\|!profile\?\.active/);assert.doesNotMatch(source,/setAccessState\('active'\);setAuthWarning/);
 });
 test('una pantalla planifica varias actividades y completa el mismo registro retroactivo',async()=>{
  const ui=await setup();const {w}=ui;
