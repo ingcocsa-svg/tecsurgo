@@ -18,7 +18,7 @@ const clockDelta=(scheduled:string|undefined,start:string|undefined,nextDay=fals
  const match=scheduled?.match(/([01]\d|2[0-3]):[0-5]\d/),actual=minutes(start||null);
  if(!match||actual===null)return null;
  const expected=minutes(match[0]);if(expected===null)return null;
- let value=actual+(nextDay?1440:0)-expected;if(value>720)value-=1440;if(value<-720)value+=1440;return value;
+ return actual+(nextDay?1440:0)-expected;
 };
 
 export default function OperationalModuleFields(props:Props){
