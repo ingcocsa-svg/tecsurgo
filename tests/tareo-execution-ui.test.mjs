@@ -295,7 +295,7 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   await ui.fill('Observaciones generales','Incidencia general del reporte');
   await ui.click('Enviar a revisión');
   await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.textContent.includes('Contratista de prueba'));assert.ok(row);row.click();
+  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001'));assert.ok(row);row.click();
   await until(()=>w.document.querySelectorAll('.salida-v9-card').length===2);
   const reopened=w.document.querySelectorAll('.salida-v9-card');
   assert.equal(reopened[0].querySelector('select').value,'CANCELADA');
