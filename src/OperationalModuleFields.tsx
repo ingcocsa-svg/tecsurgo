@@ -23,7 +23,7 @@ const clockDelta=(scheduled:string|undefined,start:string|undefined,nextDay=fals
 const ACOMP_TYPE_OPTIONS=['TRABAJO OPERATIVO','CHARLA DE SEGURIDAD','VERIFICACIÓN','TRASLADO','ESPERA','OTROS'] as const;
 const ACOMP_ROLE_FIELDS:Array<[string,string]>=[['capataz','CAPATAZ'],['operario','OPERARIO'],['conductor','CONDUCTOR'],['empalmador','EMPALMADOR'],['conductor_grua','CONDUCTOR DE GRÚA'],['tecnico','TÉCNICO'],['ayudante','AYUDANTE'],['otro','OTRO']];
 const emptyAcompInterval=():AccompanimentInterval=>({type:'TRABAJO OPERATIVO',start_time:'',end_time:'',start_next_day:false,end_next_day:false,description:'',incident:''});
-const parseSsts=(value:string)=>[...new Set(value.split(/[,;\\n]+/).map(item=>item.trim()).filter(Boolean))];
+const parseSsts=(value:string)=>[...new Set(value.split(/[,;\n]+/).map(item=>item.trim()).filter(Boolean))];
 const normalizeAcompData=(value:Partial<Report>):AccompanimentData=>{
  const saved=value.accompaniment_data;
  if(saved&&Array.isArray(saved.details)&&saved.details.length)return {...saved,base:saved.base||'',work:saved.work||'',activity:saved.activity||'',activity_catalog_id:saved.activity_catalog_id??null,activity_department_id:saved.activity_department_id??null,ssts:Array.isArray(saved.ssts)?saved.ssts:[],details:saved.details.map(item=>({...emptyAcompInterval(),...item}))};
@@ -36,7 +36,7 @@ const acompIntervalMinutes=(item:AccompanimentInterval)=>{
  const elapsed=end+(item.end_next_day?1440:0)-start-(item.start_next_day?1440:0);
  return elapsed>0?elapsed:null;
 };
-const normalizeAcompCatalog=(value:string)=>value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().replace(/\\s+/g,' ').toLocaleLowerCase('es');
+const normalizeAcompCatalog=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('es');
 
 
 export default function OperationalModuleFields(props:Props){
