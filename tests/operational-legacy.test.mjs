@@ -166,8 +166,9 @@ test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que 
  const salida={...draft(other,B),kind:'salida',contractor:'Contratista local',sst:'SST-LOCAL',task_detail:'Tres frentes operativos',journey_comment:'Observación general del reporte',displacements:movements};
  const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
  assert.deepEqual(saved.displacements,movements);
- assert.equal(saved.journey_comment,'Observación general del reporte');
- assert.equal(saved.comments,'Tráfico ligero');
+ assert.equal(saved.journey_comment,null);
+ assert.equal(saved.comments,'Observación general del reporte');
+ assert.equal(saved.displacements[0].incidents,'Tráfico ligero');
  assert.equal(saved.start_time,'07:35:00');assert.equal(saved.end_time,'08:10:00');
  assert.deepEqual((await owner(db,"select new_data->'displacements' displacements from public.record_audit where record_id=$1 and action='INSERT'",[saved.id])).rows[0].displacements,movements);
  const reopened=(await user(db,other,'select * from public.work_records where id=$1',[saved.id])).rows[0];
