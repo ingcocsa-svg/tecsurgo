@@ -74,7 +74,7 @@ export default function OperationalModuleFields(props:Props){
  return <>
   <section className="operational-section wide salida-v9" aria-labelledby="salida-context-title">
    <div className="operational-section-head"><div className="operational-icon orange"><Truck/></div><div><h3 id="salida-context-title">Desplazamientos de cuadrillas</h3><p>Una sola cabecera para todos los desplazamientos del día.</p></div><div className="metric-chip"><b>{displacements.length}</b><span>desplazamientos</span></div></div>
-   <div className="salida-v9-note"><Truck size={16}/><span>El estado operativo de cada desplazamiento es independiente del estado de revisión del reporte. Puedes guardar un borrador y completarlo después.</span></div>
+   <div className="salida-v9-note"><Truck size={16}/><span>El estado operativo de cada desplazamiento es independiente del estado de revisión del reporte. Puedes guardar un borrador incompleto; para enviarlo se requiere contratista y responsable por desplazamiento, además de al menos un SST en el reporte.</span></div>
    <datalist id="salida-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <datalist id="salida-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <datalist id="salida-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
@@ -85,12 +85,12 @@ export default function OperationalModuleFields(props:Props){
     return <article className="journey-card salida-v9-card" key={index}>
      <header><div><span>DESPLAZAMIENTO {String(index+1).padStart(2,'0')}</span><strong>Detalle de salida</strong></div><div className="journey-card-tools"><b>{status}</b><button type="button" aria-label={`Eliminar desplazamiento ${index+1}`} disabled={displacements.length===1} onClick={()=>updateDisplacements(displacements.filter((_,i)=>i!==index))}><Trash2 size={16}/></button></div></header>
      <div className="salida-primary-grid">
-      <Field title="Contratista *"><input list="salida-contractors" required value={item.contractor||''} onChange={e=>changeDisplacement(index,{contractor:e.target.value})} placeholder="Buscar contratista"/></Field>
-      <Field title="Capataz / responsable *"><input list="salida-foremen" required value={item.foreman||''} onChange={e=>changeDisplacement(index,{foreman:e.target.value})} placeholder="Nombre o SIN CAPATAZ"/></Field>
-      <Field title="SST asociado"><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="Número SST (opcional)"/></Field>
+      <Field title="Contratista *" hint="Obligatorio al enviar el reporte."><input list="salida-contractors" required value={item.contractor||''} onChange={e=>changeDisplacement(index,{contractor:e.target.value})} placeholder="Buscar contratista"/></Field>
+      <Field title="Capataz / responsable *" hint="Obligatorio al enviar; si no corresponde, indica SIN CAPATAZ."><input list="salida-foremen" required value={item.foreman||''} onChange={e=>changeDisplacement(index,{foreman:e.target.value})} placeholder="Nombre o SIN CAPATAZ"/></Field>
+      <Field title="SST asociado" hint="Al menos un desplazamiento debe incluir SST para enviar el reporte."><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="Número SST (opcional)"/></Field>
      </div>
      <div className="salida-activity-grid">
-      <Field title="Actividad operativa"><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id||value.department_id||null})}} placeholder="Buscar actividad (opcional)"/></Field>
+      <Field title="Actividad operativa"><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Buscar actividad (opcional)"/></Field>
       <p className="salida-field-hint">Opcional. Se muestran actividades y servicios activos del catálogo autorizado para tu departamento.</p>
      </div>
      <div className="salida-time-grid">
@@ -107,11 +107,11 @@ export default function OperationalModuleFields(props:Props){
      <Field title="Comentarios del desplazamiento" wide><textarea rows={2} value={item.comments??item.incidents??''} onChange={e=>changeDisplacement(index,{comments:e.target.value,incidents:e.target.value})} placeholder="Observaciones particulares de este desplazamiento"/></Field>
      <div className="salida-metrics"><span>Tiempo de traslado: <b>{formatDuration(travel)}</b></span><span>Retraso frente a lo programado: <b>{delay===null?'—':delay>0?`${delay} min`:'A tiempo'}</b></span></div>
      {status==='REALIZADA'&&travel===0&&<div className="inline-warning"><AlertTriangle size={16}/><span>El tiempo de traslado es cero minutos. Verifica las horas o marca Día siguiente.</span></div>}
-     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}
+     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}{item.activity?.trim()&&!activityMatch&&<small className="salida-catalog-warning">Selecciona una actividad vigente del catálogo de tu departamento o deja el campo vacío</small>}
     </article>;
    })}</div>
    <button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button>
-   <p className="salida-catalog-note">Contratistas y capataces se consultan del catálogo de TECSUR Go. La base de datos actual exige al menos un contratista y un SST para guardar. Al enviar, cada desplazamiento debe tener contratista y capataz/responsable; los SST adicionales son opcionales.</p>
+   <p className="salida-catalog-note">Contratistas y capataces se consultan del catálogo de TECSUR Go. Puedes guardar el borrador con campos pendientes. Al enviar, cada desplazamiento requiere contratista y capataz/responsable, y el reporte debe incluir al menos un SST.</p>
   </section>
   <section className="operational-section wide salida-general-section">
    <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales del reporte</h3><p>Comentarios que aplican a todos los desplazamientos.</p></div></div>
