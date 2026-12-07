@@ -59,6 +59,7 @@ before(async()=>{
  await db.exec('alter function public.prevent_unauthorized_record_change() set schema tareo_private');
  authorizationSourceBefore=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261202110000_work_records_salidas_displacements.sql',import.meta.url),'utf8'));
+ await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261206150000_allow_incomplete_salida_drafts.sql',import.meta.url),'utf8'));
  await db.exec('grant select,insert,update on all tables in schema public to authenticated');
  await owner(db,"insert into public.departments(id,name) values($1,'Área A local'),($2,'Área B local')",[A,B]);
  for(const n of [1,2,3,4])await owner(db,'insert into auth.users values($1,$2,$3)',[id(n),`legado${n}@example.invalid`,{full_name:'Prueba de compatibilidad local'}]);
@@ -142,9 +143,13 @@ test('el inventario operativo de solo lectura funciona sin instalar administraci
  assert.equal((await owner(db,'select 1 as ok')).rows[0].ok,1);
 });
 
-test('Salidas V9 valida estados operativos independientes por desplazamiento',()=>{
- const base={...draft(supervisor),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',displacements:[{scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'',contractor:'Contratista A',foreman:'Capataz A',activity:'Actividad de prueba',sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}]};
- assert.equal(validateOperationalRecord(base,actor(supervisor)),null);
+test('Salidas V9 valida estados, catálogo y departamento por desplazamiento',()=>{
+ const activityCatalog=[{id:'activity-1',kind:'actividad',name:'Actividad de prueba',department_id:A,active:true}];
+ const base={...draft(supervisor),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',displacements:[{scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'',contractor:'Contratista A',foreman:'Capataz A',activity:'Actividad de prueba',activity_catalog_id:'activity-1',activity_department_id:A,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}]};
+ assert.equal(validateOperationalRecord(base,actor(supervisor),activityCatalog),null);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity_catalog_id:null}]},actor(supervisor),activityCatalog),/actividad válida del catálogo/);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity:'Otra actividad'}]},actor(supervisor),activityCatalog),/no coincide con la opción/);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity_department_id:B}]},actor(supervisor),activityCatalog),/Actualiza la actividad/);
  assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],foreman:''}]},actor(supervisor)),/capataz o responsable/);
  assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],status:'CANCELADA',start_time:'',end_time:'',status_reason:''}]},actor(supervisor)),/motivo del estado/);
  assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],status:'REPROGRAMADA',start_time:'',end_time:'',status_reason:'Equipo no disponible',reschedule_at:''}]},actor(supervisor)),/nueva fecha y hora/);
@@ -152,12 +157,25 @@ test('Salidas V9 valida estados operativos independientes por desplazamiento',()
  assert.equal(validateOperationalRecord({...base,displacements:[{...base.displacements[0],start_time:'23:50',end_time:'00:10',start_next_day:false,arrival_next_day:true}]},actor(supervisor)),null);
 });
 
+test('Salidas permite guardar borrador incompleto y conserva texto opcional vacío',async()=>{
+ const draftSalida={...draft(other,B),kind:'salida',status:'borrador',contractor:'',sst:'',task_detail:'',displacements:[{scheduled_time:'',start_time:'08:00',end_time:'',incidents:'',contractor:'',foreman:'',activity:'',sst:'',status:'REALIZADA'}]};
+ const saved=await saveOperationalRecord(clientFor(other),draftSalida,actor(other,'supervisor',B));
+ assert.equal(saved.status,'borrador');
+ assert.equal(saved.contractor,null);
+ assert.equal(saved.sst,null);
+ assert.equal(saved.task_detail,'');
+ assert.equal(saved.displacements[0].start_time,'08:00');
+ assert.match(validateOperationalRecord({...draftSalida,status:'enviado'},actor(other,'supervisor',B)),/contratista y un SST/);
+ await assert.rejects(owner(db,"insert into public.work_records(owner_id,department_id,kind,work_date,status,task_detail,contractor,sst) values($1,$2,'salida',$3,'enviado','',null,null)",[other,B,'2026-11-12']),/required_salida_fields/);
+});
+
 test('Salidas V9 persiste estado, horarios y comentarios independientes por desplazamiento',async()=>{
  const salida={...draft(other,B),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',journey_comment:'Observación general del reporte',displacements:[
-  {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'Incidencia del primer frente',contractor:'Contratista A',foreman:'Capataz A',activity:'Instalación',sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false},
-  {scheduled_time:'09:00',start_time:'',end_time:'',incidents:'',comments:'',contractor:'Contratista B',foreman:'Capataz B',activity:'Inspección',sst:'',status:'CANCELADA',status_reason:'Sin acceso al frente',start_next_day:false,arrival_next_day:false}
+  {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'Incidencia del primer frente',contractor:'Contratista A',foreman:'Capataz A',activity:'Instalación',activity_catalog_id:'activity-1',activity_department_id:B,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false},
+  {scheduled_time:'09:00',start_time:'',end_time:'',incidents:'',comments:'',contractor:'Contratista B',foreman:'Capataz B',activity:'Inspección',activity_catalog_id:'activity-2',activity_department_id:B,sst:'',status:'CANCELADA',status_reason:'Sin acceso al frente',start_next_day:false,arrival_next_day:false}
  ]};
- const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
+ const activityCatalog=[{id:'activity-1',kind:'actividad',name:'Instalación',department_id:B,active:true},{id:'activity-2',kind:'servicio',name:'Inspección',department_id:B,active:true}];
+ const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B),activityCatalog);
  assert.equal(saved.comments,'Observación general del reporte');
  assert.equal(saved.displacements[0].status,'REALIZADA');
  assert.equal(saved.displacements[0].comments,'Incidencia del primer frente');
