@@ -28,7 +28,9 @@ begin
  end if;
  select count(*) into new_count from regexp_matches(source,'\mnew\.displacements\M','gi');
  select count(*) into old_count from regexp_matches(source,'\mold\.displacements\M','gi');
- if source ~* '\m(new|old)\.accompaniment_data\M' or new_count<>1 or old_count<>1 then
+ -- The production guard compares fields for both assistant and jefe roles (2 pairs).
+ -- The local legacy fixture has only the jefe comparison (1 pair); accept either known shape.
+ if source ~* '\m(new|old)\.accompaniment_data\M' or new_count not in (1,2) or old_count not in (1,2) or new_count<>old_count then
   raise exception 'La comparación operativa cambió; revisar manualmente antes de modificar la autorización' using errcode='55000';
  end if;
 end;
