@@ -59,6 +59,7 @@ before(async()=>{
  await db.exec('alter function public.prevent_unauthorized_record_change() set schema tareo_private');
  authorizationSourceBefore=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261202110000_work_records_salidas_displacements.sql',import.meta.url),'utf8'));
+ await db.exec('alter table public.work_records add column journey_comment text');
  await db.exec('grant select,insert,update on all tables in schema public to authenticated');
  await owner(db,"insert into public.departments(id,name) values($1,'Área A local'),($2,'Área B local')",[A,B]);
  for(const n of [1,2,3,4])await owner(db,'insert into auth.users values($1,$2,$3)',[id(n),`legado${n}@example.invalid`,{full_name:'Prueba de compatibilidad local'}]);
@@ -142,6 +143,16 @@ test('el inventario operativo de solo lectura funciona sin instalar administraci
  assert.equal((await owner(db,'select 1 as ok')).rows[0].ok,1);
 });
 
+test('Salidas V9 valida estados operativos independientes por desplazamiento',()=>{
+ const base={...draft(supervisor),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',displacements:[{scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'',contractor:'Contratista A',foreman:'Capataz A',activity:'Actividad de prueba',sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}]};
+ assert.equal(validateOperationalRecord(base,actor(supervisor)),null);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],foreman:''}]},actor(supervisor)),/capataz o responsable/);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],status:'CANCELADA',start_time:'',end_time:'',status_reason:''}]},actor(supervisor)),/motivo del estado/);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],status:'REPROGRAMADA',start_time:'',end_time:'',status_reason:'Equipo no disponible',reschedule_at:''}]},actor(supervisor)),/nueva fecha y hora/);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],start_time:'23:50',end_time:'00:10',start_next_day:false,arrival_next_day:false}]},actor(supervisor)),/Día siguiente/);
+ assert.equal(validateOperationalRecord({...base,displacements:[{...base.displacements[0],start_time:'23:50',end_time:'00:10',start_next_day:false,arrival_next_day:true}]},actor(supervisor)),null);
+});
+
 test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que un jefe altere los ajenos',async()=>{
  const authorization=(await owner(db,"select n.nspname,p.prosrc from pg_trigger t join pg_proc p on p.oid=t.tgfoid join pg_namespace n on n.oid=p.pronamespace where t.tgrelid='public.work_records'::regclass and t.tgname='record_write_authorization'")).rows[0];
  assert.equal(authorization.nspname,'tareo_private');
@@ -152,9 +163,11 @@ test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que 
   {scheduled_time:'10:00',start_time:'10:00',end_time:'10:45',incidents:''},
   {scheduled_time:'13:15',start_time:'13:25',end_time:'14:05',incidents:'Acceso reprogramado'},
  ];
- const salida={...draft(other,B),kind:'salida',contractor:'Contratista local',sst:'SST-LOCAL',task_detail:'Tres frentes operativos',displacements:movements};
+ const salida={...draft(other,B),kind:'salida',contractor:'Contratista local',sst:'SST-LOCAL',task_detail:'Tres frentes operativos',journey_comment:'Observación general del reporte',displacements:movements};
  const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
  assert.deepEqual(saved.displacements,movements);
+ assert.equal(saved.journey_comment,'Observación general del reporte');
+ assert.equal(saved.comments,'Tráfico ligero');
  assert.equal(saved.start_time,'07:35:00');assert.equal(saved.end_time,'08:10:00');
  assert.deepEqual((await owner(db,"select new_data->'displacements' displacements from public.record_audit where record_id=$1 and action='INSERT'",[saved.id])).rows[0].displacements,movements);
  const reopened=(await user(db,other,'select * from public.work_records where id=$1',[saved.id])).rows[0];
