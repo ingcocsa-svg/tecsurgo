@@ -111,7 +111,7 @@ export default function OperationalModuleFields(props:Props){
     </article>;
    })}</div>
    <button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button>
-   <p className="salida-catalog-note">Contratistas y capataces se consultan del catálogo de TECSUR Go. La base de datos actual todavía exige al menos un SST en el reporte; los demás desplazamientos pueden dejarlo vacío.</p>
+   <p className="salida-catalog-note">Contratistas y capataces se consultan del catálogo de TECSUR Go. La base de datos actual exige al menos un contratista y un SST para guardar. Al enviar, cada desplazamiento debe tener contratista y capataz/responsable; los SST adicionales son opcionales.</p>
   </section>
   <section className="operational-section wide salida-general-section">
    <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales del reporte</h3><p>Comentarios que aplican a todos los desplazamientos.</p></div></div>
