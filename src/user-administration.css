@@ -22,3 +22,17 @@
 .user-personnel-editor .personnel-form>.hint{grid-column:1/-1;margin:0}
 .user-personnel-editor .personnel-form>.btn{grid-column:1/-1;min-height:44px}
 @media(max-width:760px){.user-personnel-editor .personnel-form{grid-template-columns:1fr}.user-personnel-heading{flex-direction:column}.user-personnel-editor .personnel-form h3,.user-personnel-editor .personnel-form>.hint,.user-personnel-editor .personnel-form>.btn{grid-column:1}}
+
+.account-transfer-panel{display:grid;gap:10px;padding:15px;border:1px solid #e7c98d;border-radius:12px;background:#fffaf0;color:#354c5b}
+.account-transfer-panel h3{margin:0;font-size:15px;color:#7c5416}
+.account-transfer-panel>p{margin:0;font-size:12px;line-height:1.55}
+.account-transfer-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;padding:10px;border:1px solid #eee0c5;border-radius:9px;background:#fff}
+.account-transfer-summary p{margin:0;font-size:12px;overflow-wrap:anywhere}
+.account-transfer-fields{display:grid;gap:10px}
+.account-transfer-fields label{display:grid;gap:5px;font-size:12px;font-weight:600}
+.account-transfer-fields input,.account-transfer-fields textarea{width:100%;min-width:0;padding:10px;border:1px solid #d8c9aa;border-radius:8px;background:#fff;font:inherit}
+.account-transfer-fields textarea{min-height:76px;resize:vertical}
+.account-transfer-fields .personnel-check{display:flex;align-items:flex-start;gap:8px;font-weight:400;line-height:1.5}
+.account-transfer-fields .personnel-check input{width:auto;margin-top:3px}
+.account-transfer-fields>.btn{justify-self:start;min-height:42px}
+@media(max-width:760px){.account-transfer-summary{grid-template-columns:1fr}.account-transfer-fields>.btn{width:100%}}
