@@ -81,6 +81,14 @@ before(async()=>{
 });
 after(async()=>{await db.close()});
 
+test('Acompañamiento V9 guarda y confirma los detalles JSON en work_records',async()=>{
+ const client=clientFor(supervisor);
+ const saved=await saveOperationalRecord(client,validAcomp,actor(supervisor),acompCatalog);
+ assert.deepEqual(saved.accompaniment_data,validAcomp.accompaniment_data);
+ assert.deepEqual(client.calls,['insert','read']);
+});
+
+
 test('el esquema original permite crear y releer un tareo de administrador sin departamento ni RPC',async()=>{
  assert.equal((await owner(db,"select exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='revision') present")).rows[0].present,false);
  assert.equal((await owner(db,"select to_regprocedure('public.admin_manage_user(uuid,text,text,uuid,text,bigint,text,text)') is null absent")).rows[0].absent,true);
