@@ -30,7 +30,7 @@ test('Acompañamiento V9 valida cabecera, cuadrilla y varios intervalos',()=>{
  assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,details:[validAcomp.accompaniment_data.details[0],{...validAcomp.accompaniment_data.details[1],start_time:'09:30'}]}},actor(supervisor),acompCatalog),/superponen/);
  assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,activity_catalog_id:null}},actor(supervisor),acompCatalog),/catálogo/);
  assert.match(validateOperationalRecord({...validAcomp,crew:{capataz:0,operario:0}},actor(supervisor),acompCatalog),/composición/);
- assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,details:[{...validAcomp.accompaniment_data.details[0],start_time:'00:00',end_time:'23:59'},{...validAcomp.accompaniment_data.details[1],start_time:'23:59',end_time:'23:59'}]}},actor(supervisor),acompCatalog),/superponen|duración acumulada/);
+ assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,details:[{...validAcomp.accompaniment_data.details[0],start_time:'00:00',end_time:'23:59',start_next_day:false,end_next_day:false},{...validAcomp.accompaniment_data.details[1],start_time:'00:00',end_time:'00:01',start_next_day:true,end_next_day:true}]}},actor(supervisor),acompCatalog),/superponen|duración acumulada/);
 });
 test('Acompañamiento permite guardar borradores incompletos',()=>{
  const incomplete={...draft(supervisor,A),kind:'acompanamiento',status:'borrador',task_detail:'',contractor:'',foreman:'',accompaniment_data:{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:[],details:[]}};
