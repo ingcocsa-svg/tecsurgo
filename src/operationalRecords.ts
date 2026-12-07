@@ -15,12 +15,15 @@ const persistedDisplacements=(record:Partial<Report>):Displacement[]=>{
  if(record.start_time||record.end_time||record.comments||record.contractor||record.sst||record.task_detail)return [{scheduled_time:'',start_time:record.start_time||'',end_time:record.end_time||'',incidents:record.comments||'',comments:record.comments||'',contractor:record.contractor||'',foreman:record.foreman||'',activity:record.task_detail||'',sst:record.sst||'',status:'REALIZADA'}];
  return [{scheduled_time:'',start_time:'',end_time:'',incidents:''}];
 };
-const localDateISO=()=>{const now=new Date();return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')};
+const localDateISO=()=>{
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const part=(type:Intl.DateTimeFormatPartTypes)=>parts.find(item=>item.type===type)?.value||'';
+ return `${part('year')}-${part('month')}-${part('day')}`;
+};
 const addCalendarDay=(date:string)=>{const [year,month,day]=date.split('-').map(Number);return new Date(Date.UTC(year,month-1,day+1)).toISOString().slice(0,10)};
 const futureLocalTime=(date:string,time:string,nextDay:boolean)=>{
  const actualDate=nextDay?addCalendarDay(date):date;
- const [year,month,day]=actualDate.split('-').map(Number),[hour,minute]=time.split(':').map(Number);
- return new Date(year,month-1,day,hour,minute).getTime()>Date.now();
+ return Date.parse(`${actualDate}T${time}:00-05:00`)>Date.now();
 };
 
 export function validateOperationalRecord(record:Report,actor:Profile){
