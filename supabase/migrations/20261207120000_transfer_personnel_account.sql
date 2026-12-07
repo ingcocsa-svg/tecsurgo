@@ -29,6 +29,7 @@ declare
  request_id uuid;
  verified_email text;
  official_name text;
+ old_personnel_code text;
  clean_dni text:=nullif(btrim(coalesce(p_dni,'')),'');
  clean_code text:=upper(btrim(coalesce(p_personnel_code,'')));
  has_history boolean:=false;
@@ -84,8 +85,7 @@ begin
  end if;
  if old_profile.role is distinct from person.authorized_role
     or old_profile.department_id is distinct from person.department_id
-    or old_profile.section_id is distinct from person.section_id
-    or old_profile.full_name is distinct from btrim(person.given_names||' '||person.paternal_surname||' '||coalesce(person.maternal_surname,'')) then
+    or old_profile.section_id is distinct from person.section_id then
   raise exception 'La cuenta anterior no coincide con su ficha oficial; corrige el padrón antes de transferir' using errcode='22023';
  end if;
  if exists(select 1 from public.profiles where dni=clean_dni and id not in (old_profile.id,new_profile.id)) then
@@ -142,6 +142,7 @@ begin
  end if;
 
  official_name:=btrim(person.given_names||' '||person.paternal_surname||' '||coalesce(person.maternal_surname,''));
+ old_personnel_code:=person.personnel_code;
  perform set_config('tareo360.approval_reason',btrim(p_reason),true);
 
  -- Free the unique DNI before assigning it to the replacement profile.
@@ -180,7 +181,7 @@ begin
  values(person.id,request_id,new_profile.id,actor_id,'attach',jsonb_build_object(
   'operation','account_transfer','from_auth_user_id',old_profile.id,'from_email',old_profile.email,
   'to_auth_user_id',new_profile.id,'to_email',verified_email,'dni',clean_dni,
-  'personnel_code_before',person.personnel_code,'personnel_code_after',clean_code,'reason',btrim(p_reason)
+  'personnel_code_before',old_personnel_code,'personnel_code_after',clean_code,'reason',btrim(p_reason)
  ));
 
  select * into new_profile from public.profiles where id=new_profile.id;
