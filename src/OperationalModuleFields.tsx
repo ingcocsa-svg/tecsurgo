@@ -60,8 +60,8 @@ export default function OperationalModuleFields(props:Props){
  };
  const updateDisplacements=(items:typeof displacements)=>{
   const normalized=items.map(item=>({...item,incidents:item.comments??item.incidents??''}));
-  const first=normalized[0],contractor=normalized.find(item=>item.contractor?.trim())?.contractor||'',sst=normalized.find(item=>item.sst?.trim())?.sst||'';
-  set({displacements:normalized,contractor,foreman:first?.foreman||'',sst,task_detail:first?.activity||'',start_time:first?.start_time||null,end_time:first?.end_time||null,duration_minutes:first?elapsed(first):null,comments:first?.comments||first?.incidents||null});
+  const first=normalized[0],primary=normalized.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=normalized.find(item=>item.activity?.trim())||first,contractor=normalized.find(item=>item.contractor?.trim())?.contractor||'',sst=normalized.find(item=>item.sst?.trim())?.sst||'';
+  set({displacements:normalized,contractor,foreman:first?.foreman||normalized.find(item=>item.foreman?.trim())?.foreman||'',sst,task_detail:activity?.activity||'',start_time:primary?.start_time||null,end_time:primary?.end_time||null,duration_minutes:primary?elapsed(primary):null,comments:first?.comments||first?.incidents||null});
  };
  const changeDisplacement=(index:number,patch:Partial<(typeof displacements)[number]>)=>updateDisplacements(displacements.map((item,i)=>i===index?{...item,...patch}:item));
  const setStatus=(index:number,status:'REALIZADA'|'CANCELADA'|'REPROGRAMADA'|'NO REALIZADA')=>{
