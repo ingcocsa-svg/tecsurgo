@@ -71,3 +71,30 @@
 .version-update-card .version-update-safe{padding:11px 12px;border-radius:10px;background:#f2f6fb;color:#3d5874;font-size:12px}
 .version-update-card .btn{margin-top:8px}
 @media(max-width:520px){.version-update-card{padding:22px;border-radius:15px}.version-update-card h2{font-size:20px}}
+
+/* Salidas V9: varios desplazamientos independientes dentro de un solo reporte. */
+.salida-v9-note{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;margin-bottom:14px;border:1px solid #d9e7fb;border-radius:9px;background:#eff6ff;color:#315b91;font-size:10px;line-height:1.5}
+.salida-v9-note svg{flex:none;margin-top:1px}
+.salida-v9-cards{gap:13px}
+.salida-v9-card{padding:15px}
+.salida-v9-card>header{align-items:center}
+.salida-primary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.salida-activity-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:end;gap:11px;margin-top:12px}
+.salida-field-hint{margin:0 0 8px;color:#8190a5;font-size:9px;line-height:1.45}
+.salida-time-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-top:12px}
+.salida-time-control{display:flex;flex-direction:column;gap:7px;min-width:0}
+.salida-time-control>label:first-child{min-width:0}
+.salida-next-day{display:flex;align-items:center;gap:6px;min-height:24px;color:#64748b;font-size:10px;font-weight:600}
+.salida-next-day input{width:15px;height:15px;min-height:15px;accent-color:#2563eb}
+.salida-conditional-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:12px}
+.salida-metrics{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:12px;padding:10px 12px;border-radius:9px;background:#f7f9fc;color:#64748b;font-size:10px}
+.salida-metrics b{color:#17365d}
+.salida-catalog-match{display:block;margin-top:8px;color:#0f766e;font-size:9px}
+.salida-catalog-note{margin:12px 0 0;color:#64748b;font-size:9px;line-height:1.5}
+.salida-general-section .field{margin-top:3px}
+.salida-review-comment{display:flex;flex-direction:column;gap:5px;margin:12px 0;padding:12px 14px;border:1px solid #fed7aa;border-radius:10px;background:#fff7ed;color:#92400e;font-size:11px}
+.salida-review-comment span{line-height:1.5}
+@media(max-width:900px){.salida-primary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.salida-time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.salida-primary-grid,.salida-activity-grid,.salida-time-grid,.salida-conditional-grid{grid-template-columns:minmax(0,1fr)}.salida-field-hint{margin:0}.salida-v9-card{padding:12px}.salida-metrics{flex-direction:column;gap:5px}.salida-time-control{align-items:stretch}}
+
+.salida-catalog-warning{display:block;margin-top:8px;color:#b45309;font-size:9px;line-height:1.45}

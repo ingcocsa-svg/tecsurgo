@@ -265,3 +265,44 @@ test('no muestra advertencia al salir de un formulario sin cambios',async()=>{
   assert.equal(w.document.querySelector('.page-head h1')?.textContent,'Reportes');
  }finally{ui.close()}
 });
+
+test('Salidas usa el formulario V9 con varios desplazamientos y estados independientes',async()=>{
+ const ui=await setup();const {w}=ui;
+ const set=(el,value)=>{
+  assert.ok(el);
+  const proto=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:el.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);
+  el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));
+ };
+ try{
+  const filter=w.document.querySelector('.date-wrap input');set(filter,'2025-03-01');filter.dispatchEvent(new w.Event('change',{bubbles:true}));await pause();
+  const nav=[...w.document.querySelectorAll('.nav-link')].find(button=>button.textContent.includes('Salidas'));assert.ok(nav);nav.click();
+  await until(()=>w.document.querySelector('.page-head h1')?.textContent==='Salidas');
+  const create=[...w.document.querySelectorAll('.head-tools button')].find(button=>button.textContent.includes('Nuevo'));assert.ok(create);create.click();
+  await until(()=>w.document.querySelector('.salida-v9-card'));
+  await ui.fill('Fecha','2025-03-01');
+  await ui.fill('Contratista *','Contratista de prueba');
+  await ui.fill('Capataz / responsable *','SIN CAPATAZ');
+  await ui.fill('SST asociado','SST-001');
+  await ui.fill('Estado operativo','CANCELADA');
+  await ui.fill('Motivo del estado *','No hubo acceso al frente');
+  await ui.click('Agregar desplazamiento');
+  const cards=w.document.querySelectorAll('.salida-v9-card');assert.equal(cards.length,2);
+  set(cards[1].querySelector('[list="salida-contractors"]'),'Contratista de prueba');
+  set(cards[1].querySelector('[list="salida-foremen"]'),'Capataz de prueba');
+  set(cards[1].querySelector('[aria-label="Salida real 2"]'),'08:00');
+  set(cards[1].querySelector('[aria-label="Llegada real 2"]'),'08:40');
+  await ui.fill('Observaciones generales','Incidencia general del reporte');
+  await ui.click('Enviar a revisión');
+  await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001'));assert.ok(row);row.click();
+  await until(()=>w.document.querySelectorAll('.salida-v9-card').length===2);
+  const reopened=w.document.querySelectorAll('.salida-v9-card');
+  assert.equal(reopened[0].querySelector('select').value,'CANCELADA');
+  assert.equal(reopened[1].querySelector('select').value,'REALIZADA');
+  assert.equal(reopened[1].querySelector('[aria-label="Salida real 2"]').value,'08:00');
+  assert.equal(reopened[1].querySelector('[aria-label="Llegada real 2"]').value,'08:40');
+  assert.equal([...w.document.querySelectorAll('textarea')].find(area=>area.value==='Incidencia general del reporte')?.value,'Incidencia general del reporte');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
