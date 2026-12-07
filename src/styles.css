@@ -178,3 +178,4 @@
 .acomp-v9-summary span{font-size:10px;color:#6b858b;line-height:1.45}
 @media(max-width:900px){.acomp-v9-detail-grid{grid-template-columns:1fr 1fr}.acomp-v9-crew .crew-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.acomp-v9{padding:13px}.acomp-v9-header-grid,.acomp-v9-common-grid,.acomp-v9-detail-grid,.acomp-v9-description-grid{grid-template-columns:1fr}.acomp-v9-crew .crew-grid{grid-template-columns:1fr 1fr}.acomp-v9-detail{padding:12px}.acomp-v9-detail>header{align-items:flex-start}.acomp-v9-time{max-width:100%}}
+\n.acomp-v9-note{display:block;margin-top:8px;color:#8190a5;font-size:9px;line-height:1.4}\n
