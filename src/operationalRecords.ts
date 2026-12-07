@@ -100,15 +100,16 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
  const {data:read,error:readError}=await client.from('work_records').select('*').eq('id',written.id).single();
  if(readError||!read)throw new Error(`Supabase aceptó el registro ${written.id}, pero no se pudo confirmar su lectura. Actualiza la consulta antes de volver a guardar.`);
  const savedDisplacements=Array.isArray(read.displacements)?read.displacements as Displacement[]:[];
+ const expectedDisplacements=record.kind==='salida'?record.displacements||[]:[];
  const displacementKeys=['contractor','foreman','activity','activity_catalog_id','activity_department_id','sst','status','status_reason','delay_reason','reschedule_at','scheduled_time','start_time','end_time','incidents','comments'] as const;
  const displacementMismatch=record.kind==='salida'&&(
-  savedDisplacements.length!==(payload.displacements as Displacement[]).length||
-  (payload.displacements as Displacement[]).some((item,index)=>{
+  savedDisplacements.length!==expectedDisplacements.length||
+  expectedDisplacements.some((item,index)=>{
    const saved=savedDisplacements[index];if(!saved)return true;
    return displacementKeys.some(key=>String(saved[key]??'')!==String(item[key]??''))||
     Boolean(saved.start_next_day)!==Boolean(item.start_next_day)||Boolean(saved.arrival_next_day)!==Boolean(item.arrival_next_day);
   })
  );
- if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||(record.kind==='salida'&&(read.journey_comment||null)!==(payload.journey_comment||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
+ if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||(record.kind==='salida'&&(read.journey_comment||null)!==(record.journey_comment||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
  return read as Report;
 }
