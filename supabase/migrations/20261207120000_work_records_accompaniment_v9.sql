@@ -47,6 +47,52 @@ begin
 end;
 $constraint$;
 
+do $contract$
+declare definition text;
+begin
+ select pg_get_constraintdef(oid) into definition
+ from pg_constraint
+ where conrelid='public.work_records'::regclass
+  and conname='required_acomp_contract' and contype='c';
+ if definition is null then
+  raise exception 'No se encontró required_acomp_contract; revisar el esquema antes de modificarlo' using errcode='55000';
+ end if;
+ if position('status' in lower(definition))>0 then
+  if position('borrador' in lower(definition))=0
+   or position('acompanamiento' in lower(definition))=0
+   or position('contractor' in lower(definition))=0 then
+   raise exception 'required_acomp_contract tiene una definición distinta; revisión manual requerida' using errcode='55000';
+  end if;
+ else
+  if position('acompanamiento' in lower(definition))=0
+   or position('contractor' in lower(definition))=0 then
+   raise exception 'required_acomp_contract no coincide con la regla esperada' using errcode='55000';
+  end if;
+  alter table public.work_records drop constraint required_acomp_contract;
+  alter table public.work_records add constraint required_acomp_contract
+   check(kind<>'acompanamiento' or status='borrador'
+    or nullif(trim(coalesce(contractor,'')),'') is not null);
+ end if;
+end;
+$contract$;
+
+do $contract_postcheck$
+declare definition text;
+begin
+ select pg_get_constraintdef(oid) into definition
+ from pg_constraint
+ where conrelid='public.work_records'::regclass
+  and conname='required_acomp_contract' and contype='c';
+ if definition is null
+  or position('acompanamiento' in lower(definition))=0
+  or position('status' in lower(definition))=0
+  or position('borrador' in lower(definition))=0
+  or position('contractor' in lower(definition))=0 then
+  raise exception 'No se confirmó la regla de borradores incompletos de Acompañamiento' using errcode='55000';
+ end if;
+end;
+$contract_postcheck$;
+
 comment on column public.work_records.accompaniment_data is
  'Datos V9 de Acompañamiento: ubicaciones, actividad principal, SST y detalle cronológico de intervalos.';
 
