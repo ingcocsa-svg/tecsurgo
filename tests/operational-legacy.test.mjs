@@ -169,6 +169,13 @@ test('Salidas permite guardar borrador incompleto y conserva texto opcional vac�
  await assert.rejects(owner(db,"insert into public.work_records(owner_id,department_id,kind,work_date,status,task_detail,contractor,sst) values($1,$2,'salida',$3,'enviado','',null,null)",[other,B,'2026-11-12']),/required_salida_fields/);
 });
 
+test('Salidas permite enviar sin actividad y guarda task_detail como texto vacío',async()=>{
+ const salida={...draft(other,B),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',displacements:[{scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'',contractor:'Contratista A',foreman:'Capataz A',activity:'',activity_catalog_id:null,activity_department_id:null,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}]};
+ const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
+ assert.equal(saved.task_detail,'');
+ assert.equal(saved.displacements[0].activity,'');
+});
+
 test('Salidas V9 persiste estado, horarios y comentarios independientes por desplazamiento',async()=>{
  const salida={...draft(other,B),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',journey_comment:'Observación general del reporte',displacements:[
   {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'Incidencia del primer frente',contractor:'Contratista A',foreman:'Capataz A',activity:'Instalación',activity_catalog_id:'activity-1',activity_department_id:B,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false},
