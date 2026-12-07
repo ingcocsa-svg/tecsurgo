@@ -83,7 +83,6 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
  if(record.kind==='acompanamiento'&&record.status!=='borrador'){
   const data=record.accompaniment_data;
   if(!record.contractor?.trim())return 'Selecciona el contratista de la cuadrilla.';
-  if(catalog&&!record.id&&!catalog.some(item=>item.kind==='contratista'&&item.active&&normalizeCatalogName(item.name)===normalizeCatalogName(record.contractor||'')&&(!item.department_id||item.department_id===record.department_id)))return 'Selecciona un contratista activo del catálogo de tu departamento.';
   if(!record.foreman?.trim())return 'Indica el capataz o responsable de la cuadrilla.';
   if(!data?.activity?.trim())return 'Selecciona una actividad operativa para el acompañamiento.';
   if(!data.activity_catalog_id)return 'Selecciona una actividad válida del catálogo del departamento.';
@@ -143,7 +142,7 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
  const problem=validateOperationalRecord(record,actor,catalog);if(problem)throw new Error(problem);
  const payload={owner_id:record.owner_id,department_id:record.department_id,kind:record.kind,work_date:record.work_date,status:record.status,
   shift:record.shift||null,unit_name:record.unit_name||null,service_name:record.service_name||null,sst:record.sst||null,
-  contractor:record.contractor||null,foreman:record.foreman||null,task_detail:record.task_detail?.trim()??'',parameter:record.parameter||null,
+  contractor:record.contractor?.trim()||null,foreman:record.foreman||null,task_detail:record.task_detail?.trim()??'',parameter:record.parameter||null,
   start_time:record.start_time||null,end_time:record.end_time||null,duration_minutes:record.duration_minutes??null,comments:record.comments||null,crew:record.crew??{},...(record.kind==='salida'?{displacements:record.displacements??[]}:{}),...(record.kind==='acompanamiento'?{accompaniment_data:record.accompaniment_data??{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:[],details:[],incidents:[]} as AccompanimentData}:{})};
  // UPDATE must not run the legacy BEFORE INSERT ownership trigger (UPSERT did).
  const write=record.id?client.from('work_records').update(payload).eq('id',record.id):client.from('work_records').insert(payload);
