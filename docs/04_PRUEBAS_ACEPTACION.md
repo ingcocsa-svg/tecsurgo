@@ -19,6 +19,13 @@ Estado inicial: **pendiente de ejecución real**. Marcar cada caso con fecha, ev
 - [ ] Dos usuarios simultáneos no pueden guardar intervalos superpuestos en la misma jornada (exclusión SQL).
 - [ ] Salida requiere SST, contratista y capataz o selección expresa «Sin capataz».
 - [ ] Acompañamiento suma 8 cargos y registra SST, contratista, horas e incidencias.
+- [ ] Acompañamiento V9 guarda cabecera, ubicaciones, actividad del catálogo y varias SST.
+- [ ] Acompañamiento V9 suma los 8 cargos y calcula el total de cuadrilla.
+- [ ] Acompañamiento V9 admite varios intervalos, cruces de medianoche y descripción/incidencia por intervalo.
+- [ ] Acompañamiento rechaza intervalos superpuestos y duplicados por supervisor/fecha.
+- [ ] Los borradores incompletos de Acompañamiento se guardan; el envío exige contratista, capataz, actividad, cuadrilla y detalle completo.
+- [ ] Los registros antiguos de Acompañamiento siguen visibles y editables sin perder sus campos históricos.
+- [ ] La exportación incluye una hoja ACOMPANAMIENTO_DETALLE con cada intervalo.
 - [ ] Cierre inesperado del navegador conserva el borrador por usuario y tipo de registro.
 - [ ] Modificaciones quedan con fecha/hora de actualización y auditoría.
 

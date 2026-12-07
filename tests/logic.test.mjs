@@ -19,4 +19,31 @@ test('acompañamientos del mismo supervisor no pueden solaparse',()=>{
  assert.match(conflict([visit],{kind:'acompanamiento',owner_id:'u1',work_date:'2026-11-12',start_time:'09:30',end_time:'11:00'}),/Cruce/);
  assert.equal(conflict([visit],{kind:'acompanamiento',owner_id:'u1',work_date:'2026-11-12',start_time:'10:00',end_time:'11:00'}),null);
 });
+test('Acompañamiento V9 detecta cruces entre cualquier par de intervalos',()=>{
+ const visit={...base,kind:'acompanamiento',accompaniment_data:{details:[
+  {start_time:'08:00',end_time:'09:00',start_next_day:false,end_next_day:false},
+  {start_time:'10:00',end_time:'11:00',start_next_day:false,end_next_day:false}
+ ]}};
+ const overlap={kind:'acompanamiento',owner_id:'u1',work_date:'2026-11-12',accompaniment_data:{details:[
+  {start_time:'10:30',end_time:'11:30',start_next_day:false,end_next_day:false}
+ ]}};
+ const clear={...overlap,accompaniment_data:{details:[
+  {start_time:'11:00',end_time:'12:00',start_next_day:false,end_next_day:false}
+ ]}};
+ assert.match(conflict([visit],overlap),/Cruce/);
+ assert.equal(conflict([visit],clear),null);
+});
+test('Acompañamiento V9 compara correctamente intervalos que cruzan medianoche',()=>{
+ const visit={...base,kind:'acompanamiento',accompaniment_data:{details:[
+  {start_time:'23:00',end_time:'01:00',start_next_day:false,end_next_day:true}
+ ]}};
+ const nextDayOverlap={kind:'acompanamiento',owner_id:'u1',work_date:'2026-11-12',accompaniment_data:{details:[
+  {start_time:'00:30',end_time:'01:30',start_next_day:true,end_next_day:true}
+ ]}};
+ const sameClockPreviousDay={...nextDayOverlap,accompaniment_data:{details:[
+  {start_time:'00:30',end_time:'01:30',start_next_day:false,end_next_day:false}
+ ]}};
+ assert.match(conflict([visit],nextDayOverlap),/Cruce/);
+ assert.equal(conflict([visit],sameClockPreviousDay),null);
+});
 test('suggestion inicia en final previo',()=>assert.equal(nextTareoStart([base],'u1','2026-11-12'),'05:30'));

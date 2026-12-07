@@ -1,8 +1,8 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
-import type {Catalog,Displacement,Profile,Report} from './types';
+import type {AccompanimentData,Catalog,Displacement,Profile,Report} from './types';
 
 const normalizeCatalogName=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleUpperCase('es').trim().replace(/\s+/g,' ');
-const parseClock=(value:string)=>{const match=value.match(/^([01]\d|2[0-3]):([0-5]\d)/);return match?Number(match[1])*60+Number(match[2]):null};
+const parseClock=(value:string)=>{const match=value.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);return match?Number(match[1])*60+Number(match[2]):null};
 const displacementDuration=(item:Displacement)=>{
  const start=parseClock(item.start_time||''),end=parseClock(item.end_time||'');
  if(start===null||end===null)return null;
@@ -24,7 +24,7 @@ const localDateISO=()=>{
 const addCalendarDay=(date:string)=>{const [year,month,day]=date.split('-').map(Number);return new Date(Date.UTC(year,month-1,day+1)).toISOString().slice(0,10)};
 const futureLocalTime=(date:string,time:string,nextDay:boolean)=>{
  const actualDate=nextDay?addCalendarDay(date):date;
- return Date.parse(`${actualDate}T${time}:00-05:00`)>Date.now();
+ return Date.parse(`${actualDate}T${time.slice(0,5)}:00-05:00`)>Date.now();
 };
 
 export function validateOperationalRecord(record:Report,actor:Profile,catalog?:Catalog[]){
@@ -33,7 +33,7 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
  if(actor.role!=='admin'&&(!actor.department_id||record.department_id!==actor.department_id))return 'El registro debe pertenecer a tu departamento actual.';
  if(!record.id&&record.department_id!==actor.department_id)return 'El departamento del registro no coincide con tu perfil.';
  if(!/^\d{4}-\d{2}-\d{2}$/.test(record.work_date)||!Number.isFinite(Date.parse(`${record.work_date}T12:00:00Z`))||new Date(`${record.work_date}T12:00:00Z`).toISOString().slice(0,10)!==record.work_date)return 'Indica una fecha válida.';
- if(!record.task_detail?.trim()&&record.kind!=='salida'&&!(record.kind==='tareo'&&record.status==='borrador'))return 'Escribe el detalle del trabajo realizado.';
+ if(!record.task_detail?.trim()&&record.kind!=='salida'&&record.kind!=='acompanamiento'&&!(record.kind==='tareo'&&record.status==='borrador'))return 'Escribe el detalle del trabajo realizado.';
  if(!['tareo','salida','acompanamiento'].includes(record.kind))return 'Formato de registro no válido.';
  if(!['borrador','enviado','aprobado','observado'].includes(record.status))return 'Estado no válido.';
  if(record.kind==='salida'){
@@ -80,12 +80,46 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
    }
   }
  }
- if(record.kind==='acompanamiento'&&!record.contractor?.trim())return 'El contratista es obligatorio en acompañamiento.';
+ if(record.kind==='acompanamiento'&&record.status!=='borrador'){
+  const data=record.accompaniment_data;
+  if(!record.contractor?.trim())return 'Selecciona el contratista de la cuadrilla.';
+  if(catalog&&!record.id&&!catalog.some(item=>item.kind==='contratista'&&item.active&&normalizeCatalogName(item.name)===normalizeCatalogName(record.contractor||'')&&(!item.department_id||item.department_id===record.department_id)))return 'Selecciona un contratista activo del catálogo de tu departamento.';
+  if(!record.foreman?.trim())return 'Indica el capataz o responsable de la cuadrilla.';
+  if(!data?.activity?.trim())return 'Selecciona una actividad operativa para el acompañamiento.';
+  if(!data.activity_catalog_id)return 'Selecciona una actividad válida del catálogo del departamento.';
+  if(catalog){
+   const selected=catalog.find(item=>item.id===data.activity_catalog_id&&item.active&&['actividad','servicio'].includes(item.kind));
+   if(!selected)return 'La actividad del acompañamiento ya no está activa. Selecciónala nuevamente.';
+   if(normalizeCatalogName(selected.name)!==normalizeCatalogName(data.activity))return 'La actividad no coincide con la opción seleccionada del catálogo.';
+   if(selected.department_id&&selected.department_id!==record.department_id)return 'La actividad no corresponde al departamento del supervisor.';
+   if((data.activity_department_id??null)!==(selected.department_id??null))return 'Actualiza la actividad desde el catálogo autorizado.';
+  }
+  const quantities=Object.values(record.crew||{}).map(Number);
+  if(!quantities.length||quantities.some(value=>!Number.isInteger(value)||value<0)||quantities.reduce((sum,value)=>sum+value,0)<=0)return 'Registra al menos una persona en la composición de la cuadrilla.';
+  const details=Array.isArray(data.details)?data.details:[];
+  if(!details.length)return 'Agrega al menos un intervalo de acompañamiento.';
+  const intervals:Array<{start:number;end:number;index:number}>=[];
+  for(let i=0;i<details.length;i++){
+   const item=details[i],number=i+1;
+   if(!['TRABAJO OPERATIVO','CHARLA DE SEGURIDAD','VERIFICACIÓN','TRASLADO','ESPERA','OTROS'].includes(String(item.type||'').toUpperCase()))return `Selecciona un tipo válido en el intervalo ${number}.`;
+   const start=parseClock(item.start_time||''),end=parseClock(item.end_time||'');
+   if(start===null||end===null)return `Completa la hora de inicio y fin del intervalo ${number}.`;
+   const absoluteStart=start+(item.start_next_day?1440:0),absoluteEnd=end+(item.end_next_day?1440:0);
+   if(absoluteEnd<=absoluteStart)return `El fin debe ser posterior al inicio en el intervalo ${number}. Marca “Día siguiente” cuando corresponda.`;
+   if(!item.description?.trim())return `Completa la descripción de la actividad en el intervalo ${number}.`;
+   if(record.work_date>localDateISO())return 'La fecha del acompañamiento no puede ser futura.';
+   if(futureLocalTime(record.work_date,item.start_time,Boolean(item.start_next_day))||futureLocalTime(record.work_date,item.end_time,Boolean(item.end_next_day)))return `El intervalo ${number} contiene una hora futura.`;
+   intervals.push({start:absoluteStart,end:absoluteEnd,index:i});
+  }
+  intervals.sort((a,b)=>a.start-b.start);
+  for(let i=1;i<intervals.length;i++)if(intervals[i].start<intervals[i-1].end)return `Los intervalos ${intervals[i-1].index+1} y ${intervals[i].index+1} se superponen.`;
+  if(intervals.reduce((sum,item)=>sum+item.end-item.start,0)>1439)return 'La duración acumulada del acompañamiento no puede superar 23 h 59 min.';
+ }
  if(record.kind==='tareo'&&record.execution_version===1){
   for(const value of [record.execution_start,record.execution_end])if(value&&!Number.isFinite(Date.parse(value)))return 'Completa correctamente el horario real.';
   if(record.execution_start&&record.execution_end&&Date.parse(record.execution_end)<=Date.parse(record.execution_start))return 'El fin real debe ser posterior al inicio real.';
   if(['enviado','aprobado'].includes(record.status)&&(!record.execution_start||!record.execution_end))return 'Completa el horario real antes de enviar el registro a revisión.';
- }else if(record.kind!=='salida'){
+ }else if(record.kind!=='salida'&&record.kind!=='acompanamiento'){
   if(Boolean(record.start_time)!==Boolean(record.end_time))return 'Completa inicio y fin, o deja ambos vacíos.';
   for(const value of [record.start_time,record.end_time])if(value&&!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value))return 'Completa correctamente el horario.';
   if(record.start_time&&record.end_time&&record.start_time.slice(0,5)===record.end_time.slice(0,5))return 'El inicio y el fin no pueden ser iguales.';
@@ -96,6 +130,11 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
 
 // Uses only the original operational schema. Authentication and RLS remain on
 // Supabase; no administration RPC, browser cache or simulated persistence.
+function stableJson(value:unknown):string{
+ if(Array.isArray(value))return `[${value.map(stableJson).join(',')}]`;
+ if(value&&typeof value==='object')return `{${Object.keys(value as Record<string,unknown>).sort().map(key=>JSON.stringify(key)+':'+stableJson((value as Record<string,unknown>)[key])).join(',')}}`;
+ return JSON.stringify(value)??'undefined';
+}
 export async function saveOperationalRecord(client:SupabaseClient,record:Report,actor:Profile,catalog?:Catalog[]):Promise<Report>{
  if(record.kind==='salida'){
   const displacements=persistedDisplacements(record),first=displacements[0],primary=displacements.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=displacements.find(item=>item.activity?.trim())||first,contractor=displacements.find(item=>item.contractor?.trim())?.contractor||record.contractor||null,sst=displacements.find(item=>item.sst?.trim())?.sst||record.sst||null;
@@ -105,7 +144,7 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
  const payload={owner_id:record.owner_id,department_id:record.department_id,kind:record.kind,work_date:record.work_date,status:record.status,
   shift:record.shift||null,unit_name:record.unit_name||null,service_name:record.service_name||null,sst:record.sst||null,
   contractor:record.contractor||null,foreman:record.foreman||null,task_detail:record.task_detail?.trim()??'',parameter:record.parameter||null,
-  start_time:record.start_time||null,end_time:record.end_time||null,duration_minutes:record.duration_minutes??null,comments:record.comments||null,crew:record.crew??{},...(record.kind==='salida'?{displacements:record.displacements??[]}:{})};
+  start_time:record.start_time||null,end_time:record.end_time||null,duration_minutes:record.duration_minutes??null,comments:record.comments||null,crew:record.crew??{},...(record.kind==='salida'?{displacements:record.displacements??[]}:{}),...(record.kind==='acompanamiento'?{accompaniment_data:record.accompaniment_data??{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:[],details:[],incidents:[]} as AccompanimentData}:{})};
  // UPDATE must not run the legacy BEFORE INSERT ownership trigger (UPSERT did).
  const write=record.id?client.from('work_records').update(payload).eq('id',record.id):client.from('work_records').insert(payload);
  const {data:written,error:writeError}=await write.select('id').single();
@@ -124,6 +163,7 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
     Boolean(saved.start_next_day)!==Boolean(item.start_next_day)||Boolean(saved.arrival_next_day)!==Boolean(item.arrival_next_day);
   })
  );
- if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||(record.kind==='salida'&&(read.comments||null)!==(payload.comments||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
+ const accompanimentMismatch=record.kind==='acompanamiento'&&stableJson(read.accompaniment_data??{})!==stableJson(payload.accompaniment_data??{});
+ if(read.id!==written.id||read.owner_id!==payload.owner_id||read.department_id!==payload.department_id||read.work_date!==payload.work_date||read.task_detail!==payload.task_detail||displacementMismatch||accompanimentMismatch||(record.kind==='salida'&&(read.comments||null)!==(payload.comments||null)))throw new Error(`La lectura del registro ${written.id} no coincide con lo enviado. Actualiza la consulta antes de volver a guardar.`);
  return read as Report;
 }

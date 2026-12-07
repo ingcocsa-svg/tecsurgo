@@ -23,6 +23,21 @@ test('tareo v1 valida ejecución real y conserva la validación horaria antigua'
  assert.match(validateOperationalRecord({...current,execution_start:'2026-11-12T10:00:00.000Z',execution_end:'2026-11-12T09:00:00.000Z'},actor(supervisor)),/posterior/);
  assert.match(validateOperationalRecord({...draft(supervisor),start_time:'09:00'},actor(supervisor)),/Completa inicio y fin/);
 });
+const acompCatalog=[{id:'activity-1',kind:'actividad',name:'Supervisión de campo',department_id:A,active:true},{id:'contractor-1',kind:'contratista',name:'Contratista A',department_id:A,active:true}];
+const validAcomp={...draft(supervisor,A),kind:'acompanamiento',status:'enviado',contractor:'Contratista A',foreman:'Capataz A',task_detail:'Supervisión de campo',sst:'SST-001',start_time:'08:00',end_time:'12:00',duration_minutes:210,crew:{capataz:1,operario:2,conductor:0,empalmador:0,conductor_grua:0,tecnico:0,ayudante:0,otro:0},accompaniment_data:{base:'Base A',work:'Zona 1',activity:'Supervisión de campo',activity_catalog_id:'activity-1',activity_department_id:A,ssts:['SST-001'],details:[{type:'TRABAJO OPERATIVO',start_time:'08:00',end_time:'10:00',start_next_day:false,end_next_day:false,description:'Supervisión de cuadrilla',incident:''},{type:'VERIFICACIÓN',start_time:'10:30',end_time:'12:00',start_next_day:false,end_next_day:false,description:'Verificación de trabajo',incident:'Sin hallazgos'}],incidents:[]}};
+test('Acompañamiento V9 valida cabecera, cuadrilla y varios intervalos',()=>{
+ assert.equal(validateOperationalRecord(validAcomp,actor(supervisor),acompCatalog),null);
+ assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,details:[validAcomp.accompaniment_data.details[0],{...validAcomp.accompaniment_data.details[1],start_time:'09:30'}]}},actor(supervisor),acompCatalog),/superponen/);
+ assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,activity_catalog_id:null}},actor(supervisor),acompCatalog),/catálogo/);
+ assert.match(validateOperationalRecord({...validAcomp,crew:{capataz:0,operario:0}},actor(supervisor),acompCatalog),/composición/);
+ assert.match(validateOperationalRecord({...validAcomp,task_detail:'',accompaniment_data:{...validAcomp.accompaniment_data,activity:''}},actor(supervisor),acompCatalog),/Selecciona una actividad operativa/);
+ assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,details:[{...validAcomp.accompaniment_data.details[0],start_time:'00:00',end_time:'23:59',start_next_day:false,end_next_day:false},{...validAcomp.accompaniment_data.details[1],start_time:'00:00',end_time:'00:01',start_next_day:true,end_next_day:true}]}},actor(supervisor),acompCatalog),/superponen|duración acumulada/);
+});
+test('Acompañamiento permite guardar borradores incompletos',()=>{
+ const incomplete={...draft(supervisor,A),kind:'acompanamiento',status:'borrador',task_detail:'',contractor:'',foreman:'',accompaniment_data:{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:[],details:[]}};
+ assert.equal(validateOperationalRecord(incomplete,actor(supervisor),acompCatalog),null);
+});
+
 function clientFor(who,{denyRead=false}={}){
  const calls=[];return {calls,from(table){assert.equal(table,'work_records');let method='read',payload=null,target=null;
   const q={insert(value){method='insert';payload=value;return q},update(value){method='update';payload=value;return q},eq(column,value){assert.equal(column,'id');target=value;return q},select(){return q},async single(){
@@ -60,6 +75,11 @@ before(async()=>{
  authorizationSourceBefore=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261202110000_work_records_salidas_displacements.sql',import.meta.url),'utf8'));
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261207023459_allow_incomplete_salida_drafts.sql',import.meta.url),'utf8'));
+ await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261207050000_work_records_accompaniment_v9.sql',import.meta.url),'utf8'));
+ const authorizationSourceAfter=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
+ assert.match(authorizationSourceAfter,/new\.accompaniment_data/);
+ assert.match(authorizationSourceAfter,/old\.accompaniment_data/);
+
  await db.exec('grant select,insert,update on all tables in schema public to authenticated');
  await owner(db,"insert into public.departments(id,name) values($1,'Área A local'),($2,'Área B local')",[A,B]);
  for(const n of [1,2,3,4])await owner(db,'insert into auth.users values($1,$2,$3)',[id(n),`legado${n}@example.invalid`,{full_name:'Prueba de compatibilidad local'}]);
@@ -67,6 +87,22 @@ before(async()=>{
 });
 after(async()=>{await db.close()});
 
+test('Acompañamiento V9 guarda y confirma los detalles JSON en work_records',async()=>{
+ const client=clientFor(supervisor);
+ const saved=await saveOperationalRecord(client,validAcomp,actor(supervisor),acompCatalog);
+ assert.deepEqual(saved.accompaniment_data,validAcomp.accompaniment_data);
+ assert.deepEqual(client.calls,['insert','read']);
+});
+
+
+test('Supabase admite borradores incompletos de Acompañamiento V9',async()=>{
+ const incomplete={...draft(supervisor,A),kind:'acompanamiento',status:'borrador',task_detail:'',contractor:'',foreman:'',crew:{capataz:0,operario:0},accompaniment_data:{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:[],details:[],incidents:[]}};
+ const client=clientFor(supervisor);
+ const saved=await saveOperationalRecord(client,incomplete,actor(supervisor),acompCatalog);
+ assert.equal(saved.status,'borrador');
+ assert.equal(saved.contractor,null);
+ assert.deepEqual(saved.accompaniment_data,incomplete.accompaniment_data);
+});
 test('el esquema original permite crear y releer un tareo de administrador sin departamento ni RPC',async()=>{
  assert.equal((await owner(db,"select exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='revision') present")).rows[0].present,false);
  assert.equal((await owner(db,"select to_regprocedure('public.admin_manage_user(uuid,text,text,uuid,text,bigint,text,text)') is null absent")).rows[0].absent,true);
@@ -194,7 +230,7 @@ test('Salidas V9 persiste estado, horarios y comentarios independientes por desp
 test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que un jefe altere los ajenos',async()=>{
  const authorization=(await owner(db,"select n.nspname,p.prosrc from pg_trigger t join pg_proc p on p.oid=t.tgfoid join pg_namespace n on n.oid=p.pronamespace where t.tgrelid='public.work_records'::regclass and t.tgname='record_write_authorization'")).rows[0];
  assert.equal(authorization.nspname,'tareo_private');
- assert.equal(authorization.prosrc.replaceAll(',new.displacements','').replaceAll(',old.displacements',''),authorizationSourceBefore);
+ assert.equal(authorization.prosrc.replaceAll(',new.displacements,new.accompaniment_data','').replaceAll(',old.displacements,old.accompaniment_data',''),authorizationSourceBefore);
  assert.equal((await owner(db,"select count(*)::int n from pg_constraint where conrelid='public.work_records'::regclass and conname='work_records_displacements_array'")).rows[0].n,1);
  const movements=[
   {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'Tráfico ligero'},
