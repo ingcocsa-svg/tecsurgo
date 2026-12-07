@@ -18,15 +18,17 @@ export function conflict(records:Report[], draft:Partial<Report>):string|null{
 export const emptyCrew=()=>({capataz:1,operario:0,conductor:0,empalmador:0,conductor_grua:0,tecnico:0,ayudante:0,otro:0});
 export const emptyDisplacement=():Displacement=>({scheduled_time:'',start_time:'',end_time:'',incidents:'',contractor:'',foreman:'',activity:'',activity_catalog_id:null,activity_department_id:null,sst:'',status:'REALIZADA',status_reason:'',delay_reason:'',reschedule_at:'',start_next_day:false,arrival_next_day:false,comments:''});
 export function salidaDisplacements(record:Partial<Report>):Displacement[]{
+ const legacyShared=Boolean(Array.isArray(record.displacements)&&record.displacements.length&&record.displacements.every(item=>!item.contractor&&!item.foreman&&!item.activity&&!item.sst));
  const normalize=(item:Partial<Displacement>,index:number):Displacement=>{
   const legacyNextDay=Boolean(item.start_time&&item.end_time&&item.end_time.slice(0,5)<item.start_time.slice(0,5));
+  const shared=legacyShared||index===0;
   return {...emptyDisplacement(),...item,
    scheduled_time:item.scheduled_time||'',start_time:item.start_time||'',end_time:item.end_time||'',
    incidents:item.incidents??item.comments??'',comments:item.comments??item.incidents??'',
-   contractor:item.contractor||(index===0?record.contractor||'':''),
-   foreman:item.foreman||(index===0?record.foreman||'':''),
-   activity:item.activity||(index===0?record.task_detail||'':''),
-   sst:item.sst||(index===0?record.sst||'':''),
+   contractor:item.contractor||(shared?record.contractor||'':''),
+   foreman:item.foreman||(shared?record.foreman||'':''),
+   activity:item.activity||(shared?record.task_detail||'':''),
+   sst:item.sst||(shared?record.sst||'':''),
    status:item.status||'REALIZADA',
    start_next_day:Boolean(item.start_next_day),
    arrival_next_day:item.arrival_next_day===undefined?legacyNextDay:Boolean(item.arrival_next_day)
