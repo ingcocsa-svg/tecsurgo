@@ -166,7 +166,7 @@ test('Salidas permite guardar borrador incompleto y conserva texto opcional vacÃ
  assert.equal(saved.task_detail,'');
  assert.equal(saved.displacements[0].start_time,'08:00');
  assert.match(validateOperationalRecord({...draftSalida,status:'enviado'},actor(other,'supervisor',B)),/contratista y un SST/);
- await assert.rejects(owner(db,"insert into public.work_records(owner_id,department_id,kind,work_date,status,task_detail,contractor,sst) values($1,$2,'salida',$3,'enviado','',null,null)",[other,B,'2026-11-12']),/required_salida_fields/);
+ await assert.rejects(user(db,other,"insert into public.work_records(owner_id,department_id,kind,work_date,status,task_detail,contractor,sst) values($1,$2,'salida',$3,'enviado','',null,null)",[other,B,'2026-11-12']),/required_salida_fields/);
 });
 
 test('Salidas permite enviar sin actividad y guarda task_detail como texto vacÃ­o',async()=>{
