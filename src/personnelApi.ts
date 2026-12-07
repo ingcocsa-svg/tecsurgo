@@ -37,6 +37,24 @@ export async function saveUserPersonnelAtomic(args:{
  return {profile:data.profile as import('./types').Profile,personnel:data.personnel as Personnel,recovered:Boolean(data.recovered),createdPersonnel:Boolean(data.created_personnel)};
 }
 
+export async function transferPersonnelAccount(args:{
+ newUserId:string;newProfileRevision:number;oldUserId:string;oldProfileRevision:number;
+ personnelId:string;personnelRevision:number;registrationRevision:number;dni:string;personnelCode:string;
+ reason:string;identityVerified:boolean;
+}):Promise<{status:'transferred';profile:import('./types').Profile;previous_profile:import('./types').Profile;personnel:Personnel}>{
+ const {data,error}=await client().rpc('admin_transfer_personnel_account',{
+  p_new_auth_user_id:args.newUserId,p_expected_new_profile_revision:args.newProfileRevision,
+  p_old_auth_user_id:args.oldUserId,p_expected_old_profile_revision:args.oldProfileRevision,
+  p_personnel_id:args.personnelId,p_expected_personnel_revision:args.personnelRevision,
+  p_expected_registration_revision:args.registrationRevision,p_dni:args.dni.trim(),
+  p_personnel_code:args.personnelCode.trim().toUpperCase(),p_reason:args.reason.trim(),
+  p_identity_verified:args.identityVerified
+ });
+ if(error)throw new Error(message(error));
+ if(data?.status!=='transferred'||!data.profile||!data.personnel)throw new Error('Supabase no confirmó la transferencia de la ficha.');
+ return data as {status:'transferred';profile:import('./types').Profile;previous_profile:import('./types').Profile;personnel:Personnel};
+}
+
 export async function attachExistingPersonnel(personnelId:string,authUserId:string,reason:string,identityVerified:boolean){const {data,error}=await client().rpc('admin_attach_existing_personnel',{p_personnel_id:personnelId,p_auth_user_id:authUserId,p_reason:reason.trim(),p_identity_verified:identityVerified});if(error)throw new Error(message(error));return data as {status:string}}
 
 /** Aprobación transaccional: conserva RLS, validación de Google y auditorías existentes. */

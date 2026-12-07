@@ -53,3 +53,10 @@ Los perfiles operativos activos anteriores a esta migración siguen funcionando 
 6. Importar primero un lote piloto revisado, comparar conteos, códigos y correos con el Excel fuente, y conciliar manualmente las cuentas operativas existentes. Conservar el archivo fuente y un registro de quién aprobó la importación. Si aparece una discrepancia, detener nuevas vinculaciones y restaurar desde el respaldo o preparar una corrección transaccional; no borrar fichas ni registros históricos de forma improvisada.
 
 Las pruebas de este repositorio usan PostgreSQL en memoria y datos sintéticos. No sustituyen el preflight y la prueba autenticada en Supabase real.
+
+
+## Transferencia administrativa entre cuentas
+
+La RPC `admin_transfer_personnel_account` permite transferir una ficha vinculada a una cuenta Google activa hacia otra cuenta Google verificada que mantiene una solicitud enviada. La operación exige verificación independiente de identidad, DNI coincidente, código laboral válido, departamento y sección iguales a la ficha, revisiones esperadas y motivo auditado. En una sola transacción libera el DNI de la cuenta anterior, la deshabilita, vincula la ficha a la cuenta nueva, actualiza el correo autorizado, aprueba el perfil y registra auditorías de usuario, registro y padrón. No crea ni elimina cuentas Auth.
+
+La transferencia automática **se bloquea** si la cuenta anterior tiene tareos, asignaciones de equipo, reservas o excepciones de cierre. Esos casos requieren una transferencia histórica especializada para no dejar registros operativos asociados a una cuenta deshabilitada. Los códigos de personal pueden corregirse después desde la edición individual de la ficha.

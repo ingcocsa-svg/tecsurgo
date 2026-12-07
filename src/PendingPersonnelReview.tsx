@@ -2,8 +2,8 @@ import {useCallback,useEffect,useState} from 'react';
 import type {Department,Profile} from './types';
 import type {PersonnelInput} from './personnelImport';
 import type {Personnel,PersonnelRequest} from './personnelApi';
-import {approveRegistrationAtomic,listPersonnel,listPersonnelRequests,reviewPersonnelRequest} from './personnelApi';
-import {manageUser} from './userAdminApi';
+import {approveRegistrationAtomic,listPersonnel,listPersonnelRequests,reviewPersonnelRequest,transferPersonnelAccount} from './personnelApi';
+import {listManagedUsers,manageUser} from './userAdminApi';
 import {getRegistrationSections,reviewRegistration} from './registrationApi';
 import type {RegistrationRequest} from './registrationApi';
 
@@ -53,6 +53,8 @@ function differences(r:RegistrationRequest|null,form:PersonnelInput,dni:string){
 export default function PendingPersonnelReview({user,departments,registration,onRegistrationUpdated,onDecision}:Props){
  const [roster,setRoster]=useState<Personnel[]>([]);
  const [requests,setRequests]=useState<PersonnelRequest[]>([]);
+ const [managedProfiles,setManagedProfiles]=useState<Profile[]>([]);
+ const [transferCode,setTransferCode]=useState(''),[transferReason,setTransferReason]=useState(''),[transferConfirmed,setTransferConfirmed]=useState(false),[transferring,setTransferring]=useState(false),[transferError,setTransferError]=useState('');
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
  const [step,setStep]=useState<1|2|3>(1),[query,setQuery]=useState('');
  const [personId,setPersonId]=useState(''),[mode,setMode]=useState<'existing'|'new'>('new');
@@ -61,15 +63,15 @@ export default function PendingPersonnelReview({user,departments,registration,on
  const [reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[availableSections,setAvailableSections]=useState<{id:string;name:string}[]>([]);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const refresh=useCallback(async()=>{
-  const [people,links]=await Promise.all([listPersonnel(),listPersonnelRequests()]);
-  setRoster(people);setRequests(links);
-  return {people,links};
+  const [people,links,profiles]=await Promise.all([listPersonnel(),listPersonnelRequests(),listManagedUsers()]);
+  setRoster(people);setRequests(links);setManagedProfiles(profiles);
+  return {people,links,profiles};
  },[]);
  useEffect(()=>{
   let live=true;setLoading(true);
-  Promise.all([listPersonnel(),listPersonnelRequests()]).then(([people,links])=>{
+  Promise.all([listPersonnel(),listPersonnelRequests(),listManagedUsers()]).then(([people,links,profiles])=>{
    if(!live)return;
-   setRoster(people);setRequests(links);
+   setRoster(people);setRequests(links);setManagedProfiles(profiles);
    const reserved=links.find(x=>x.auth_user_id===user.id&&x.status==='pending');
    const email=(reserved?.google_email||user.email||'').toLowerCase();
    const candidates=people.filter(p=>p.link_status!=='linked'&&!p.auth_user_id);
@@ -86,6 +88,10 @@ export default function PendingPersonnelReview({user,departments,registration,on
  useEffect(()=>{let live=true;setAvailableSections([]);if(form.department_id)getRegistrationSections(form.department_id).then(rows=>{if(live)setAvailableSections(rows)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'No se pudieron consultar las secciones')});return()=>{live=false}},[form.department_id]);
  const request=requests.find(x=>x.auth_user_id===user.id&&x.status==='pending');
  const selected=mode==='existing'?roster.find(p=>p.id===personId):undefined;
+ const dniOwner=registration?.dni?managedProfiles.find(p=>p.id!==user.id&&p.dni===registration.dni):undefined;
+ const linkedPersonnel=dniOwner?roster.find(p=>p.auth_user_id===dniOwner.id&&p.link_status==='linked'):undefined;
+ const transferEligible=Boolean(dniOwner?.active&&dniOwner.approval_status==='approved'&&linkedPersonnel?.employment_status==='active');
+ useEffect(()=>{setTransferCode(linkedPersonnel?.personnel_code||'');setTransferReason('');setTransferConfirmed(false);setTransferError('')},[linkedPersonnel?.id]);
  const official=normalize(form);
  const selectedSectionName=availableSections.find(x=>x.id===form.section_id)?.name||'No seleccionada';
  const requestedSectionName=availableSections.find(x=>x.id===registration?.requested_section_id)?.name||'No disponible';
@@ -124,6 +130,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
   if(saving)return;
   setError('');
   if(!registration||registration.status!=='submitted'){setError('No hay solicitud enviada.');setStep(1);return;}
+  if(dniOwner){setError('Este DNI ya pertenece a otra cuenta. Utiliza la opción Transferir ficha laboral antes de aprobar.');return;}
   if(!confirmed){setError('Confirma la identidad del trabajador.');setStep(2);return;}
   if(checkForm(form,departments,availableSections)){setError(checkForm(form,departments,availableSections)||'Revisa los datos oficiales.');setStep(1);return;}
   if(needsReason&&reason.trim().length<10){setError('Documenta las diferencias o correcciones con al menos 10 caracteres.');return;}
@@ -146,6 +153,26 @@ export default function PendingPersonnelReview({user,departments,registration,on
   }
  }
   finally{setSaving(false);}
+ }
+ async function transferAccount(){
+  if(transferring||saving||!registration||!dniOwner||!linkedPersonnel||!transferEligible)return;
+  setTransferError('');
+  if(!/^\d{8}$/.test(registration.dni||'')){setTransferError('La solicitud no contiene un DNI válido de 8 dígitos.');return;}
+  if(!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(transferCode.trim().toUpperCase())){setTransferError('Indica un código válido de 2 a 32 caracteres.');return;}
+  if(transferReason.trim().length<10){setTransferError('Documenta la verificación con al menos 10 caracteres.');return;}
+  if(!transferConfirmed){setTransferError('Confirma que verificaste la identidad mediante una fuente independiente.');return;}
+  if(!window.confirm('¿Transferir la ficha '+linkedPersonnel.personnel_code+' de '+dniOwner.email+' a '+user.email+', deshabilitando la cuenta anterior y aprobando la nueva?'))return;
+  setTransferring(true);
+  try{
+   await transferPersonnelAccount({
+    newUserId:user.id,newProfileRevision:user.revision??0,oldUserId:dniOwner.id,oldProfileRevision:dniOwner.revision??0,
+    personnelId:linkedPersonnel.id,personnelRevision:linkedPersonnel.revision,registrationRevision:registration.revision,
+    dni:registration.dni||'',personnelCode:transferCode,reason:transferReason,identityVerified:transferConfirmed
+   });
+   setNotice('Ficha transferida y cuenta nueva aprobada. La cuenta anterior quedó deshabilitada y la operación quedó auditada.');
+   try{await onDecision('approve')}catch{setNotice('La transferencia se completó en Supabase. Actualiza Administración para ver el nuevo estado.')}
+  }catch(e){setTransferError(e instanceof Error?e.message:'No se pudo transferir la ficha. No se guardaron cambios parciales.')}
+  finally{setTransferring(false)}
  }
  async function otherAction(action:'observe'|'reject'){
   if(saving)return;
@@ -180,6 +207,24 @@ export default function PendingPersonnelReview({user,departments,registration,on
   {loading&&<p role="status">Consultando Google, padrón y solicitudes…</p>}
   {error&&<p role="alert" className="validation">{error}</p>}
   {notice&&<p role="status" className="success-banner">{notice}</p>}
+  {dniOwner&&<section className="account-transfer-panel" aria-label="Transferir ficha laboral">
+   <h3>El DNI ya está registrado en otra cuenta</h3>
+   <p>El DNI <strong>{registration?.dni}</strong> pertenece a <strong>{dniOwner.email}</strong>. Para evitar un perfil duplicado, puedes transferir su ficha a la cuenta que estás revisando.</p>
+   {linkedPersonnel&&<div className="account-transfer-summary">
+    <p><strong>Ficha actual:</strong> {officialName(linkedPersonnel)}</p>
+    <p><strong>Código actual:</strong> {linkedPersonnel.personnel_code}</p>
+    <p><strong>Cuenta nueva:</strong> {user.email}</p>
+    <p><strong>Estado:</strong> {transferEligible?'Lista para transferir con verificación administrativa':'La cuenta o la ficha no cumple las condiciones de transferencia.'}</p>
+   </div>}
+   {!linkedPersonnel&&<p className="validation">No se encontró una ficha activa vinculada a la cuenta anterior. No se habilitará una transferencia automática.</p>}
+   {transferEligible&&<div className="account-transfer-fields">
+    <label>Nuevo código de personal<input aria-label="Nuevo código de personal para transferencia" value={transferCode} maxLength={32} onChange={e=>setTransferCode(e.target.value.toUpperCase())} disabled={transferring}/></label>
+    <label>Motivo y fuente de verificación<textarea aria-label="Motivo de transferencia de cuenta" value={transferReason} maxLength={500} onChange={e=>setTransferReason(e.target.value)} placeholder="Ej.: RR. HH. confirmó que ambas cuentas pertenecen al mismo trabajador." disabled={transferring}/></label>
+    <label className="personnel-check"><input type="checkbox" checked={transferConfirmed} onChange={e=>setTransferConfirmed(e.target.checked)} disabled={transferring}/> Confirmo que verifiqué por una fuente laboral independiente que ambas cuentas corresponden a la misma persona.</label>
+    {transferError&&<p role="alert" className="validation">{transferError}</p>}
+    <button type="button" className="btn primary" disabled={transferring||saving||loading} onClick={()=>void transferAccount()}>{transferring?'Transfiriendo…':'Transferir ficha y aprobar cuenta'}</button>
+   </div>}
+  </section>}
   <div className="approval-steps" aria-label="Pasos de aprobación">
    {(['1. Datos','2. Identidad','3. Aprobar'] as const).map((title,index)=><div key={title} className={step===index+1?'is-active':step>index+1?'is-done':''}>{title}</div>)}
   </div>
@@ -229,7 +274,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
   <div className="approval-navigation">
    {step>1&&<button type="button" className="btn light" disabled={saving} onClick={()=>{setStep(step===3?2:1);setError('')}}>Anterior</button>}
    {step<3?<button type="button" className="btn primary" disabled={saving||loading} onClick={advance}>Siguiente</button>
-    :<button type="button" className="btn primary" disabled={saving||loading} onClick={()=>void approve()}>{saving?'Aprobando…':'Guardar y aprobar'}</button>}
+    :<button type="button" className="btn primary" disabled={saving||loading||Boolean(dniOwner)} onClick={()=>void approve()}>{dniOwner?'Usa la transferencia de ficha':'Guardar y aprobar'}</button>}
   </div>
   <details className="approval-other-actions"><summary>Otras decisiones</summary><p>Para pedir una corrección o rechazar, escribe el motivo (mínimo 10 caracteres).</p>
    <label className="field"><span>Motivo</span><textarea aria-label="Motivo de observación o rechazo" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} disabled={saving}/></label>
