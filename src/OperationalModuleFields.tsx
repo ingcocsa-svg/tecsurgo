@@ -49,15 +49,75 @@ export default function OperationalModuleFields(props:Props){
  }
 
  const displacements=salidaDisplacements(value);
- const updateDisplacements=(items:typeof displacements)=>{const first=items[0];set({displacements:items,start_time:first?.start_time||null,end_time:first?.end_time||null,duration_minutes:first?duration(first.start_time,first.end_time):null,comments:first?.incidents||null})};
+ const scoped=(kind:string)=>list(catalog,kind).filter(item=>!item.department_id||item.department_id===value.department_id);
+ const contractors=scoped('contratista'),foremen=scoped('capataz');
+ const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!item.department_id||item.department_id===value.department_id));
+ const elapsed=(item:typeof displacements[number])=>{
+  const start=minutes(item.start_time||null),end=minutes(item.end_time||null);
+  if(start===null||end===null)return null;
+  const total=end+(item.arrival_next_day?1440:0)-start-(item.start_next_day?1440:0);
+  return total>=0?total:null;
+ };
+ const updateDisplacements=(items:typeof displacements)=>{
+  const normalized=items.map(item=>({...item,incidents:item.comments??item.incidents??''}));
+  const first=normalized[0],contractor=normalized.find(item=>item.contractor?.trim())?.contractor||'',sst=normalized.find(item=>item.sst?.trim())?.sst||'';
+  set({displacements:normalized,contractor,foreman:first?.foreman||'',sst,task_detail:first?.activity||'',start_time:first?.start_time||null,end_time:first?.end_time||null,duration_minutes:first?elapsed(first):null,comments:first?.comments||first?.incidents||null});
+ };
  const changeDisplacement=(index:number,patch:Partial<(typeof displacements)[number]>)=>updateDisplacements(displacements.map((item,i)=>i===index?{...item,...patch}:item));
- const firstDelay=clockDelta(displacements[0]?.scheduled_time||undefined,displacements[0]?.start_time||undefined);
+ const setStatus=(index:number,status:'REALIZADA'|'CANCELADA'|'REPROGRAMADA'|'NO REALIZADA')=>{
+  const patch:Partial<(typeof displacements)[number]>={status};
+  if(status==='REALIZADA'){patch.status_reason='';patch.reschedule_at='';}
+  else{patch.start_time='';patch.end_time='';patch.start_next_day=false;patch.arrival_next_day=false;patch.delay_reason='';if(status!=='REPROGRAMADA')patch.reschedule_at='';}
+  changeDisplacement(index,patch);
+ };
+ const normalize=(text:string)=>text.trim().toLocaleLowerCase('es');
  return <>
-  <section className="operational-section wide" aria-labelledby="salida-context-title"><div className="operational-section-head"><div className="operational-icon orange"><Truck/></div><div><h3 id="salida-context-title">Cuadrilla y desplazamiento</h3><p>Registra responsables, orden y actividad vinculada a la salida.</p></div>{firstDelay!==null&&<div className={'metric-chip '+(firstDelay>0?'warning':'good')}><b>{firstDelay>0?`+${firstDelay} min`:firstDelay<0?`${firstDelay} min`:'A tiempo'}</b><span>primer desplazamiento</span></div>}</div><div className="module-grid">
-   <Field title="Contratista *"><input list="contractors" value={value.contractor||''} onChange={e=>set({contractor:e.target.value})}/><datalist id="contractors">{list(catalog,'contratista').map(c=><option key={c.id} value={c.name}/>)}</datalist></Field>
-   <Field title="Capataz"><input list="foremen" value={value.foreman||''} onChange={e=>set({foreman:e.target.value})}/><datalist id="foremen">{list(catalog,'capataz').map(c=><option key={c.id} value={c.name}/>)}</datalist></Field>
-   <Field title="SST / Orden *"><input value={value.sst||''} onChange={e=>set({sst:e.target.value})} placeholder="Número de servicio"/></Field>
-  </div><Field title="Actividad / destino *" wide><textarea rows={3} value={value.task_detail||''} onChange={e=>set({task_detail:e.target.value})} placeholder="Actividad, origen, destino y objetivo del desplazamiento"/></Field></section>
-  <section className="operational-section wide"><div className="operational-section-head"><div className="operational-icon amber"><Clock3/></div><div><h3>Desplazamientos</h3><p>Agrega los tramos realizados dentro de esta salida. Se guardan juntos en el mismo registro.</p></div><div className="metric-chip"><b>{formatDuration(displacements.reduce((total,item)=>total+(duration(item.start_time,item.end_time)||0),0))}</b><span>duración acumulada</span></div></div><div className="journey-cards">{displacements.map((item,index)=>{const delay=clockDelta(item.scheduled_time,item.start_time),elapsed=duration(item.start_time,item.end_time);return <article className="journey-card" key={index}><header><div><span>DESPLAZAMIENTO {String(index+1).padStart(2,'0')}</span><strong>Horario e incidencias</strong></div><div className="journey-card-tools"><b>{formatDuration(elapsed)}</b><button type="button" aria-label={`Eliminar desplazamiento ${index+1}`} disabled={displacements.length===1} onClick={()=>updateDisplacements(displacements.filter((_,i)=>i!==index))}><Trash2 size={16}/></button></div></header><div className="module-grid journey-time"><Field title="Hora programada"><Time24Input label="Hora programada" value={item.scheduled_time} onChange={scheduled_time=>changeDisplacement(index,{scheduled_time})}/></Field><Field title="Salida real"><Time24Input label="Salida real" value={item.start_time} onChange={start_time=>changeDisplacement(index,{start_time})}/></Field><Field title="Llegada real"><Time24Input label="Llegada real" value={item.end_time} onChange={end_time=>changeDisplacement(index,{end_time})}/></Field></div>{delay!==null&&delay>0&&<div className="inline-warning"><AlertTriangle size={17}/><span>Demora calculada: <b>{delay} minutos</b>.</span></div>}<Field title="Motivo, reprogramación o incidencias" wide><textarea rows={3} value={item.incidents} onChange={e=>changeDisplacement(index,{incidents:e.target.value})} placeholder="Explica demoras, cancelaciones o cambios de programación"/></Field></article>})}</div><button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button></section>
+  <section className="operational-section wide salida-v9" aria-labelledby="salida-context-title">
+   <div className="operational-section-head"><div className="operational-icon orange"><Truck/></div><div><h3 id="salida-context-title">Desplazamientos de cuadrillas</h3><p>Una sola cabecera para todos los desplazamientos del día.</p></div><div className="metric-chip"><b>{displacements.length}</b><span>desplazamientos</span></div></div>
+   <div className="salida-v9-note"><Truck size={16}/><span>El estado operativo de cada desplazamiento es independiente del estado de revisión del reporte. Puedes guardar un borrador y completarlo después.</span></div>
+   <datalist id="salida-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
+   <datalist id="salida-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
+   <datalist id="salida-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
+   <div className="journey-cards salida-v9-cards">{displacements.map((item,index)=>{
+    const status=item.status||'REALIZADA',travel=elapsed(item),delay=clockDelta(item.scheduled_time||undefined,item.start_time||undefined,Boolean(item.start_next_day));
+    const showDelay=status==='REALIZADA'&&delay!==null&&delay>0;
+    const activityMatch=activities.find(option=>normalize(option.name)===normalize(item.activity||''));
+    return <article className="journey-card salida-v9-card" key={index}>
+     <header><div><span>DESPLAZAMIENTO {String(index+1).padStart(2,'0')}</span><strong>Detalle de salida</strong></div><div className="journey-card-tools"><b>{status}</b><button type="button" aria-label={`Eliminar desplazamiento ${index+1}`} disabled={displacements.length===1} onClick={()=>updateDisplacements(displacements.filter((_,i)=>i!==index))}><Trash2 size={16}/></button></div></header>
+     <div className="salida-primary-grid">
+      <Field title="Contratista *"><input list="salida-contractors" required value={item.contractor||''} onChange={e=>changeDisplacement(index,{contractor:e.target.value})} placeholder="Buscar contratista"/></Field>
+      <Field title="Capataz / responsable *"><input list="salida-foremen" required value={item.foreman||''} onChange={e=>changeDisplacement(index,{foreman:e.target.value})} placeholder="Nombre o SIN CAPATAZ"/></Field>
+      <Field title="SST asociado"><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="Número SST (opcional)"/></Field>
+     </div>
+     <div className="salida-activity-grid">
+      <Field title="Actividad operativa"><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id||value.department_id||null})}} placeholder="Buscar actividad (opcional)"/></Field>
+      <p className="salida-field-hint">Opcional. Se muestran actividades y servicios activos del catálogo autorizado para tu departamento.</p>
+     </div>
+     <div className="salida-time-grid">
+      <Field title="Hora programada"><Time24Input label={`Hora programada ${index+1}`} value={item.scheduled_time||''} onChange={scheduled_time=>changeDisplacement(index,{scheduled_time})}/></Field>
+      <Field title="Estado operativo"><select value={status} onChange={e=>setStatus(index,e.target.value as 'REALIZADA'|'CANCELADA'|'REPROGRAMADA'|'NO REALIZADA')}><option value="REALIZADA">REALIZADA</option><option value="CANCELADA">CANCELADA</option><option value="REPROGRAMADA">REPROGRAMADA</option><option value="NO REALIZADA">NO REALIZADA</option></select></Field>
+      {status==='REALIZADA'&&<Field title="Salida real *"><div className="salida-time-control"><Time24Input label={`Salida real ${index+1}`} value={item.start_time||''} onChange={start_time=>changeDisplacement(index,{start_time})}/><label className="salida-next-day"><input type="checkbox" checked={Boolean(item.start_next_day)} onChange={e=>changeDisplacement(index,{start_next_day:e.target.checked})}/>Día siguiente</label></div></Field>}
+      {status==='REALIZADA'&&<Field title="Llegada al primer punto *"><div className="salida-time-control"><Time24Input label={`Llegada real ${index+1}`} value={item.end_time||''} onChange={end_time=>changeDisplacement(index,{end_time})}/><label className="salida-next-day"><input type="checkbox" checked={Boolean(item.arrival_next_day)} onChange={e=>changeDisplacement(index,{arrival_next_day:e.target.checked})}/>Día siguiente</label></div></Field>}
+     </div>
+     {status!=='REALIZADA'&&<div className="salida-conditional-grid">
+      <Field title="Motivo del estado *"><input value={item.status_reason||''} onChange={e=>changeDisplacement(index,{status_reason:e.target.value})} placeholder="Motivo de cancelación, reprogramación o no realización"/></Field>
+      {status==='REPROGRAMADA'&&<Field title="Nueva fecha y hora *"><input type="datetime-local" value={item.reschedule_at||''} onChange={e=>changeDisplacement(index,{reschedule_at:e.target.value})}/></Field>}
+     </div>}
+     {showDelay&&<Field title="Motivo de demora (opcional)" wide><input value={item.delay_reason||''} onChange={e=>changeDisplacement(index,{delay_reason:e.target.value})} placeholder="Explica la demora frente al horario programado"/></Field>}
+     <Field title="Comentarios del desplazamiento" wide><textarea rows={2} value={item.comments??item.incidents??''} onChange={e=>changeDisplacement(index,{comments:e.target.value,incidents:e.target.value})} placeholder="Observaciones particulares de este desplazamiento"/></Field>
+     <div className="salida-metrics"><span>Tiempo de traslado: <b>{formatDuration(travel)}</b></span><span>Retraso frente a lo programado: <b>{delay===null?'—':delay>0?`${delay} min`:'A tiempo'}</b></span></div>
+     {status==='REALIZADA'&&travel===0&&<div className="inline-warning"><AlertTriangle size={16}/><span>El tiempo de traslado es cero minutos. Verifica las horas o marca Día siguiente.</span></div>}
+     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}
+    </article>;
+   })}</div>
+   <button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button>
+   <p className="salida-catalog-note">Contratistas y capataces se consultan del catálogo de TECSUR Go. La base de datos actual todavía exige al menos un SST en el reporte; los demás desplazamientos pueden dejarlo vacío.</p>
+  </section>
+  <section className="operational-section wide salida-general-section">
+   <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales del reporte</h3><p>Comentarios que aplican a todos los desplazamientos.</p></div></div>
+   <Field title="Observaciones generales" wide><textarea rows={3} value={value.journey_comment||''} onChange={e=>set({journey_comment:e.target.value})} placeholder="Comentarios generales del reporte de Salidas"/></Field>
+  </section>
+  {value.review_comment&&<div className="salida-review-comment"><b>Observación del revisor</b><span>{value.review_comment}</span></div>}
  </>;
+
 }
