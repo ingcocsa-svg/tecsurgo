@@ -68,11 +68,10 @@ export default function OperationalModuleFields(props:Props){
   return <>
    <section className="operational-section wide acomp-v9" aria-labelledby="acomp-v9-context-title">
     <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Cabecera del acompañamiento</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div><div className="metric-chip"><b>{total}</b><span>personas</span></div></div>
-    <datalist id="acomp-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <datalist id="acomp-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <datalist id="acomp-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <div className="module-grid acomp-v9-header-grid">
-     <Field title="Contratista *"><input list="acomp-contractors" value={value.contractor||''} onChange={e=>set({contractor:e.target.value})} placeholder="Buscar contratista"/></Field>
+     <Field title="Contratista *"><select value={value.contractor||''} onChange={e=>set({contractor:e.target.value})}><option value="">Seleccionar contratista</option>{value.contractor&&!contractors.some(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(value.contractor||''))&&<option value={value.contractor}>{value.contractor} · histórico</option>}{contractors.map(item=><option key={item.id} value={item.name}>{item.name}</option>)}</select></Field>
      <Field title="Capataz / responsable *"><input list="acomp-foremen" value={value.foreman||''} onChange={e=>set({foreman:e.target.value})} placeholder="Buscar responsable"/></Field>
      <Field title="Ubicación base"><input value={data.base} onChange={e=>setData({base:e.target.value})} placeholder="Base de salida de la cuadrilla"/></Field>
      <Field title="Zona de trabajo"><input value={data.work} onChange={e=>setData({work:e.target.value})} placeholder="Zona o sector de trabajo"/></Field>
