@@ -61,7 +61,7 @@ async function exportBook(records:Report[],users:Profile[],deps:Department[],sco
   return details.map((item,index)=>{
    const start=Number((item.start_time||'').slice(0,2))*60+Number((item.start_time||'').slice(3,5))+(item.start_next_day?1440:0);
    const end=Number((item.end_time||'').slice(0,2))*60+Number((item.end_time||'').slice(3,5))+(item.end_next_day?1440:0);
-   return {date:r.work_date,supervisor:profiles.find(x=>x.id===r.owner_id)?.full_name||r.owner_id,department:deps.find(x=>x.id===r.department_id)?.name||'',contractor:r.contractor||'',foreman:r.foreman||'',base:data.base||'',work:data.work||'',activity:data.activity||'',ssts:(data.ssts||[]).join(', '),number:index+1,type:item.type||'',start:hhmm(item.start_time),end:hhmm(item.end_time),start_next_day:item.start_next_day?'Sí':'No',end_next_day:item.end_next_day?'Sí':'No',duration:Number.isFinite(end-start)&&end>start?end-start:'',description:item.description||'',incident:item.incident||''};
+   return {date:r.work_date,supervisor:users.find(x=>x.id===r.owner_id)?.full_name||r.owner_id,department:deps.find(x=>x.id===r.department_id)?.name||'',contractor:r.contractor||'',foreman:r.foreman||'',base:data.base||'',work:data.work||'',activity:data.activity||'',ssts:(data.ssts||[]).join(', '),number:index+1,type:item.type||'',start:hhmm(item.start_time),end:hhmm(item.end_time),start_next_day:item.start_next_day?'Sí':'No',end_next_day:item.end_next_day?'Sí':'No',duration:Number.isFinite(end-start)&&end>start?end-start:'',description:item.description||'',incident:item.incident||''};
   });
  });
  acompRows.forEach(row=>acompWs.addRow(row));
