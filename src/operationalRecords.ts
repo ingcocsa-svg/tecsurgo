@@ -42,41 +42,41 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
   if(submitting&&(!record.contractor?.trim()||!record.sst?.trim()))return 'Para enviar Salidas se requiere al menos un contratista y un SST en el reporte.';
   for(let i=0;i<items.length;i++){
    const item=items[i],status=item.status||'REALIZADA',number=i+1;
-   if(!['REALIZADA','CANCELADA','REPROGRAMADA','NO REALIZADA'].includes(status))return \`Selecciona un estado operativo válido en el desplazamiento \${number}.\`;
+   if(!['REALIZADA','CANCELADA','REPROGRAMADA','NO REALIZADA'].includes(status))return `Selecciona un estado operativo válido en el desplazamiento ${number}.`;
    for(const [label,time] of [['programada',item.scheduled_time],['salida',item.start_time],['llegada',item.end_time]] as const){
-    if(time&&!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))return \`Completa correctamente la hora \${label} del desplazamiento \${number}.\`;
+    if(time&&!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))return `Completa correctamente la hora ${label} del desplazamiento ${number}.`;
    }
-   if(item.reschedule_at&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(item.reschedule_at)||!Number.isFinite(Date.parse(item.reschedule_at))))return \`Completa correctamente la nueva fecha y hora del desplazamiento \${number}.\`;
+   if(item.reschedule_at&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(item.reschedule_at)||!Number.isFinite(Date.parse(item.reschedule_at))))return `Completa correctamente la nueva fecha y hora del desplazamiento ${number}.`;
    if(!submitting)continue;
-   if(Boolean(item.start_time)!==Boolean(item.end_time))return \`Completa salida y llegada del desplazamiento \${number}, o deja ambas horas vacías.\`;
+   if(Boolean(item.start_time)!==Boolean(item.end_time))return `Completa salida y llegada del desplazamiento ${number}, o deja ambas horas vacías.`;
    if(item.start_time&&item.end_time){
     const elapsed=displacementDuration(item);
-    if(elapsed===null||elapsed===0)return \`La llegada debe ser posterior a la salida en el desplazamiento \${number}. Revisa la opción Día siguiente.\`;
+    if(elapsed===null||elapsed===0)return `La llegada debe ser posterior a la salida en el desplazamiento ${number}. Revisa la opción Día siguiente.`;
    }
-   if(!item.contractor?.trim())return \`Selecciona el contratista del desplazamiento \${number}.\`;
-   if(!item.foreman?.trim())return \`Completa el capataz o responsable del desplazamiento \${number} (puedes indicar SIN CAPATAZ).\`;
+   if(!item.contractor?.trim())return `Selecciona el contratista del desplazamiento ${number}.`;
+   if(!item.foreman?.trim())return `Completa el capataz o responsable del desplazamiento ${number} (puedes indicar SIN CAPATAZ).`;
    if(item.activity?.trim()){
-    if(!item.activity_catalog_id)return \`Selecciona una actividad válida del catálogo en el desplazamiento \${number}.\`;
+    if(!item.activity_catalog_id)return `Selecciona una actividad válida del catálogo en el desplazamiento ${number}.`;
     if(catalog){
      const selected=catalog.find(option=>option.id===item.activity_catalog_id&&option.active&&['actividad','servicio'].includes(option.kind));
-     if(!selected)return \`La actividad del desplazamiento \${number} ya no está activa en el catálogo. Selecciónala nuevamente.\`;
-     if(normalizeCatalogName(selected.name)!==normalizeCatalogName(item.activity))return \`La actividad del desplazamiento \${number} no coincide con la opción seleccionada del catálogo.\`;
-     if(selected.department_id&&selected.department_id!==record.department_id)return \`La actividad del desplazamiento \${number} no corresponde al departamento del supervisor.\`;
-     if((item.activity_department_id??null)!==(selected.department_id??null))return \`Actualiza la actividad del desplazamiento \${number} desde el catálogo autorizado.\`;
+     if(!selected)return `La actividad del desplazamiento ${number} ya no está activa en el catálogo. Selecciónala nuevamente.`;
+     if(normalizeCatalogName(selected.name)!==normalizeCatalogName(item.activity))return `La actividad del desplazamiento ${number} no coincide con la opción seleccionada del catálogo.`;
+     if(selected.department_id&&selected.department_id!==record.department_id)return `La actividad del desplazamiento ${number} no corresponde al departamento del supervisor.`;
+     if((item.activity_department_id??null)!==(selected.department_id??null))return `Actualiza la actividad del desplazamiento ${number} desde el catálogo autorizado.`;
     }
-   }else if(item.activity_catalog_id)return \`Vuelve a seleccionar la actividad del desplazamiento \${number}.\`;
+   }else if(item.activity_catalog_id)return `Vuelve a seleccionar la actividad del desplazamiento ${number}.`;
    if(status==='REALIZADA'){
-    if(!item.start_time||!item.end_time)return \`Para REALIZADA completa salida y llegada del desplazamiento \${number}.\`;
-    if(item.reschedule_at)return \`Elimina la reprogramación del desplazamiento \${number} porque figura como REALIZADA.\`;
-    if(record.work_date>localDateISO())return \`Una salida REALIZADA no puede tener fecha futura (desplazamiento \${number}).\`;
-    if(futureLocalTime(record.work_date,item.start_time,Boolean(item.start_next_day))||futureLocalTime(record.work_date,item.end_time,Boolean(item.arrival_next_day)))return \`Una salida REALIZADA no puede tener horas reales futuras (desplazamiento \${number}).\`;
+    if(!item.start_time||!item.end_time)return `Para REALIZADA completa salida y llegada del desplazamiento ${number}.`;
+    if(item.reschedule_at)return `Elimina la reprogramación del desplazamiento ${number} porque figura como REALIZADA.`;
+    if(record.work_date>localDateISO())return `Una salida REALIZADA no puede tener fecha futura (desplazamiento ${number}).`;
+    if(futureLocalTime(record.work_date,item.start_time,Boolean(item.start_next_day))||futureLocalTime(record.work_date,item.end_time,Boolean(item.arrival_next_day)))return `Una salida REALIZADA no puede tener horas reales futuras (desplazamiento ${number}).`;
    }else{
-    if(!item.status_reason?.trim())return \`Completa el motivo del estado en el desplazamiento \${number}.\`;
+    if(!item.status_reason?.trim())return `Completa el motivo del estado en el desplazamiento ${number}.`;
     if(status==='REPROGRAMADA'){
-     if(item.start_time||item.end_time)return \`Una salida REPROGRAMADA no debe conservar horas reales (desplazamiento \${number}).\`;
-     if(!item.reschedule_at)return \`Completa la nueva fecha y hora del desplazamiento \${number}.\`;
-     if(item.reschedule_at.slice(0,10)<record.work_date)return \`La reprogramación del desplazamiento \${number} no puede ser anterior a la fecha del reporte.\`;
-    }else if(item.start_time||item.end_time||item.reschedule_at)return \`Para \${status}, elimina las horas reales y cualquier reprogramación del desplazamiento \${number}.\`;
+     if(item.start_time||item.end_time)return `Una salida REPROGRAMADA no debe conservar horas reales (desplazamiento ${number}).`;
+     if(!item.reschedule_at)return `Completa la nueva fecha y hora del desplazamiento ${number}.`;
+     if(item.reschedule_at.slice(0,10)<record.work_date)return `La reprogramación del desplazamiento ${number} no puede ser anterior a la fecha del reporte.`;
+    }else if(item.start_time||item.end_time||item.reschedule_at)return `Para ${status}, elimina las horas reales y cualquier reprogramación del desplazamiento ${number}.`;
    }
   }
  }
