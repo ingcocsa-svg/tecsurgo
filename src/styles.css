@@ -96,3 +96,5 @@
 .salida-review-comment span{line-height:1.5}
 @media(max-width:900px){.salida-primary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.salida-time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.salida-primary-grid,.salida-activity-grid,.salida-time-grid,.salida-conditional-grid{grid-template-columns:minmax(0,1fr)}.salida-field-hint{margin:0}.salida-v9-card{padding:12px}.salida-metrics{flex-direction:column;gap:5px}.salida-time-control{align-items:stretch}}
+
+.salida-catalog-warning{display:block;margin-top:8px;color:#b45309;font-size:9px;line-height:1.45}
