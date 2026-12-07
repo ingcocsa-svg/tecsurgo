@@ -152,6 +152,22 @@ test('una falla temporal al verificar la sesión conserva el formulario abierto'
  }finally{ui.close()}
 });
 
+test('un error al actualizar una cuenta pendiente no abre el dashboard ni cambia su acceso',async()=>{
+ const ui=await setup('supervisor','pending',false,true,{personnelFeature:true});try{
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  assert.ok(ui.body().includes('Solicitud pendiente de aprobación'));
+  ui.setProfileFailure(true);
+  await ui.click('Actualizar estado de solicitud');
+  await until(()=>ui.body().includes('No se pudo actualizar el estado de tu solicitud'));
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  assert.ok(ui.body().includes('Solicitud pendiente de aprobación'));
+  ui.setProfileFailure(false);
+  await ui.click('Actualizar estado de solicitud');
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
 test('el asistente de diagnóstico solo aparece para administrador en desarrollo',async()=>{
  const local=await setup('admin','approved',true);try{await local.openAdmin();assert.ok(local.body().includes('Diagnóstico local de Excel / CSV'));assert.deepEqual(local.errors,[])}finally{local.close()}
  const production=await setup('admin','approved');try{await production.openAdmin();assert.ok(!production.body().includes('Diagnóstico local de Excel / CSV'))}finally{production.close()}
