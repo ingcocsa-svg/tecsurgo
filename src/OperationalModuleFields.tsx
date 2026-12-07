@@ -72,6 +72,14 @@ export default function OperationalModuleFields(props:Props){
   const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!item.department_id||item.department_id===value.department_id));
   const activityMatch=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(data.activity));
   const totalMinutes=data.details.reduce((sum,item)=>sum+(acompIntervalMinutes(item)||0),0);
+  const timeline=data.details.map(item=>{
+   const start=minutes(item.start_time||null),end=minutes(item.end_time||null);
+   if(start===null||end===null)return null;
+   const absoluteStart=start+(item.start_next_day?1440:0),absoluteEnd=end+(item.end_next_day?1440:0);
+   return absoluteEnd>absoluteStart?{start:absoluteStart,end:absoluteEnd}:null;
+  }).filter((item):item is {start:number;end:number}=>Boolean(item)).sort((a,b)=>a.start-b.start);
+  const clockLabel=(value:number)=>`${String(Math.floor((value%1440)/60)).padStart(2,'0')}:${String(value%60).padStart(2,'0')}${value>=1440?' (+1 día)':''}`;
+  const coverage=timeline.length?`${clockLabel(timeline[0].start)} – ${clockLabel(timeline[timeline.length-1].end)}`:'Pendiente de horarios';
   const setData=(patch:Partial<AccompanimentData>)=>set({accompaniment_data:{...data,...patch}});
   const changeDetail=(index:number,patch:Partial<AccompanimentInterval>)=>setData({details:data.details.map((item,i)=>i===index?{...item,...patch}:item)});
   const updateCrew=(key:string,raw:string)=>set({crew:{...crew,[key]:Math.min(99,Math.max(0,Math.trunc(Number(raw)||0))) }});
@@ -115,7 +123,7 @@ export default function OperationalModuleFields(props:Props){
      </article>;
     })}</div>
     <button type="button" className="btn light journey-add acomp-v9-add" onClick={()=>setData({details:[...data.details,emptyAcompInterval()]})}><Plus size={16}/> Agregar intervalo</button>
-    <div className="journey-summary acomp-v9-summary"><Clock3 size={18}/><div><b>{data.details.length} intervalos registrados</b><span>Tiempo total documentado: {formatDuration(totalMinutes)} · No se suman estos intervalos al módulo Tareo.</span></div></div>
+    <div className="journey-summary acomp-v9-summary"><Clock3 size={18}/><div><b>{data.details.length} intervalos registrados</b><span>Tiempo total documentado: {formatDuration(totalMinutes||null)} · Tramo acompañado: {coverage} · No se suman estos intervalos al módulo Tareo.</span></div></div>
    </section>
    <section className="operational-section wide acomp-v9">
     <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales</h3><p>Comentarios que aplican a toda la visita, no a un intervalo específico.</p></div></div>
