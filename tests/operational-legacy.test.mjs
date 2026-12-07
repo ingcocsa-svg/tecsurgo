@@ -59,7 +59,7 @@ before(async()=>{
  await db.exec('alter function public.prevent_unauthorized_record_change() set schema tareo_private');
  authorizationSourceBefore=(await owner(db,"select prosrc from pg_proc where oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure")).rows[0].prosrc;
  await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261202110000_work_records_salidas_displacements.sql',import.meta.url),'utf8'));
- await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261206150000_allow_incomplete_salida_drafts.sql',import.meta.url),'utf8'));
+ await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261207023459_allow_incomplete_salida_drafts.sql',import.meta.url),'utf8'));
  await db.exec('grant select,insert,update on all tables in schema public to authenticated');
  await owner(db,"insert into public.departments(id,name) values($1,'Área A local'),($2,'Área B local')",[A,B]);
  for(const n of [1,2,3,4])await owner(db,'insert into auth.users values($1,$2,$3)',[id(n),`legado${n}@example.invalid`,{full_name:'Prueba de compatibilidad local'}]);
