@@ -71,7 +71,7 @@ export function validateOperationalRecord(record:Report,actor:Profile){
   for(const value of [record.execution_start,record.execution_end])if(value&&!Number.isFinite(Date.parse(value)))return 'Completa correctamente el horario real.';
   if(record.execution_start&&record.execution_end&&Date.parse(record.execution_end)<=Date.parse(record.execution_start))return 'El fin real debe ser posterior al inicio real.';
   if(['enviado','aprobado'].includes(record.status)&&(!record.execution_start||!record.execution_end))return 'Completa el horario real antes de enviar el registro a revisión.';
- }else{
+ }else if(record.kind!=='salida'){
   if(Boolean(record.start_time)!==Boolean(record.end_time))return 'Completa inicio y fin, o deja ambos vacíos.';
   for(const value of [record.start_time,record.end_time])if(value&&!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value))return 'Completa correctamente el horario.';
   if(record.start_time&&record.end_time&&record.start_time.slice(0,5)===record.end_time.slice(0,5))return 'El inicio y el fin no pueden ser iguales.';
