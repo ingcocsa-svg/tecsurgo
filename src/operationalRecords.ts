@@ -33,7 +33,7 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
  if(actor.role!=='admin'&&(!actor.department_id||record.department_id!==actor.department_id))return 'El registro debe pertenecer a tu departamento actual.';
  if(!record.id&&record.department_id!==actor.department_id)return 'El departamento del registro no coincide con tu perfil.';
  if(!/^\d{4}-\d{2}-\d{2}$/.test(record.work_date)||!Number.isFinite(Date.parse(`${record.work_date}T12:00:00Z`))||new Date(`${record.work_date}T12:00:00Z`).toISOString().slice(0,10)!==record.work_date)return 'Indica una fecha válida.';
- if(!record.task_detail?.trim()&&record.kind!=='salida'&&!(record.kind==='tareo'&&record.status==='borrador'))return 'Escribe el detalle del trabajo realizado.';
+ if(!record.task_detail?.trim()&&record.kind!=='salida'&&!(['tareo','acompanamiento'].includes(record.kind)&&record.status==='borrador'))return 'Escribe el detalle del trabajo realizado.';
  if(!['tareo','salida','acompanamiento'].includes(record.kind))return 'Formato de registro no válido.';
  if(!['borrador','enviado','aprobado','observado'].includes(record.status))return 'Estado no válido.';
  if(record.kind==='salida'){
@@ -113,6 +113,7 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
   }
   intervals.sort((a,b)=>a.start-b.start);
   for(let i=1;i<intervals.length;i++)if(intervals[i].start<intervals[i-1].end)return `Los intervalos ${intervals[i-1].index+1} y ${intervals[i].index+1} se superponen.`;
+  if(intervals.reduce((sum,item)=>sum+item.end-item.start,0)>1439)return 'La duración acumulada del acompañamiento no puede superar 23 h 59 min.';
  }
  if(record.kind==='tareo'&&record.execution_version===1){
   for(const value of [record.execution_start,record.execution_end])if(value&&!Number.isFinite(Date.parse(value)))return 'Completa correctamente el horario real.';
