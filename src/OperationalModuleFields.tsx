@@ -34,7 +34,6 @@ const parseSsts=(value:string)=>{
 const normalizeAcompData=(value:Partial<Report>):AccompanimentData=>{
  const saved=value.accompaniment_data;
  if(saved&&Object.keys(saved).length){
-  const start=value.start_time||'',end=value.end_time||'';
   const details=Array.isArray(saved.details)&&saved.details.length?saved.details.map(item=>({...emptyAcompInterval(),...item})):[emptyAcompInterval()];
   return {...saved,base:saved.base||'',work:saved.work||'',activity:saved.activity||'',activity_catalog_id:saved.activity_catalog_id??null,activity_department_id:saved.activity_department_id??null,ssts:parseSsts(Array.isArray(saved.ssts)?saved.ssts.join('\n'):''),details};
  }
