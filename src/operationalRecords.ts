@@ -84,8 +84,8 @@ export function validateOperationalRecord(record:Report,actor:Profile){
 // Supabase; no administration RPC, browser cache or simulated persistence.
 export async function saveOperationalRecord(client:SupabaseClient,record:Report,actor:Profile):Promise<Report>{
  if(record.kind==='salida'){
-  const displacements=persistedDisplacements(record),first=displacements[0],contractor=displacements.find(item=>item.contractor?.trim())?.contractor||record.contractor||null,sst=displacements.find(item=>item.sst?.trim())?.sst||record.sst||null;
-  record={...record,displacements,contractor,foreman:first?.foreman||record.foreman||null,sst,task_detail:first?.activity?.trim()||record.task_detail||null,start_time:first?.start_time||null,end_time:first?.end_time||null,duration_minutes:first?displacementDuration(first):null,comments:first?.comments??first?.incidents??null};
+  const displacements=persistedDisplacements(record),first=displacements[0],primary=displacements.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=displacements.find(item=>item.activity?.trim())||first,contractor=displacements.find(item=>item.contractor?.trim())?.contractor||record.contractor||null,sst=displacements.find(item=>item.sst?.trim())?.sst||record.sst||null;
+  record={...record,displacements,contractor,foreman:first?.foreman||displacements.find(item=>item.foreman?.trim())?.foreman||record.foreman||null,sst,task_detail:activity?.activity?.trim()||record.task_detail||null,start_time:primary?.start_time||null,end_time:primary?.end_time||null,duration_minutes:primary?displacementDuration(primary):null,comments:first?.comments??first?.incidents??null};
  }
  const problem=validateOperationalRecord(record,actor);if(problem)throw new Error(problem);
  const payload={owner_id:record.owner_id,department_id:record.department_id,kind:record.kind,work_date:record.work_date,status:record.status,
