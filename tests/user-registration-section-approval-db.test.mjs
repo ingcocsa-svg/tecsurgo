@@ -25,6 +25,7 @@ test('approval persists an administrator-selected section for a legacy request a
    requested_department_id:department,job_title:'Supervisor',claimed_code:null,requested_role:'supervisor',
    comments:'Solicitud original anterior a la selección obligatoria de sección'
   })]);
+  await reviewOwner(db,'select 1');
   await db.exec(await read('20261204235900_organizational_sections_registration.sql'));
   const section=(await reviewOwner(db,'insert into public.organizational_sections(department_id,name) values($1,$2) returning id',[department,'REDES'])).rows[0].id;
   await db.exec(await read('20261207160000_admin_approval_assigns_missing_section.sql'));
