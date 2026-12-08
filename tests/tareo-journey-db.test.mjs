@@ -64,6 +64,7 @@ beforeEach(async()=>{
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204170000_require_current_tareo_client_build.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230000_tareo_journey_atomic_review.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204235900_organizational_sections_registration.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261208180000_assistant_operational_read_only.sql',import.meta.url),'utf8'));
  const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
  const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
  await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionA,chief]);
@@ -181,17 +182,18 @@ test('el jefe solo consulta su sección y el asistente consulta el departamento'
  const own=await save(supervisor,[record(810,'07:00','08:00')]);
  const sent=await save(supervisor,patchStatus(own,'enviado'));
  assert.equal((await user(db,assistant,'select id from public.work_records where id=$1',[sent[0].id])).rows.length,1);
- const observed=await review(assistant,supervisor,'observado','Revisar sustento y completar evidencia operativa',sent);
- assert.equal(observed[0].status,'observado');
- await assert.rejects(review(assistant,supervisor,'aprobado','',observed),/asistente|observ|autoriz|permiso/i);
+ await assert.rejects(review(assistant,supervisor,'observado','Revisar sustento y completar evidencia operativa',sent),/solo lectura|permiso|autoriz/i);
+ await assert.rejects(review(assistant,supervisor,'aprobado','',sent),/asistente|observ|autoriz|permiso/i);
+ const blockedObservation=await user(db,assistant,"update public.work_records set status='observado',review_comment='No permitido por el asistente' where id=$1 returning id",[sent[0].id]);
+ assert.equal(blockedObservation.rows.length,0);
  const blockedTask=await user(db,assistant,'update public.work_records set task_detail=$2 where id=$1 returning id',[sent[0].id,'Cambio no autorizado']);
  assert.equal(blockedTask.rows.length,0);
  const blockedApproval=await user(db,assistant,'update public.work_records set status=$2 where id=$1 returning id',[sent[0].id,'aprobado']);
  assert.equal(blockedApproval.rows.length,0);
  const unchanged=(await user(db,assistant,'select status,task_detail from public.work_records where id=$1',[sent[0].id])).rows[0];
- assert.equal(unchanged.status,'observado');
- assert.equal(unchanged.task_detail,observed[0].task_detail);
- await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail,contractor,sst) values($1,$2,'salida',$3,'No permitido','Contratista de prueba','SST-001')",[assistant,dept,date]),/policy|row-level|permiso|insert/i);
+ assert.equal(unchanged.status,'enviado');
+ assert.equal(unchanged.task_detail,sent[0].task_detail);
+ await assert.rejects(user(db,assistant,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail,contractor,sst) values($1,$2,'salida',$3,'No permitido','Contratista de prueba','SST-001')",[assistant,dept,date]),/policy|row-level|permiso|insert|solo lectura/i);
 });
 
 test('el corte V9 conserva datos históricos y exige las reglas nuevas en registros nuevos',async()=>{
