@@ -15,13 +15,13 @@ before(async()=>{
 const pause=()=>new Promise(resolve=>setTimeout(resolve,10));
 async function until(check,message='estado esperado'){for(let i=0;i<250;i++){if(check())return;await pause()}throw new Error('No llegó: '+message)}
 async function setup(role='admin',status='approved',development=false,authenticated=true,options={}){
-  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[];let departments=options.emptyDepartments?[]:[{...department}],departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
+  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[];let departments=options.emptyDepartments?[]:[{...department}],departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
  let registrationRequests=structuredClone(options.registrationRequests||(options.personnelFeature&&role==='admin'?[{auth_user_id:id(2),given_names:'MARÍA',paternal_surname:'QUISPE',maternal_surname:null,dni:null,requested_department_id:department.id,requested_section_id:section.id,job_title:'Supervisora',claimed_code:'SUP-TEST',requested_role:'supervisor',comments:'Expediente sintético',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:0,submitted_at:'2026-11-15T12:00:00Z'}]:[]));
  if(options.legacy){delete current.approval_status;delete current.revision;delete current.approved_at;delete current.approved_by;}
  let people=[current,createProfile(2,'supervisor','pending'),createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected')];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
  const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));vc.on('error',(...e)=>errors.push(e.join(' ')));
  const dom=new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',{url:'http://127.0.0.1:4173/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});
- const w=dom.window;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.Blob=Blob;w.confirm=()=>true;
+ const w=dom.window;let clock=Date.now();w.Date.now=()=>clock;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.Blob=Blob;w.confirm=()=>true;
  w.fetch=()=>{throw new Error('Network forbidden in UI tests')};
  w.__supabase={
   auth:{
@@ -32,6 +32,7 @@ async function setup(role='admin',status='approved',development=false,authentica
     const timer=w.setTimeout(()=>callback('INITIAL_SESSION',authenticated?{user:{id:current.id}}:null),options.initialDelayMs||0);
     return {data:{subscription:{unsubscribe(){w.clearTimeout(timer)}}}};
    },
+   signInWithOAuth:async args=>{oauthCalls.push(structuredClone(args));return {error:null}},
    signOut:async()=>({error:null})
   },
   from(table){
@@ -135,15 +136,19 @@ async function setup(role='admin',status='approved',development=false,authentica
  const fill=async(label,value)=>{const aliases={'Inicio':'Inicio actividad 1','Fin':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea'},candidates=[aliases[label],label].filter(Boolean);const input=[...w.document.querySelectorAll('input,select,textarea')].find(x=>candidates.includes(x.getAttribute('aria-label')))||[...w.document.querySelectorAll('label')].find(x=>candidates.includes(x.querySelector('span')?.textContent))?.querySelector('input,select,textarea');assert.ok(input,'No existe campo '+candidates.join(' / '));const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  const openAdmin=async()=>{await click('Administración de usuarios');await until(()=>body().includes('1 solicitudes pendientes'))};
  const review=async(email)=>{const row=[...w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes(email));assert.ok(row,email);row.querySelector('button').click();await until(()=>w.document.querySelector('[aria-labelledby="user-review-title"]'));};
- return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,getPersonnelRoster:()=>personnelRoster,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
+ return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,oauthCalls,advanceTime:ms=>{clock+=ms},getPersonnelRoster:()=>personnelRoster,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
 }
 
 test('una falla temporal al verificar la sesión conserva el formulario abierto',async()=>{
  const ui=await setup('supervisor','approved');try{
   const tareo=[...ui.w.document.querySelectorAll('.quick-card')].find(button=>button.textContent.includes('Tareo diario'));assert.ok(tareo);tareo.click();await pause();
   await ui.fill('Detalle de la tarea *','Trabajo en curso');
+  const initialProfileReads=ui.calls.filter(table=>table==='profiles').length;
   ui.setIdentityError(new Error('Fallo temporal de conexión'));
-  ui.w.dispatchEvent(new ui.w.Event('focus'));
+  ui.w.dispatchEvent(new ui.w.Event('focus'));await pause();
+  assert.equal(ui.calls.filter(table=>table==='profiles').length,initialProfileReads,'La primera verificación no debe adelantarse al intervalo inicial');
+  assert.ok(!ui.body().includes('No se pudo actualizar la verificación de sesión'));
+  ui.advanceTime(30000);ui.w.dispatchEvent(new ui.w.Event('focus'));
   await until(()=>ui.body().includes('No se pudo actualizar la verificación de sesión'));
   assert.ok(ui.w.document.querySelector('.app-shell'));
   assert.ok(ui.w.document.querySelector('[aria-label="Editar registro"]'));
@@ -181,12 +186,26 @@ test('producción no muestra demo; un pendiente solo consulta su perfil y regist
  }finally{ui.close()}
 });
 
+test('Google permite elegir cuenta al iniciar un registro nuevo',async()=>{
+ const ui=await setup('supervisor','pending',false,false);try{
+  assert.equal(ui.w.document.querySelector('.app-shell'),null);
+  await ui.click('Continuar con Google');
+  assert.equal(ui.oauthCalls.length,1);
+  assert.equal(ui.oauthCalls[0].provider,'google');
+  assert.equal(ui.oauthCalls[0].options.queryParams.prompt,'select_account');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
 test('Google pendiente completa y envía sus datos declarados sin acceso operativo',async()=>{
  const ui=await setup('supervisor','pending',false,true,{personnelFeature:true});try{
   await until(()=>ui.body().includes('REGISTRO DE NUEVO USUARIO'));
    await until(()=>ui.w.document.querySelector('[aria-label="Departamento solicitado"] option[value="'+department.id+'"]'));
   assert.equal(ui.w.document.querySelector('.app-shell'),null);
   assert.ok(ui.body().includes('Correo Google de la sesión'));
+  const profileReads=ui.calls.filter(table=>table==='profiles').length;ui.advanceTime(60000);ui.w.dispatchEvent(new ui.w.Event('focus'));await pause();
+  assert.equal(ui.w.document.querySelector('.app-shell'),null,'Una cuenta pendiente nunca debe entrar al dashboard');
+  assert.equal(ui.calls.filter(table=>table==='profiles').length,profileReads,'Una cuenta pendiente no ejecuta el sondeo operativo');
   await ui.fill('Nombres de registro','maría');await ui.fill('Apellido paterno de registro','muñoz');await ui.fill('DNI de registro','12345678');await ui.fill('Departamento solicitado',department.id);await until(()=>ui.w.document.querySelector('[aria-label="Sección solicitada"] option[value="'+section.id+'"]'));await ui.fill('Sección solicitada',section.id);await ui.fill('Cargo solicitado','Supervisora');await ui.fill('Código declarado','SUP-01');await ui.fill('Comentarios para el administrador','Experiencia sintética');
    assert.deepEqual([...ui.w.document.querySelectorAll('.registration-grid input,.registration-grid select')].map(x=>[x.getAttribute('aria-label'),x.value]),[['Nombres de registro','MARÍA'],['Apellido paterno de registro','MUÑOZ'],['Apellido materno de registro',''],['DNI de registro','12345678'],['Departamento solicitado',department.id],['Sección solicitada',section.id],['Cargo solicitado','Supervisora'],['Código declarado','SUP-01'],['Rol solicitado','supervisor']]);
    await ui.click('Enviar solicitud');await until(()=>ui.body().includes('Solicitud enviada al administrador'),ui.body());
