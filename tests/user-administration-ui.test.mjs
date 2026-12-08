@@ -608,6 +608,12 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
   assert.ok(panel);
   const findRow=n=>[...panel.querySelectorAll('tbody tr')].find(r=>r.textContent.includes('Usuario sintético '+n));
   assert.deepEqual([...findRow(3).querySelectorAll('td')].slice(1,8).map(t=>t.textContent),['1','1','0','1','1','0','0']);
+  assert.equal(panel.querySelectorAll('table').length,1);
+  assert.ok(panel.querySelector('.tracking-summary'));
+  assert.deepEqual([...findRow(3).querySelectorAll('.tracking-metric')].map(t=>t.dataset.label),['Tareo','Salidas','Acomp.','Borradores','Por revisar','Observados','Aprobados']);
+  assert.ok(findRow(3).querySelector('.tracking-borrador.has-value'));
+  assert.ok(findRow(3).querySelector('.tracking-person small'));
+  assert.equal(ui.w.document.querySelectorAll('.tracking-home .tracking-filter select').length,4);
   assert.deepEqual([...findRow(7).querySelectorAll('td')].slice(1,8).map(t=>t.textContent),['0','0','0','0','0','0','0']);
   assert.equal(findRow(2),undefined);
   await ui.fill('Departamento',departmentTwo.id);
