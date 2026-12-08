@@ -598,6 +598,41 @@ test('Actividad reciente combina departamento y sección sin ampliar los permiso
  }finally{limited.close()}
 });
 
+test('Inicio resume jornadas, registros y borradores por supervisor con filtros compartidos',async()=>{
+ const extraProfiles=[{...createProfile(6),department_id:departmentTwo.id,section_id:sectionTwo.id},createProfile(7)];
+ const rows=[{...activityRecord('a',id(3),department.id,'Actividad A'),kind:'tareo',status:'borrador'},{...activityRecord('b',id(3),department.id,'Actividad B'),kind:'tareo',status:'borrador'},activityRecord('c',id(3),department.id,'Salida C'),{...activityRecord('d',id(6),departmentTwo.id,'Acompañamiento D'),kind:'acompanamiento'}];
+ const ui=await setup('admin','approved',false,true,{departments:[department,departmentTwo],sections:[section,sectionTwo],extraProfiles,records:rows});
+ try{
+  await ui.fill('Periodo','todo');
+  const panel=ui.w.document.querySelector('[aria-label="Seguimiento por supervisor"]');
+  assert.ok(panel);
+  const findRow=n=>[...panel.querySelectorAll('tbody tr')].find(r=>r.textContent.includes('Usuario sintético '+n));
+  assert.deepEqual([...findRow(3).querySelectorAll('td')].slice(1,8).map(t=>t.textContent),['1','1','0','1','1','0','0']);
+  assert.deepEqual([...findRow(7).querySelectorAll('td')].slice(1,8).map(t=>t.textContent),['0','0','0','0','0','0','0']);
+  assert.equal(findRow(2),undefined);
+  await ui.fill('Departamento',departmentTwo.id);
+  assert.equal(findRow(3),undefined);assert.ok(findRow(6));
+  await ui.fill('Departamento','');await ui.fill('Supervisor',id(3));
+  assert.equal(findRow(6),undefined);assert.ok(findRow(3));
+  assert.equal(ui.w.document.querySelectorAll('.rows-desktop tbody tr').length,2);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+ const assistant=await setup('asistente_operativo','approved',false,true,{departments:[department,departmentTwo],sections:[section,sectionTwo],extraProfiles,records:rows});
+ try{
+  await assistant.fill('Periodo','todo');
+  const panel=assistant.w.document.querySelector('[aria-label="Seguimiento por supervisor"]');
+  assert.ok(panel);assert.ok(!panel.textContent.includes('Usuario sintético 6'));
+  assert.ok(assistant.body().includes('Solo lectura operativa'));
+  const row=[...assistant.w.document.querySelectorAll('.rows-desktop tbody tr')].find(r=>r.textContent.includes('Salida C'));row.click();
+  await until(()=>assistant.w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal(assistant.w.document.querySelector('.review-actions'),null);
+  assert.equal(assistant.w.document.querySelector('.editor-save-actions'),null);
+  assert.deepEqual(assistant.errors,[]);
+ }finally{assistant.close()}
+ const supervisor=await setup('supervisor','approved');
+ try{assert.equal(supervisor.w.document.querySelector('[aria-label="Seguimiento por supervisor"]'),null)}finally{supervisor.close()}
+});
+
 test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',async()=>{
  const ui=await setup('supervisor','approved',true,false);try{
   await ui.click('Supervisor');await until(()=>ui.body().includes('VISTA DEMO'));await ui.click('Tareo diario');
