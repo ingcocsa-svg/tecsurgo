@@ -405,7 +405,7 @@ for(const role of ['supervisor','jefe'])test(`${role} no tiene módulo, selector
   assert.equal(ui.w.document.querySelector('[aria-label="Rol asignado"]'),null);
   assert.equal(ui.w.document.querySelectorAll('.mobile-tabs button').length,6);
   await ui.click('Más');
-  assert.ok(ui.w.document.querySelector('.mobile-more')?.textContent.includes('Salir'));
+  assert.ok(ui.w.document.querySelector('.mobile-more')?.textContent.includes('Cambiar cuenta'));
   assert.equal(ui.w.document.querySelectorAll('.mobile-more-link').length,1);
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
@@ -562,7 +562,7 @@ test('fallos del servidor no se presentan como aprobaciones exitosas',async()=>{
 });
 test('al perder acceso se retiran el módulo y los datos al revalidar',async()=>{
  const ui=await setup();try{
-  await ui.openAdmin();ui.suspend();ui.w.dispatchEvent(new ui.w.Event('focus'));await until(()=>ui.body().includes('Acceso desactivado'));
+  await ui.openAdmin();ui.suspend();ui.advanceTime(30000);ui.w.dispatchEvent(new ui.w.Event('focus'));await until(()=>ui.body().includes('Acceso desactivado'));
   assert.equal(ui.w.document.querySelector('.app-shell'),null);assert.equal(ui.findButton('Administración de usuarios'),undefined);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
