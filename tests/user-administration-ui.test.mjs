@@ -590,6 +590,7 @@ test('Actividad reciente combina departamento y sección sin ampliar los permiso
   await ui.fill('Buscar','área A sección C');assert.ok(ui.body().includes('Actividad área A sección C'));assert.ok(!ui.body().includes('Actividad área A sección A'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
  const limited=await setup('supervisor','approved',false,true,{departments:[department,departmentTwo],sections:[section,sectionTwo,sectionThree],extraProfiles,records});try{
+  await limited.fill('Periodo','todo');
   const departmentSelect=limited.w.document.querySelector('select[aria-label="Departamento"]'),sectionSelect=limited.w.document.querySelector('select[aria-label="Sección"]');
   assert.ok([...departmentSelect.options].some(option=>option.value===department.id));assert.ok(![...departmentSelect.options].some(option=>option.value===departmentTwo.id));
   assert.ok([...sectionSelect.options].some(option=>option.value===sectionThree.id));assert.ok(![...sectionSelect.options].some(option=>option.value===sectionTwo.id));
