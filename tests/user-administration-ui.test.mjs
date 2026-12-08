@@ -5,8 +5,12 @@ import {JSDOM,VirtualConsole} from 'jsdom';
 
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const department={id:id(101),name:'Área sintética',active:true};
+const departmentTwo={id:id(102),name:'Área sintética B',active:true};
 const section={id:id(301),name:'Sección sintética'};
-const createProfile=(n,role='supervisor',status='approved')=>({id:id(n),full_name:`Usuario sintético ${n}`,email:`usuario${n}@example.invalid`,dni:null,department_id:department.id,role,active:status==='approved',approval_status:status,created_at:'2026-11-12T12:00:00Z',approved_at:status==='approved'?'2026-11-12T13:00:00Z':null,approved_by:status==='approved'?id(1):null,revision:0});
+const sectionTwo={id:id(302),name:'Sección sintética B'};
+const sectionThree={id:id(303),name:'Sección sintética C'};
+const createProfile=(n,role='supervisor',status='approved')=>({id:id(n),full_name:`Usuario sintético ${n}`,email:`usuario${n}@example.invalid`,dni:null,department_id:department.id,section_id:section.id,role,active:status==='approved',approval_status:status,created_at:'2026-11-12T12:00:00Z',approved_at:status==='approved'?'2026-11-12T13:00:00Z':null,approved_by:status==='approved'?id(1):null,revision:0});
+const activityRecord=(recordId,ownerId,departmentId,detail)=>({id:recordId,owner_id:ownerId,department_id:departmentId,kind:'salida',work_date:'2026-11-15',status:'enviado',shift:null,unit_name:null,service_name:null,sst:null,contractor:null,foreman:null,task_detail:detail,parameter:null,start_time:'08:00',end_time:'09:00',duration_minutes:60,comments:null,crew:null,updated_at:'2026-11-15T09:00:00Z',created_at:'2026-11-15T09:00:00Z'});
 let code,developmentCode;
 before(async()=>{
  const bundle=dev=>build({entryPoints:['src/main.tsx'],write:false,bundle:true,format:'iife',platform:'browser',target:'es2022',loader:{'.css':'empty'},define:{'import.meta.env.DEV':String(dev),'process.env.NODE_ENV':'"production"','__APP_BUILD_VERSION__':'"abcdef123456"'},plugins:[{name:'test-supabase',setup(b){b.onLoad({filter:/[\\/]src[\\/]supabase\.ts$/},()=>({loader:'js',contents:'export const configured=true;export const supabase=window.__supabase;'}))}}]});
@@ -15,10 +19,10 @@ before(async()=>{
 const pause=()=>new Promise(resolve=>setTimeout(resolve,10));
 async function until(check,message='estado esperado'){for(let i=0;i<250;i++){if(check())return;await pause()}throw new Error('No llegó: '+message)}
 async function setup(role='admin',status='approved',development=false,authenticated=true,options={}){
-  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[];let departments=options.emptyDepartments?[]:[{...department}],departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
+  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[];let departments=options.emptyDepartments?[]:structuredClone(options.departments||[{...department}]),sections=structuredClone(options.sections||[section]),departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
  let registrationRequests=structuredClone(options.registrationRequests||(options.personnelFeature&&role==='admin'?[{auth_user_id:id(2),given_names:'MARÍA',paternal_surname:'QUISPE',maternal_surname:null,dni:null,requested_department_id:department.id,requested_section_id:section.id,job_title:'Supervisora',claimed_code:'SUP-TEST',requested_role:'supervisor',comments:'Expediente sintético',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:0,submitted_at:'2026-11-15T12:00:00Z'}]:[]));
  if(options.legacy){delete current.approval_status;delete current.revision;delete current.approved_at;delete current.approved_by;}
- let people=[current,createProfile(2,'supervisor','pending'),createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected')];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
+ let people=[current,createProfile(2,'supervisor','pending'),createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected'),...(options.extraProfiles||[])];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
  const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));vc.on('error',(...e)=>errors.push(e.join(' ')));
  const dom=new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',{url:'http://127.0.0.1:4173/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});
  const w=dom.window;let clock=Date.now();w.Date.now=()=>clock;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.Blob=Blob;w.confirm=()=>true;
@@ -38,7 +42,7 @@ async function setup(role='admin',status='approved',development=false,authentica
   from(table){
    calls.push(table);let own=false,target=null,start=0,end=49,mutation=null,match=[];
    const q={select(){return q},eq(column,value){filters.push({table,column,value});match.push([column,value]);if(table==='profiles'&&column==='id')own=true;if(table==='user_approval_audit'&&column==='target_id')target=value;return q},order(){return q},limit(){return q},range(a,b){start=a;end=b;return q},maybeSingle:async()=>profileFailure?{data:null,error:{message:'Perfil temporalmente no disponible'}}:{data:table==='user_registration_requests'?structuredClone(registrationRequests.find(r=>r.auth_user_id===current.id)||null):{...current},error:null},then(resolve,reject){
-     const rows=table==='profiles'?(own?[current]:people):table==='departments'?departments:table==='work_records'?(options.records||[]):table==='catalog_items'?(options.catalog||[]):table==='user_approval_audit'?events.filter(e=>e.target_id===target).slice(start,end+1):table==='personnel_directory'?personnelRoster:table==='personnel_link_requests'?personnelRequests:table==='user_registration_requests'?registrationRequests:[];
+     const rows=table==='profiles'?(own?[current]:people):table==='departments'?departments:table==='organizational_sections'?sections:table==='work_records'?(options.records||[]):table==='catalog_items'?(options.catalog||[]):table==='user_approval_audit'?events.filter(e=>e.target_id===target).slice(start,end+1):table==='personnel_directory'?personnelRoster:table==='personnel_link_requests'?personnelRequests:table==='user_registration_requests'?registrationRequests:[];
     return Promise.resolve({data:structuredClone(rows),error:null}).then(resolve,reject);
    },insert(value){assert.equal(table,'departments');mutation={action:'insert',value};return q},update(value){assert.equal(table,'departments','Direct profile update must not be used');mutation={action:'update',value};return q},async single(){assert.equal(table,'departments');departmentWrites.push(structuredClone(mutation));if(departmentError)return {data:null,error:departmentError};assert.equal(current.role,'admin');let saved;if(mutation.action==='insert'){saved={id:id(200+departments.length),...mutation.value};departments.push(saved)}else{const index=departments.findIndex(d=>match.every(([k,v])=>d[k]===v));assert.ok(index>=0);saved={...departments[index],...mutation.value};departments[index]=saved}return {data:structuredClone(saved),error:null}}};return q;
   },
@@ -572,6 +576,27 @@ test('sin migración el módulo falla cerrado y no vuelve a la actualización di
   assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+test('Actividad reciente combina departamento y sección sin ampliar los permisos',async()=>{
+ const extraProfiles=[{...createProfile(6),department_id:departmentTwo.id,section_id:sectionTwo.id},{...createProfile(7),section_id:sectionThree.id}];
+ const records=[activityRecord('activity-a',id(1),department.id,'Actividad área A sección A'),activityRecord('activity-b',id(7),department.id,'Actividad área A sección C'),activityRecord('activity-c',id(6),departmentTwo.id,'Actividad área B sección B')];
+ const ui=await setup('admin','approved',false,true,{departments:[department,departmentTwo],sections:[section,sectionTwo,sectionThree],extraProfiles,records});try{
+  await ui.fill('Periodo','todo');
+  assert.ok(ui.body().includes('Actividad área A sección A'));assert.ok(ui.body().includes('Actividad área A sección C'));assert.ok(ui.body().includes('Actividad área B sección B'));
+  await ui.fill('Departamento',departmentTwo.id);
+  assert.ok(ui.body().includes('Actividad área B sección B'));assert.ok(!ui.body().includes('Actividad área A sección A'));assert.ok(!ui.body().includes('Actividad área A sección C'));
+  const sectionSelect=ui.w.document.querySelector('select[aria-label="Sección"]');assert.ok([...sectionSelect.options].some(option=>option.value===sectionTwo.id));assert.ok(![...sectionSelect.options].some(option=>option.value===sectionThree.id));
+  await ui.fill('Sección',sectionTwo.id);assert.ok(ui.body().includes('Actividad área B sección B'));assert.equal([...ui.w.document.querySelectorAll('.record-tile')].length,1);
+  await ui.fill('Departamento','');await ui.fill('Sección',sectionThree.id);assert.ok(ui.body().includes('Actividad área A sección C'));assert.ok(!ui.body().includes('Actividad área B sección B'));
+  await ui.fill('Buscar','área A sección C');assert.ok(ui.body().includes('Actividad área A sección C'));assert.ok(!ui.body().includes('Actividad área A sección A'));assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+ const limited=await setup('supervisor','approved',false,true,{departments:[department,departmentTwo],sections:[section,sectionTwo,sectionThree],extraProfiles,records});try{
+  const departmentSelect=limited.w.document.querySelector('select[aria-label="Departamento"]'),sectionSelect=limited.w.document.querySelector('select[aria-label="Sección"]');
+  assert.ok([...departmentSelect.options].some(option=>option.value===department.id));assert.ok(![...departmentSelect.options].some(option=>option.value===departmentTwo.id));
+  assert.ok([...sectionSelect.options].some(option=>option.value===sectionThree.id));assert.ok(![...sectionSelect.options].some(option=>option.value===sectionTwo.id));
+  assert.ok(limited.body().includes('Actividad área A sección A'));assert.ok(!limited.body().includes('Actividad área B sección B'));assert.deepEqual(limited.errors,[]);
+ }finally{limited.close()}
+});
+
 test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',async()=>{
  const ui=await setup('supervisor','approved',true,false);try{
   await ui.click('Supervisor');await until(()=>ui.body().includes('VISTA DEMO'));await ui.click('Tareo diario');
