@@ -173,3 +173,19 @@ input, select, textarea { outline-color: var(--blue); }
 .unsaved-changes-close{position:absolute;top:24px;right:24px;display:grid;place-items:center;width:40px;height:40px;border:1px solid #D7E2EF;border-radius:12px;background:#FFF;color:#173657}
 .unsaved-changes-close:hover{background:#F5F8FC}
 @media(max-width:600px){.unsaved-changes-overlay{padding:16px}.unsaved-changes-dialog{padding:25px 20px 20px;border-radius:18px}.unsaved-changes-dialog h2{font-size:19px;margin-bottom:20px}.unsaved-changes-dialog p{font-size:16px;line-height:1.55}.unsaved-changes-actions{display:grid;grid-template-columns:1fr}.unsaved-changes-actions button{width:100%}.unsaved-changes-close{top:17px;right:17px;width:36px;height:36px}}
+
+
+.submit-confirm-overlay{position:fixed;inset:0;z-index:13050;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(14,31,49,.58);backdrop-filter:blur(3px)}
+.submit-confirm-dialog{width:min(560px,100%);padding:28px;border:1px solid #dce6ed;border-radius:20px;background:#fff;color:#17384f;box-shadow:0 26px 90px rgba(8,30,50,.3)}
+.submit-confirm-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:17px;border:1px solid #f1dfb7;border-radius:15px;background:#fff7e8;color:#9a640d}
+.submit-confirm-dialog h2{margin:0 0 12px;color:#17384f;font-size:21px;font-weight:800;line-height:1.3;letter-spacing:-.3px}
+.submit-confirm-dialog p{margin:0;color:#4d6272;font-size:15px;line-height:1.65}
+.submit-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
+.submit-confirm-actions button{min-height:44px;padding:0 17px;border:1px solid #d8e3eb;border-radius:11px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.submit-confirm-cancel{background:#fff;color:#365267}
+.submit-confirm-cancel:hover:not(:disabled){background:#f4f7fa}
+.submit-confirm-accept{border-color:#176b78!important;background:#176b78;color:#fff}
+.submit-confirm-accept:hover:not(:disabled){background:#105b67}
+.submit-confirm-actions button:focus-visible{outline:3px solid #9cc9dc;outline-offset:2px}
+.submit-confirm-actions button:disabled{opacity:.6;cursor:wait}
+@media(max-width:600px){.submit-confirm-overlay{padding:15px}.submit-confirm-dialog{padding:23px 19px 19px;border-radius:17px}.submit-confirm-dialog h2{font-size:19px}.submit-confirm-dialog p{font-size:14px;line-height:1.6}.submit-confirm-actions{display:grid;grid-template-columns:1fr;margin-top:20px}.submit-confirm-actions button{width:100%;min-height:46px}}

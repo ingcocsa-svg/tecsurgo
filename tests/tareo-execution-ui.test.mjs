@@ -13,7 +13,7 @@ async function setup(){
  const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:4173',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
  w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.structuredClone=structuredClone;let uuidCounter=0;if(typeof w.crypto.randomUUID!=='function')Object.defineProperty(w.crypto,'randomUUID',{configurable:true,value:()=>`00000000-0000-4000-8000-${String(++uuidCounter).padStart(12,'0')}`});w.fetch=()=>{throw new Error('Sin red en pruebas')};w.eval(code);
- const click=async text=>{let target=text;if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause()};
+ const click=async text=>{let target=text;if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause();if(text==='Enviar a revisión'){await until(()=>w.document.querySelector('.submit-confirm-dialog'));const confirm=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Sí, enviar a revisión');assert.ok(confirm);confirm.click();await pause()}};
  const fill=async(label,value)=>{const aliases={'Inicio (HH:MM)':'Inicio actividad 1','Fin (HH:MM)':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea *'},resolved=aliases[label]||label;const input=w.document.querySelector(`[aria-label="${resolved}"]`)||[...w.document.querySelectorAll('label')].find(l=>l.querySelector('span')?.textContent===resolved)?.querySelector('input,textarea,select');assert.ok(input,resolved);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  await until(()=>w.document.querySelector('.demo-roles'));await click('Supervisor');await until(()=>w.document.querySelector('.app-shell'));
  const dateFilter=w.document.querySelector('.date-wrap input');if(dateFilter){const peruDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(dateFilter,peruDate);dateFilter.dispatchEvent(new w.Event('input',{bubbles:true}));await pause()}
@@ -115,6 +115,24 @@ test('la cabecera resuelve el nombre de sección desde el catálogo autorizado',
  assert.ok(source.includes('const sectionNames=new Map<string,string>'));
  assert.ok(source.includes('section_name:person.section_id?sectionNames.get(person.section_id)||null:null'));
  assert.ok(source.includes('setProfiles(loadedProfiles)'));
+});
+test('Tareo exige confirmar el envío; cancelar no guarda y confirmar dos veces no duplica',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  await ui.openNew();await ui.fill('Fecha','2025-08-13');await ui.fill('Inicio (HH:MM)','08:00');await ui.fill('Fin (HH:MM)','09:00');
+  await ui.fill('Actividad operativa 1','Supervisión efectiva en campo');await ui.fill('Detalle de la tarea *','Jornada protegida por confirmación');
+  const send=[...w.document.querySelectorAll('button')].find(button=>button.textContent.includes('Enviar a revisión'));assert.ok(send);send.click();
+  await until(()=>w.document.querySelector('.submit-confirm-dialog'));
+  assert.equal(w.document.querySelector('#submit-confirm-title')?.textContent,'Confirmar envío a revisión');
+  assert.match(w.document.querySelector('#submit-confirm-message')?.textContent||'',/jornada de Tareo/i);
+  assert.match(w.document.querySelector('#submit-confirm-message')?.textContent||'',/ya no podrás editarlo/i);
+  w.document.querySelector('.submit-confirm-cancel').click();await pause();
+  assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));assert.equal(w.document.querySelector('.submit-confirm-dialog'),null);
+  assert.equal(w.document.querySelectorAll('.record-tile').length,0);
+  send.click();await until(()=>w.document.querySelector('.submit-confirm-dialog'));
+  const confirm=w.document.querySelector('.submit-confirm-accept');assert.ok(confirm);confirm.click();confirm.click();
+  await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
 });
 test('envío de parámetro A exige actividad operativa antes de enviar',async()=>{
  const ui=await setup();try{
@@ -266,6 +284,20 @@ test('no muestra advertencia al salir de un formulario sin cambios',async()=>{
  }finally{ui.close()}
 });
 
+test('Acompañamiento también exige confirmación y permite cancelar sin enviar',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  const filter=w.document.querySelector('.date-wrap input');Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(filter,'2025-03-01');filter.dispatchEvent(new w.Event('input',{bubbles:true}));await pause();
+  const nav=[...w.document.querySelectorAll('.nav-link')].find(button=>button.textContent.includes('Acompañamiento'));assert.ok(nav);nav.click();
+  await until(()=>w.document.querySelector('.page-head h1')?.textContent==='Acompañamiento');
+  const create=[...w.document.querySelectorAll('.head-tools button')].find(button=>button.textContent.includes('Nuevo'));assert.ok(create);create.click();
+  await until(()=>w.document.querySelector('.acomp-v9'));
+  const send=[...w.document.querySelectorAll('button')].find(button=>button.textContent.includes('Enviar a revisión'));assert.ok(send);send.click();
+  await until(()=>w.document.querySelector('.submit-confirm-dialog'));
+  assert.match(w.document.querySelector('#submit-confirm-message')?.textContent||'',/registro de Acompañamiento/i);
+  w.document.querySelector('.submit-confirm-cancel').click();await pause();
+  assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));assert.equal(w.document.querySelector('.submit-confirm-dialog'),null);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
 test('Salidas usa el formulario V9 con varios desplazamientos y estados independientes',async()=>{
  const ui=await setup();const {w}=ui;
  const set=(el,value)=>{
@@ -293,9 +325,16 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   set(cards[1].querySelector('[aria-label="Salida real 2"]'),'08:00');
   set(cards[1].querySelector('[aria-label="Llegada real 2"]'),'08:40');
   await ui.fill('Observaciones generales','Incidencia general del reporte');
-  await ui.click('Enviar a revisión');
+  const send=[...w.document.querySelectorAll('button')].find(button=>button.textContent.includes('Enviar a revisión'));assert.ok(send);send.click();
+  await until(()=>w.document.querySelector('.submit-confirm-dialog'));
+  assert.match(w.document.querySelector('#submit-confirm-message')?.textContent||'',/reporte de Salidas/i);
+  w.document.querySelector('.submit-confirm-cancel').click();await pause();
+  assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));assert.equal(w.document.querySelector('.submit-confirm-dialog'),null);
+  send.click();await until(()=>w.document.querySelector('.submit-confirm-dialog'));
+  const confirm=w.document.querySelector('.submit-confirm-accept');assert.ok(confirm);confirm.click();confirm.click();
   await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001'));assert.ok(row);row.click();
+  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001'));assert.ok(row);
+  assert.equal([...w.document.querySelectorAll('.rows-desktop tbody tr')].filter(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001')).length,1);row.click();
   await until(()=>w.document.querySelectorAll('.salida-v9-card').length===2);
   const reopened=w.document.querySelectorAll('.salida-v9-card');
   assert.equal(reopened[0].querySelector('select').value,'CANCELADA');
