@@ -606,6 +606,7 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
   await ui.fill('Periodo','todo');
   const panel=ui.w.document.querySelector('[aria-label="Seguimiento por supervisor"]');
   assert.ok(panel);
+  assert.ok(ui.w.document.querySelector('.workspace.tracking-dashboard'));
   const findRow=n=>[...panel.querySelectorAll('tbody tr')].find(r=>r.textContent.includes('Usuario sintético '+n));
   assert.deepEqual([...findRow(3).querySelectorAll('td')].slice(1,8).map(t=>t.textContent),['1','1','0','1','1','0','0']);
   assert.equal(panel.querySelectorAll('table').length,1);
@@ -636,7 +637,7 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
   assert.deepEqual(assistant.errors,[]);
  }finally{assistant.close()}
  const supervisor=await setup('supervisor','approved');
- try{assert.equal(supervisor.w.document.querySelector('[aria-label="Seguimiento por supervisor"]'),null)}finally{supervisor.close()}
+ try{assert.equal(supervisor.w.document.querySelector('[aria-label="Seguimiento por supervisor"]'),null);assert.equal(supervisor.w.document.querySelector('.workspace.tracking-dashboard'),null)}finally{supervisor.close()}
 });
 
 test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',async()=>{
