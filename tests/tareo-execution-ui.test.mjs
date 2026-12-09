@@ -325,9 +325,16 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   set(cards[1].querySelector('[aria-label="Salida real 2"]'),'08:00');
   set(cards[1].querySelector('[aria-label="Llegada real 2"]'),'08:40');
   await ui.fill('Observaciones generales','Incidencia general del reporte');
-  await ui.click('Enviar a revisión');
+  const send=[...w.document.querySelectorAll('button')].find(button=>button.textContent.includes('Enviar a revisión'));assert.ok(send);send.click();
+  await until(()=>w.document.querySelector('.submit-confirm-dialog'));
+  assert.match(w.document.querySelector('#submit-confirm-message')?.textContent||'',/reporte de Salidas/i);
+  w.document.querySelector('.submit-confirm-cancel').click();await pause();
+  assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));assert.equal(w.document.querySelector('.submit-confirm-dialog'),null);
+  send.click();await until(()=>w.document.querySelector('.submit-confirm-dialog'));
+  const confirm=w.document.querySelector('.submit-confirm-accept');assert.ok(confirm);confirm.click();confirm.click();
   await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001'));assert.ok(row);row.click();
+  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001'));assert.ok(row);
+  assert.equal([...w.document.querySelectorAll('.rows-desktop tbody tr')].filter(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001')).length,1);row.click();
   await until(()=>w.document.querySelectorAll('.salida-v9-card').length===2);
   const reopened=w.document.querySelectorAll('.salida-v9-card');
   assert.equal(reopened[0].querySelector('select').value,'CANCELADA');
