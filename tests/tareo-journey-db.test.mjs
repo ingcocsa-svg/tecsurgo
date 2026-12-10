@@ -65,6 +65,8 @@ beforeEach(async()=>{
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204230000_tareo_journey_atomic_review.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204235900_organizational_sections_registration.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261208180000_assistant_operational_read_only.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261210155426_section_head_read_scope.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261210184500_allow_section_heads_review_historical_reports.sql',import.meta.url),'utf8'));
  const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
  const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
  await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionA,chief]);
@@ -170,6 +172,27 @@ test('una jornada histórica con estados mixtos se conserva y no se normaliza au
  assert.deepEqual(rows.map(row=>row.status).sort(),['borrador','enviado']);
 });
 
+
+test('el jefe actual puede observar reportes históricos de un supervisor asignado hoy',async()=>{
+ const inserted=await save(supervisor,[record(312,'22:00','23:00')]);
+ const sent=await save(supervisor,patchStatus(inserted,'enviado'));
+ await owner(db,"update public.team_assignments set valid_from=(current_timestamp at time zone 'America/Lima')::date where chief_id=$1 and supervisor_id=$2",[chief,supervisor]);
+ const access=await user(db,chief,"select tareo360_team.can_access_record($1,$2,$3,true) allowed",[supervisor,dept,date]);
+ assert.equal(access.rows[0].allowed,true);
+ const observed=await review(chief,supervisor,'observado','Completar el detalle pendiente del reporte',sent);
+ assert.ok(observed.every(row=>row.status==='observado'));
+});
+
+test('una Salida enviada queda bloqueada al supervisor hasta que el jefe la observe',async()=>{
+ const displacement=[{scheduled_time:'07:00',start_time:'07:05',end_time:'08:00',incidents:'',comments:'',contractor:'Contratista de prueba',foreman:'Capataz de prueba',activity:'Actividad de prueba',activity_catalog_id:null,activity_department_id:null,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}];
+ await user(db,supervisorB,"update public.work_records set status='enviado',displacements=$2::jsonb where id=$1 returning id",[recordB,JSON.stringify(displacement)]);
+ await assert.rejects(user(db,supervisorB,"update public.work_records set task_detail='Edición antes de observación' where id=$1",[recordB]),/espera que el jefe de sección lo observe/i);
+ const observed=await user(db,otherChief,"update public.work_records set status='observado',review_comment='Completar la actividad operativa del desplazamiento' where id=$1 returning status",[recordB]);
+ assert.equal(observed.rows[0].status,'observado');
+ const corrected=await user(db,supervisorB,"update public.work_records set task_detail='Actividad completada por el supervisor' where id=$1 returning status,task_detail",[recordB]);
+ assert.equal(corrected.rows[0].status,'observado');
+ assert.equal(corrected.rows[0].task_detail,'Actividad completada por el supervisor');
+});
 
 test('el jefe solo consulta su sección y el asistente consulta el departamento',async()=>{
  assert.equal((await user(db,chief,'select id from public.work_records where id=$1',[recordB])).rows.length,0);
