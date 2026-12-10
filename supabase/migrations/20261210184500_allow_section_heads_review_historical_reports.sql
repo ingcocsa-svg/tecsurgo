@@ -143,12 +143,10 @@ begin
    and not t.tgisinternal and t.tgenabled='O')
    or position('espera que el jefe de sección lo observe' in
       (select p.prosrc from pg_proc p where p.oid='tareo_private.prevent_unauthorized_record_change()'::regprocedure))=0
-   or position('daterange(a.valid_from,a.valid_until,' in
+   or position(' @> local_today' in
       (select p.prosrc from pg_proc p where p.oid='tareo360_team.can_access_record(uuid,uuid,date,boolean)'::regprocedure))=0
-   or position('daterange(a.valid_from,a.valid_until,' in
-      (select p.prosrc from pg_proc p where p.oid='tareo360_team.can_access_record(uuid,uuid,date,boolean)'::regprocedure))>0
-      and position('daterange(a.valid_from,a.valid_until,' in
-      (select p.prosrc from pg_proc p where p.oid='tareo360_team.can_access_record(uuid,uuid,date,boolean)'::regprocedure))=0 then
+   or position(' @> p_work_date' in
+      (select p.prosrc from pg_proc p where p.oid='tareo360_team.can_access_record(uuid,uuid,date,boolean)'::regprocedure))>0 then
   raise exception 'No se confirmó la protección de revisión histórica' using errcode='55000';
  end if;
 end;
