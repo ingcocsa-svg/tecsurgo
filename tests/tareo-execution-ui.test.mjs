@@ -309,6 +309,34 @@ test('Acompañamiento también exige confirmación y permite cancelar sin enviar
   assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));assert.equal(w.document.querySelector('.submit-confirm-dialog'),null);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+test('Acompañamiento permite enviar actividad manual y recuperar los intervalos',async()=>{
+ const ui=await setup(),{w}=ui;try{
+  const nav=[...w.document.querySelectorAll('.nav-link')].find(button=>button.textContent.includes('Acompañamiento'));assert.ok(nav);nav.click();
+  await until(()=>w.document.querySelector('.page-head h1')?.textContent==='Acompañamiento');
+  const create=[...w.document.querySelectorAll('.head-tools button')].find(button=>button.textContent.includes('Nuevo'));assert.ok(create);create.click();
+  await until(()=>w.document.querySelector('.acomp-v9'));
+  await ui.fill('Fecha','2025-03-01');
+  await ui.fill('Contratista *','Contratista de prueba');
+  await ui.fill('Capataz / responsable *','Responsable de prueba');
+  await ui.fill('Actividad operativa *','CONEXION TIPO IV');
+  assert.match(w.document.querySelector('.acomp-v9').textContent,/Actividad ingresada manualmente/);
+  await ui.fill('CAPATAZ','1');
+  await ui.fill('Inicio intervalo 1','07:00');
+  await ui.fill('Fin intervalo 1','08:00');
+  await ui.fill('Descripción de la actividad observada *','Visita de prueba');
+  await ui.click('Enviar a revisión');
+  await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
+  const filter=w.document.querySelector('.date-wrap input');
+  Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(filter,'2025-03-01');
+  filter.dispatchEvent(new w.Event('input',{bubbles:true}));filter.dispatchEvent(new w.Event('change',{bubbles:true}));await pause();
+  const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.textContent.includes('CONEXION TIPO IV'));assert.ok(row);row.click();
+  await until(()=>w.document.querySelector('[list="acomp-activities"]'));
+  assert.equal(w.document.querySelector('[list="acomp-activities"]').value,'CONEXION TIPO IV');
+  assert.equal(w.document.querySelector('[aria-label="Inicio intervalo 1"]').value,'07:00');
+  assert.equal(w.document.querySelector('[aria-label="Fin intervalo 1"]').value,'08:00');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
 test('Salidas usa el formulario V9 con varios desplazamientos y estados independientes',async()=>{
  const ui=await setup();const {w}=ui;
  const set=(el,value)=>{

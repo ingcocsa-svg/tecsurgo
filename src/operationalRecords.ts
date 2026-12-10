@@ -83,9 +83,9 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
   const data=record.accompaniment_data;
   if(!record.contractor?.trim())return 'Selecciona el contratista de la cuadrilla.';
   if(!record.foreman?.trim())return 'Indica el capataz o responsable de la cuadrilla.';
-  if(!data?.activity?.trim())return 'Selecciona una actividad operativa para el acompañamiento.';
-  if(!data.activity_catalog_id)return 'Selecciona una actividad válida del catálogo del departamento.';
-  if(catalog){
+  if(!data?.activity?.trim())return 'Selecciona o escribe una actividad operativa para el acompañamiento.';
+  if(!data.activity_catalog_id&&data.activity_department_id)return 'Actualiza la actividad desde el catálogo autorizado o escríbela como texto libre.';
+  if(data.activity_catalog_id&&catalog){
    const selected=catalog.find(item=>item.id===data.activity_catalog_id&&item.active&&['actividad','servicio'].includes(item.kind));
    if(!selected)return 'La actividad del acompañamiento ya no está activa. Selecciónala nuevamente.';
    if(normalizeCatalogName(selected.name)!==normalizeCatalogName(data.activity))return 'La actividad no coincide con la opción seleccionada del catálogo.';
