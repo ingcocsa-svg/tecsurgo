@@ -189,3 +189,103 @@ input, select, textarea { outline-color: var(--blue); }
 .submit-confirm-actions button:focus-visible{outline:3px solid #9cc9dc;outline-offset:2px}
 .submit-confirm-actions button:disabled{opacity:.6;cursor:wait}
 @media(max-width:600px){.submit-confirm-overlay{padding:15px}.submit-confirm-dialog{padding:23px 19px 19px;border-radius:17px}.submit-confirm-dialog h2{font-size:19px}.submit-confirm-dialog p{font-size:14px;line-height:1.6}.submit-confirm-actions{display:grid;grid-template-columns:1fr;margin-top:20px}.submit-confirm-actions button{width:100%;min-height:46px}}
+
+
+/* Tareo diario — presentación visual limpia y responsive */
+.overlay-tareo{padding:18px;background:rgba(12,32,55,.55)}
+.drawer.drawer-tareo{width:min(1480px,100%);height:min(96vh,1120px);border-radius:22px;box-shadow:0 24px 80px rgba(8,31,57,.24)}
+.drawer-tareo .drawer-header{padding:20px 28px;border-bottom:1px solid #e5edf7;align-items:center}
+.drawer-tareo .drawer-header small{color:#71849a;font-size:11px;letter-spacing:.1em}
+.drawer-tareo .drawer-header h2{color:#102f5e;font-size:25px;letter-spacing:-.5px}
+.drawer-tareo .drawer-content{padding:22px 26px 26px;background:#fff}
+.drawer-tareo .record-fields{min-width:0;margin:0;padding:0;border:0;gap:18px}
+.drawer-tareo .record-header-card{background:#eff6ff;border:0;border-radius:18px;padding:18px 20px}
+.drawer-tareo .record-header-title{margin:0 0 13px}
+.drawer-tareo .record-header-title .eyebrow{display:none}
+.drawer-tareo .record-header-title h3{margin:0;color:#102f5e;font-size:20px;font-weight:800}
+.drawer-tareo .record-header-title .status{padding:6px 11px;border-radius:999px;background:#fff;color:#61768b;font-size:10px;font-weight:800}
+.drawer-tareo .record-header-grid{gap:12px}
+.drawer-tareo .header-data{min-height:82px;padding:13px 15px;border-color:#dbe6f4;border-radius:14px;box-shadow:0 3px 12px rgba(27,65,106,.035)}
+.drawer-tareo .header-data>span{color:#536b85;font-size:11px}
+.drawer-tareo .header-data strong{color:#17365d;font-size:14px;line-height:1.35}
+.drawer-tareo .header-data.editable input{font-size:17px}
+.drawer-tareo .journey-editor{margin:0}
+.drawer-tareo .journey-card{padding:0;overflow:hidden;border:1px solid #dce7f5;border-radius:17px;box-shadow:0 7px 22px rgba(19,55,94,.055)}
+.drawer-tareo .journey-card-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 19px;margin:0;border:0;background:linear-gradient(110deg,#0b4c91,#073c78);color:#fff}
+.drawer-tareo .journey-card-heading{display:flex;align-items:center;gap:14px;min-width:0}
+.drawer-tareo .journey-card-heading>span{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 15px;border-radius:12px;background:#e8f2ff;color:#07519b;font-size:14px;font-weight:850;white-space:nowrap}
+.drawer-tareo .journey-card-heading>strong{display:flex;align-items:center;gap:10px;color:#fff;font-size:20px;font-weight:800}
+.drawer-tareo .journey-card-heading>strong svg{flex:none}
+.drawer-tareo .journey-card-tools{gap:9px}
+.drawer-tareo .journey-card-tools>b{padding:7px 10px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.13);color:#fff;font-size:12px}
+.drawer-tareo .journey-card-tools button{width:38px;height:38px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(255,255,255,.14);color:#fff}
+.drawer-tareo .journey-card-tools button:hover:not(:disabled){background:rgba(255,255,255,.24)}
+.drawer-tareo .journey-card-tools button:disabled{background:rgba(255,255,255,.1);color:#c4d3e4}
+.drawer-tareo .journey-card-body{padding:18px 22px 20px}
+.drawer-tareo .journey-time{grid-template-columns:minmax(210px,1.2fr) minmax(160px,1fr) minmax(160px,1fr) minmax(190px,1.1fr);align-items:end;gap:14px}
+.drawer-tareo .journey-metadata{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);margin-top:17px;gap:16px}
+.drawer-tareo .journey-detail{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:17px;gap:16px}
+.drawer-tareo .journey-card .field{gap:7px}
+.drawer-tareo .journey-card .field>span{color:#17365d;font-size:13px;font-weight:750}
+.drawer-tareo .journey-card .field input,.drawer-tareo .journey-card .field select,.drawer-tareo .journey-card .field textarea{min-height:48px;padding:11px 13px;border-color:#d8e3f0;border-radius:11px;color:#263f60;font-size:14px}
+.drawer-tareo .journey-card .field textarea{min-height:88px;line-height:1.5}
+.drawer-tareo .journey-card .field input:focus,.drawer-tareo .journey-card .field select:focus,.drawer-tareo .journey-card .field textarea:focus{outline:0;border-color:#76aef0;box-shadow:0 0 0 3px rgba(65,139,224,.12)}
+.drawer-tareo .journey-card .field small{color:#8294aa;font-size:10px}
+.drawer-tareo .next-day-toggle{min-height:48px;padding:11px 13px;border-color:#dce6f2;border-radius:11px;background:#fbfdff;color:#405873;font-size:13px}
+.drawer-tareo .next-day-toggle input{width:19px;height:19px;accent-color:#0b559d}
+.drawer-tareo .journey-reference-prefix{border-color:#d8e3f0;background:#f1f6fc;color:#315778;font-size:12px}
+.drawer-tareo .journey-reference-control input{min-width:0}
+.drawer-tareo .journey-lunch-note{min-height:88px;border-color:#dce6f2;border-radius:11px;background:#f5f8fc;font-size:13px}
+.drawer-tareo .journey-lunch-note span{font-size:11px}
+.drawer-tareo .journey-add{display:inline-flex;align-items:center;gap:10px;min-height:62px;margin:18px 0 5px;padding:0 24px;border:1px dashed #9dc5f2;border-radius:16px;background:#eff6ff;color:#0755a4;font-size:16px;font-weight:800;box-shadow:none}
+.drawer-tareo .journey-add:hover:not(:disabled){border-color:#5d9ee6;background:#e5f1ff}
+.drawer-tareo .journey-add:disabled{opacity:.55}
+.drawer-tareo .journey-summary{margin-top:14px;border:1px solid #e4edf7;border-radius:12px;background:#f8fbff;color:#31516f}
+.drawer-tareo .journey-summary span{font-size:11px}
+.drawer-tareo .journey-general{margin-top:16px}
+.drawer-tareo .journey-error,.drawer-tareo .journey-note{font-size:11px}
+.drawer-tareo .drawer-footer{flex-shrink:0;padding:15px 26px;border-top:1px solid #e1eaf5;box-shadow:0 -5px 16px rgba(20,54,91,.025)}
+.drawer-tareo .drawer-footer .btn{min-height:52px;padding:0 20px;border-radius:13px;font-size:14px;font-weight:800}
+.drawer-tareo .drawer-footer .btn.subtle{border-color:#dbe5f1;color:#17365d}
+.drawer-tareo .drawer-footer .btn.light{border-color:#e0ebf8;background:#edf4fd;color:#0755a4}
+.drawer-tareo .drawer-footer .btn.primary{border-color:#07539b;background:#07539b;color:#fff;box-shadow:0 6px 16px rgba(7,83,155,.16)}
+.drawer-tareo .drawer-footer .btn.primary:hover{background:#064782}
+@media(max-width:1050px){
+ .drawer.drawer-tareo{width:min(100%,1000px)}
+ .drawer-tareo .journey-time{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+ .overlay-tareo{padding:0}
+ .drawer.drawer-tareo{width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+ .drawer-tareo .drawer-header{padding:15px 17px}
+ .drawer-tareo .drawer-header h2{font-size:20px}
+ .drawer-tareo .drawer-content{padding:14px 13px 20px}
+ .drawer-tareo .record-header-card{padding:14px}
+ .drawer-tareo .record-header-title h3{font-size:17px}
+ .drawer-tareo .record-header-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .drawer-tareo .header-data{min-height:70px;padding:10px}
+ .drawer-tareo .header-data strong{font-size:12px}
+ .drawer-tareo .journey-card-header{padding:11px 12px;gap:8px}
+ .drawer-tareo .journey-card-heading{gap:8px}
+ .drawer-tareo .journey-card-heading>span{min-height:34px;padding:0 9px;font-size:11px}
+ .drawer-tareo .journey-card-heading>strong{gap:6px;font-size:15px}
+ .drawer-tareo .journey-card-tools{gap:5px}
+ .drawer-tareo .journey-card-tools>b{display:none}
+ .drawer-tareo .journey-card-tools button{width:34px;height:34px}
+ .drawer-tareo .journey-card-body{padding:14px 12px}
+ .drawer-tareo .journey-time{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .drawer-tareo .journey-metadata,.drawer-tareo .journey-detail{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:13px}
+ .drawer-tareo .journey-card .field>span{font-size:12px}
+ .drawer-tareo .journey-card .field input,.drawer-tareo .journey-card .field select,.drawer-tareo .journey-card .field textarea{font-size:16px}
+ .drawer-tareo .next-day-toggle{font-size:12px}
+ .drawer-tareo .journey-add{width:100%;justify-content:center;min-height:54px;margin-top:14px;font-size:14px}
+ .drawer-tareo .drawer-footer{padding:10px 13px calc(10px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .drawer-tareo .drawer-footer>.btn{grid-column:1/-1}
+ .drawer-tareo .editor-save-actions{display:contents}
+ .drawer-tareo .drawer-footer .btn{min-height:46px;padding:0 10px;font-size:12px}
+ .drawer-tareo .drawer-footer .btn.primary{grid-column:1/-1;grid-row:3}
+}
+@media(max-width:390px){
+ .drawer-tareo .record-header-grid{grid-template-columns:minmax(0,1fr)}
+ .drawer-tareo .journey-time{grid-template-columns:minmax(0,1fr)}
+}
