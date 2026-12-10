@@ -94,6 +94,7 @@ async function setup(role='admin',status='approved',development=false,authentica
     if(name==='admin_save_user_personnel_atomic'){
      personnelRpcCalls.push({name,args});
      const target=people.find(p=>p.id===args.p_auth_user_id);
+     if(target&&options.stalePersonnelSave&&!options.stalePersonnelSaveUsed){options.stalePersonnelSaveUsed=true;target.revision++;return Promise.resolve({data:null,error:{code:'40001',message:'El usuario cambió durante la revisión'}})}
      if(!target||target.revision!==args.p_expected_profile_revision)return Promise.resolve({data:null,error:{code:'40001',message:'El usuario cambió durante la revisión'}});
      const selected=args.p_personnel_id?personnelRoster.find(p=>p.id===args.p_personnel_id):personnelRoster.find(p=>p.auth_user_id===target.id);
      if(selected&&selected.auth_user_id&&selected.auth_user_id!==target.id)return Promise.resolve({data:null,error:{code:'23505',message:'La ficha ya está vinculada'}});
@@ -520,6 +521,27 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
   assert.ok(call);assert.equal(call.args.p_auth_user_id,id(3));assert.equal(call.args.p_personnel_id,id(402));assert.equal(call.args.p_expected_personnel_revision,2);
   assert.equal(call.args.p_action,'save');assert.equal(call.args.p_dni,'87654321');
   assert.equal(call.args.p_personnel_data.given_names,'NOMBRE CORREGIDO');assert.equal(ui.rpcCalls.length,0);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('conflicto de revisión actualiza usuario y ficha antes de permitir otro guardado',async()=>{
+ const person={id:id(402),personnel_code:'SUP-STALE',given_names:'USUARIO',paternal_surname:'SINTETICO',maternal_surname:'3',job_title:'Supervisor',authorized_role:'supervisor',department_id:department.id,section_id:section.id,authorized_email:'usuario3@example.invalid',employment_status:'active',link_status:'linked',auth_user_id:id(3),revision:2};
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,sections:[{...section,active:true,department_id:department.id}],personnelRoster:[person],stalePersonnelSave:true});try{
+  await ui.openAdmin();await ui.click('Activo 2');await ui.review('usuario3@example.invalid');
+  await until(()=>ui.body().includes('Datos del usuario y ficha oficial'));
+  await ui.fill('Justificación de los cambios','Asignación revisada con el padrón oficial');
+  await ui.click('Guardar cambios');
+  await until(()=>ui.body().includes('Los datos habían cambiado en el servidor. Actualizamos la cuenta y la ficha oficial'));
+  const calls=()=>ui.personnelRpcCalls.filter(x=>x.name==='admin_save_user_personnel_atomic');
+  assert.equal(calls().length,1,'no debe repetir automáticamente una escritura con revisión obsoleta');
+  assert.ok(ui.findButton('Revisa los datos actualizados')?.disabled,'no permite repetir el guardado obsoleto sin revisar los datos');
+  await ui.fill('Cargo oficial del usuario','Supervisor actualizado');
+  assert.ok(ui.findButton('Guardar cambios')&&!ui.findButton('Guardar cambios').disabled,'un cambio revisado habilita el guardado con la nueva revisión');
+  await ui.click('Guardar cambios');
+  await until(()=>calls().length===2&&ui.body().includes('Cambios del usuario y del Padrón guardados correctamente.'));
+  assert.equal(calls()[0].args.p_expected_profile_revision,0);
+  assert.equal(calls()[1].args.p_expected_profile_revision,1,'el segundo intento utiliza la revisión recargada');
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
