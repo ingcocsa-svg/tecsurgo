@@ -19,7 +19,7 @@ test('la corrección de ficha compara ocho campos e incluye section_id',async()=
 });
 
 test('la corrección de sección evita actualizar dos veces el perfil vinculado',async()=>{
- const sql=await fs.readFile(new URL('../supabase/migrations/20261210162000_avoid_duplicate_profile_section_update.sql',import.meta.url),'utf8');
+ const sql=await fs.readFile(new URL('../supabase/migrations/20261210161939_avoid_duplicate_profile_section_update.sql',import.meta.url),'utf8');
  const oldStatement='update public.profiles set section_id=section where id=person.auth_user_id;';
  const newStatement='update public.profiles set section_id=section where id=person.auth_user_id and section_id is distinct from section;';
  assert.ok(sql.includes(oldStatement),'debe reconocer la instrucción original exacta');
