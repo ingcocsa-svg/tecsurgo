@@ -354,3 +354,15 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+
+
+test('Tareo móvil usa una cuadrícula compacta y conserva acciones accesibles',async()=>{
+ const css=await fs.readFile('src/brand.css','utf8');
+ const mobile=css.slice(css.lastIndexOf('/* Tareo móvil compacto:'));
+ assert.match(mobile,/@media\(max-width:700px\)/);
+ assert.match(mobile,/\.drawer-tareo \.record-header-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(mobile,/\.drawer-tareo \.journey-time>\.field:first-child\{grid-column:1\/-1\}/);
+ assert.match(mobile,/\.drawer-tareo \.journey-metadata\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(mobile,/\.drawer-tareo \.drawer-footer \.btn\.primary\{grid-column:1\/-1/);
+ assert.match(mobile,/safe-area-inset-bottom/);
+});
