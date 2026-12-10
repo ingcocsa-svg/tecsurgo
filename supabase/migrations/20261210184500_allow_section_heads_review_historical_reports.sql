@@ -115,8 +115,8 @@ begin
   if editor_role=''supervisor'' and old.kind in (''salida'',''acompanamiento'') and old.status=''enviado'' then
    if new.status is distinct from old.status
       or new.review_comment is distinct from old.review_comment
-      or (to_jsonb(new)-array['status','review_comment','updated_at','record_revision'])
-         is distinct from (to_jsonb(old)-array['status','review_comment','updated_at','record_revision'])
+      or (to_jsonb(new)-array[''status'',''review_comment'',''updated_at'',''record_revision''])
+         is distinct from (to_jsonb(old)-array[''status'',''review_comment'',''updated_at'',''record_revision''])
    then
     raise exception ''Registro enviado: espera que el jefe de sección lo observe para poder corregirlo''
      using errcode=''42501'';
