@@ -38,8 +38,11 @@ before(async()=>{
  await db.exec(await fs.readFile(path('20261206024522_allow_department_scoped_section_reads.sql'),'utf8'));
  const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
  const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
- for(const [who,section] of [[supA,sectionA],[chiefA,sectionA],[supB,sectionB],[chiefB,sectionB],[peer,sectionB]])
+ for(const [who,section] of [[supA,sectionA],[chiefA,sectionA],[supB,sectionB],[chiefB,sectionB],[peer,sectionB]]){
   await owner(db,'update public.personnel_directory set section_id=$2 where auth_user_id=$1',[who,section]);
+  await owner(db,'update public.profiles set section_id=$2 where id=$1',[who,section]);
+ }
+ await db.exec(await fs.readFile(path('20261210170000_section_head_read_scope.sql'),'utf8'));
 });
 after(async()=>{await db?.close()});
 
