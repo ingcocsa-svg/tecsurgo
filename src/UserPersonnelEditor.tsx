@@ -1,8 +1,9 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Department,Profile} from './types';
 import type {PersonnelInput} from './personnelImport';
 import type {OrganizationalSection,Personnel} from './personnelApi';
 import {listOrganizationalSections,listPersonnel,saveUserPersonnelAtomic} from './personnelApi';
+import {listManagedUsers} from './userAdminApi';
 
 type Props={user:Profile;departments:Department[];onProfileUpdated:(profile:Profile)=>Promise<void>;onAccessCheck:()=>void};
 const fromUser=(user:Profile):PersonnelInput=>({
@@ -40,6 +41,9 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
  const [identityVerified,setIdentityVerified]=useState(false);
  const [loading,setLoading]=useState(true),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [profileRevision,setProfileRevision]=useState(user.revision??0),[blockedByConflict,setBlockedByConflict]=useState(false);
+ const saveInFlight=useRef(false);
+ useEffect(()=>{setProfileRevision(user.revision??0)},[user.revision]);
  const rejected=user.approval_status==='rejected'||user.approval_status==='disabled'||(!user.active&&user.approval_status!=='pending');
  const recoveryLabel=user.approval_status==='disabled'?'Guardar y reactivar acceso':'Guardar y recuperar cuenta';
  const isLinked=roster.some(person=>person.id===personId&&person.auth_user_id===user.id);
@@ -89,28 +93,49 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
   return null;
  }
  async function save(){
-  if(saving||loading)return;
+  if(saveInFlight.current||saving||loading||blockedByConflict)return;
   const issue=validate();if(issue){setError(issue);return}
-  setSaving(true);setError('');setNotice('');
+  saveInFlight.current=true;setSaving(true);setError('');setNotice('');
   try{
    const action=rejected?'approve':'save';
    const result=await saveUserPersonnelAtomic({
-    userId:user.id,profileRevision:user.revision??0,personnelId:personId||null,personnelRevision:selected?.revision??null,personnelData:normalize(form),
+    userId:user.id,profileRevision,personnelId:personId||null,personnelRevision:selected?.revision??null,personnelData:normalize(form),
     dni,reason,identityVerified,action
    });
+   setProfileRevision(result.profile.revision??profileRevision);
    await onProfileUpdated(result.profile);
    onAccessCheck();
    setNotice(result.recovered?'Cuenta recuperada y aprobada. La identidad y el historial se conservaron.':'Cambios del usuario y del Padrón guardados correctamente.');
    const refreshed=await listPersonnel();setRoster(refreshed);
    const linked=refreshed.find(person=>person.auth_user_id===user.id);
    if(linked){setPersonId(linked.id);setForm(fromPersonnel(linked))}
-  }catch(e){setError(e instanceof Error?e.message:'No se pudieron guardar los datos del usuario.')}
-  finally{setSaving(false)}
+  }catch(e){
+   const message=e instanceof Error?e.message:'No se pudieron guardar los datos del usuario.';
+   if(/(?:usuario|ficha) cambi[oó].*(?:revisi[oó]n|actualiza la lista)|actualiza la lista/i.test(message)){
+    try{
+     const [freshPeople,freshUsers]=await Promise.all([listPersonnel(),listManagedUsers()]);
+     const freshUser=freshUsers.find(row=>row.id===user.id);
+     if(!freshUser)throw new Error('El usuario ya no aparece en la administración. Cierra esta ventana y actualiza la lista.');
+     const freshLinked=freshPeople.find(person=>person.auth_user_id===user.id);
+     const freshSelected=freshLinked||freshPeople.find(person=>person.id===personId)||null;
+     setRoster(freshPeople);setLoaded(true);setProfileRevision(freshUser.revision??0);
+     if(freshSelected){setPersonId(freshSelected.id);setForm(fromPersonnel(freshSelected))}
+     else{setPersonId('');setForm(fromUser(freshUser))}
+     await onProfileUpdated(freshUser);
+     setBlockedByConflict(false);setError('');
+     setNotice('Los datos habían cambiado en el servidor. Actualizamos la cuenta y la ficha oficial; revisa la sección antes de volver a guardar.');
+    }catch(refreshError){
+     setBlockedByConflict(true);
+     setError(`${message}. No se pudo actualizar la ficha automáticamente. Cierra esta ventana y vuelve a abrirla antes de reintentar.`);
+    }
+   }else setError(message);
+  }
+  finally{saveInFlight.current=false;setSaving(false)}
  }
  return <section className="user-personnel-editor" aria-label="Datos de usuario y Padrón maestro">
   <div className="user-personnel-heading"><div><strong>Datos del usuario y ficha oficial</strong><p>Corrige la cuenta y el Padrón desde esta misma ventana. No se crea otra cuenta Google ni se trasladan registros históricos.</p></div><span className={'user-status '+(rejected?'rejected':'approved')}>{user.approval_status==='disabled'?'Desactivado':rejected?'Rechazado':'Cuenta activa'}</span></div>
   {loading&&<p role="status">Consultando ficha oficial…</p>}{!loading&&!loaded&&<button className="btn light" onClick={()=>window.location.reload()}>Actualizar ventana para volver a consultar el Padrón</button>}
-  {error&&<p role="alert" className="validation">{error}</p>}
+  {error&&(!loaded||loading)&&<p role="alert" className="validation">{error}</p>}
   {notice&&<p role="status" className="success-banner">{notice}</p>}
   {!loading&&loaded&&<div className="personnel-form">
    <h3>Identificación</h3>
@@ -135,7 +160,9 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    <p className="hint">Si el selector no muestra fichas, puedes registrar la ficha oficial aquí. El código debe provenir del padrón laboral; no inventes uno.</p>
    <label>Justificación / fuente de verificación<textarea aria-label="Justificación de los cambios" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} disabled={saving} placeholder="Ej.: Verificado contra el padrón oficial y confirmado por RR. HH."/></label>
    {needsIdentity&&<label className="personnel-check"><input type="checkbox" aria-label="Confirmo identidad independiente" checked={identityVerified} onChange={e=>setIdentityVerified(e.target.checked)} disabled={saving}/> Confirmo que verifiqué la identidad por una fuente independiente del nombre y del código.</label>}
-   <button className="btn primary" onClick={()=>void save()} disabled={saving||loading}>{saving?'Guardando…':rejected?recoveryLabel:form.employment_status==='inactive'?'Guardar y desactivar acceso':isLinked?'Guardar cambios':'Guardar y vincular cuenta'}</button>
+   {error&&<p role="alert" className="validation">{error}</p>}
+   {notice&&<p role="status" className="success-banner">{notice}</p>}
+   <button className="btn primary" onClick={()=>void save()} disabled={saving||loading||blockedByConflict}>{blockedByConflict?'Cierra y vuelve a abrir la ficha':saving?'Guardando…':rejected?recoveryLabel:form.employment_status==='inactive'?'Guardar y desactivar acceso':isLinked?'Guardar cambios':'Guardar y vincular cuenta'}</button>
   </div>}
  </section>;
 }
