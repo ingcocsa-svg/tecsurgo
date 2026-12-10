@@ -173,23 +173,17 @@ test('una jornada histórica con estados mixtos se conserva y no se normaliza au
 });
 
 
-test('el jefe actual puede observar reportes históricos de un supervisor asignado hoy',async()=>{
- const inserted=await save(supervisor,[record(312,'22:00','23:00')]);
- const sent=await save(supervisor,patchStatus(inserted,'enviado'));
+test('el jefe actual puede observar una Salida histórica y devolverla para corrección',async()=>{
  // The isolated prototype has no production assignment RPC; simulate a current
  // assignment starting today without changing any other team or profile data.
  await owner(db,"alter table public.team_assignments disable trigger team_assignment_guard");
- await owner(db,"update public.team_assignments set valid_from=(current_timestamp at time zone 'America/Lima')::date where chief_id=$1 and supervisor_id=$2",[chief,supervisor]);
+ await owner(db,"update public.team_assignments set valid_from=(current_timestamp at time zone 'America/Lima')::date where chief_id=$1 and supervisor_id=$2",[otherChief,supervisorB]);
  await owner(db,"alter table public.team_assignments enable trigger team_assignment_guard");
- const access=await user(db,chief,"select tareo360_team.can_access_record($1,$2,$3,true) allowed",[supervisor,dept,date]);
+ const access=await user(db,otherChief,"select tareo360_team.can_access_record($1,$2,$3,true) allowed",[supervisorB,dept,date]);
  assert.equal(access.rows[0].allowed,true);
- const observed=await review(chief,supervisor,'observado','Completar el detalle pendiente del reporte',sent);
- assert.ok(observed.every(row=>row.status==='observado'));
-});
-
-test('una Salida enviada queda bloqueada al supervisor hasta que el jefe la observe',async()=>{
  const displacement=[{scheduled_time:'07:00',start_time:'07:05',end_time:'08:00',incidents:'',comments:'',contractor:'Contratista de prueba',foreman:'Capataz de prueba',activity:'Actividad de prueba',activity_catalog_id:null,activity_department_id:null,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}];
- await user(db,supervisorB,"update public.work_records set status='enviado',displacements=$2::jsonb where id=$1 returning id",[recordB,JSON.stringify(displacement)]);
+ const sent=await user(db,supervisorB,"update public.work_records set status='enviado',displacements=$2::jsonb where id=$1 returning id",[recordB,JSON.stringify(displacement)]);
+ assert.equal(sent.rows.length,1);
  await assert.rejects(user(db,supervisorB,"update public.work_records set task_detail='Edición antes de observación' where id=$1",[recordB]),/espera que el jefe de sección lo observe/i);
  const observed=await user(db,otherChief,"update public.work_records set status='observado',review_comment='Completar la actividad operativa del desplazamiento' where id=$1 returning status",[recordB]);
  assert.equal(observed.rows[0].status,'observado');
