@@ -82,6 +82,15 @@ test('la fecha de Tareo limita el calendario a hoy y no acepta cambiar una jorna
 test('Tareo V9 mantiene una sola cabecera, permite fecha de fin editable y aplica el bloque almuerzo',async()=>{
  const ui=await setup(),{w}=ui;try{
   await ui.openNew();
+  assert.ok(w.document.querySelector('.drawer-tareo'));
+  assert.equal(w.document.querySelector('.drawer-content > .hint'),null);
+  assert.equal(w.document.querySelector('.journey-quick'),null);
+  const parameterHeader=w.document.querySelector('.journey-card-heading');
+  assert.match(parameterHeader.querySelector('span')?.textContent||'',/Parámetro 01/);
+  assert.equal(parameterHeader.querySelector('strong')?.textContent.trim(),'Parámetro');
+  assert.doesNotMatch(parameterHeader.textContent,/Supervisión en campo/);
+  assert.equal(w.document.querySelectorAll('.journey-card select[aria-label="Parámetro actividad 1"]').length,1);
+  assert.equal([...w.document.querySelectorAll('.journey-add')].some(button=>button.textContent.includes('Agregar otro parámetro')),true);
   assert.equal(w.document.querySelector('[aria-label="Actividad operativa 1"]').required,true);
   assert.equal(w.document.querySelector('.journey-card .journey-detail textarea').required,true);
   assert.match(w.document.querySelector('.journey-card .journey-detail label').textContent,/Detalle de la tarea \*/);
