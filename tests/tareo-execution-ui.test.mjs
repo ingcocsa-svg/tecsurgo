@@ -13,7 +13,7 @@ async function setup(){
  const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost:4173',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});const w=dom.window;
  w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.structuredClone=structuredClone;let uuidCounter=0;if(typeof w.crypto.randomUUID!=='function')Object.defineProperty(w.crypto,'randomUUID',{configurable:true,value:()=>`00000000-0000-4000-8000-${String(++uuidCounter).padStart(12,'0')}`});w.fetch=()=>{throw new Error('Sin red en pruebas')};w.eval(code);
- const click=async text=>{let target=text;if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause();if(text==='Enviar a revisión'){await until(()=>w.document.querySelector('.submit-confirm-dialog'));const confirm=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Sí, enviar a revisión');assert.ok(confirm);confirm.click();await pause()}};
+ const click=async text=>{let target=text;if(text==='Agregar otra actividad')target='Agregar otro parámetro';if(text==='Guardar registro'){const state=[...w.document.querySelectorAll('label.field')].find(l=>l.querySelector('span')?.textContent==='Estado')?.querySelector('select');target=state?.value==='enviado'?'Enviar a revisión':'Guardar borrador'}const b=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()===target);assert.ok(b,target);b.click();await pause();if(text==='Enviar a revisión'){await until(()=>w.document.querySelector('.submit-confirm-dialog'));const confirm=[...w.document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Sí, enviar a revisión');assert.ok(confirm);confirm.click();await pause()}};
  const fill=async(label,value)=>{const aliases={'Inicio (HH:MM)':'Inicio actividad 1','Fin (HH:MM)':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea *'},resolved=aliases[label]||label;const input=w.document.querySelector(`[aria-label="${resolved}"]`)||[...w.document.querySelectorAll('label')].find(l=>l.querySelector('span')?.textContent===resolved)?.querySelector('input,textarea,select');assert.ok(input,resolved);const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  await until(()=>w.document.querySelector('.demo-roles'));await click('Supervisor');await until(()=>w.document.querySelector('.app-shell'));
  const dateFilter=w.document.querySelector('.date-wrap input');if(dateFilter){const peruDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(dateFilter,peruDate);dateFilter.dispatchEvent(new w.Event('input',{bubbles:true}));await pause()}
@@ -82,6 +82,15 @@ test('la fecha de Tareo limita el calendario a hoy y no acepta cambiar una jorna
 test('Tareo V9 mantiene una sola cabecera, permite fecha de fin editable y aplica el bloque almuerzo',async()=>{
  const ui=await setup(),{w}=ui;try{
   await ui.openNew();
+  assert.ok(w.document.querySelector('.drawer-tareo'));
+  assert.equal(w.document.querySelector('.drawer-content > .hint'),null);
+  assert.equal(w.document.querySelector('.journey-quick'),null);
+  const parameterHeader=w.document.querySelector('.journey-card-heading');
+  assert.match(parameterHeader.querySelector('span')?.textContent||'',/Parámetro 01/);
+  assert.equal(parameterHeader.querySelector('strong')?.textContent.trim(),'Parámetro');
+  assert.doesNotMatch(parameterHeader.textContent,/Supervisión en campo/);
+  assert.equal(w.document.querySelectorAll('.journey-card select[aria-label="Parámetro actividad 1"]').length,1);
+  assert.equal([...w.document.querySelectorAll('.journey-add')].some(button=>button.textContent.includes('Agregar otro parámetro')),true);
   assert.equal(w.document.querySelector('[aria-label="Actividad operativa 1"]').required,true);
   assert.equal(w.document.querySelector('.journey-card .journey-detail textarea').required,true);
   assert.match(w.document.querySelector('.journey-card .journey-detail label').textContent,/Detalle de la tarea \*/);
@@ -239,7 +248,7 @@ test('el supervisor puede quitar una actividad guardada sin perder comentarios g
   general.dispatchEvent(new w.Event('input',{bubbles:true}));
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,2);
-  const remove=w.document.querySelectorAll('.journey-card')[1].querySelector('button[title="Quitar actividad"]');
+  const remove=w.document.querySelectorAll('.journey-card')[1].querySelector('button[aria-label="Quitar parámetro 2"]');
   assert.ok(remove&&!remove.disabled);remove.click();await pause();
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,1);
