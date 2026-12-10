@@ -284,7 +284,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
    <div className="user-review-actions">
     <button type="button" className="btn light" disabled={saving||loading} onClick={()=>void otherAction('observe')}>Solicitar corrección</button>
     <button type="button" className="btn light" disabled={saving||loading} onClick={()=>setReason('Solicitud duplicada: la persona ya tiene una cuenta activa. Se conserva la cuenta original y sus registros.')}>Usar motivo de duplicidad</button>
-    <button type="button" className="btn danger" disabled={saving||loading} onClick={()=>void otherAction('reject')}>Rechazar / cerrar solicitud</button>
+    <button type="button" className="btn danger" disabled={saving||loading} onClick={()=>void otherAction('reject')}>Rechazar solicitud</button>
    </div>
   </details>
  </section>;
