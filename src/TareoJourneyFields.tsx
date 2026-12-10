@@ -49,7 +49,7 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
  let coveredUntil=Number.NEGATIVE_INFINITY,gapMinutes=0;
  for(const interval of intervals){if(Number.isFinite(coveredUntil)&&interval.start>coveredUntil)gapMinutes+=Math.round((interval.start-coveredUntil)/60000);coveredUntil=Math.max(coveredUntil,interval.end)}
 
- return <section className="journey-editor wide" aria-labelledby="journey-title">
+ return <section className="journey-editor wide" aria-label="Parámetros de la jornada">
   {header.journey_status_mixed&&<div className="journey-warning" role="alert"><b>Jornada con estados históricos mixtos</b><span>Se conserva cada estado original. Esta jornada no puede modificarse ni aprobarse en bloque hasta regularizarse.</span></div>}
   {header.review_comment&&<div className="journey-observation" role="status"><b>Observación del jefe</b><span>{header.review_comment}</span></div>}
   <div className="journey-cards">{rows.map((row,index)=>{
@@ -57,7 +57,7 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
    const endOtherDate=Boolean(row.end_date&&row.end_date!==jornada);
    const endDateValue=endOtherDate?row.end_date:(jornada?datePlus(jornada):'');
    return <article className={'journey-card '+(check.problem||check.conflict?'has-error':'')} key={row.id||row.client_request_id||index}>
-    <header className="journey-card-header"><div className="journey-card-heading"><span>Parámetro {String(index+1).padStart(2,'0')}</span><strong><ClipboardList size={20}/> Parámetro</strong></div><div className="journey-card-tools"><b>{formatDuration(check.prepared?.duration_minutes??null)}</b><button type="button" disabled={!canEdit||rows.length===1||(Boolean(row.id)&&row.execution_version!==1)} title={!canEdit?'Solo se quitan actividades de borradores u observados.':rows.length===1?'La jornada debe conservar al menos un parámetro.':row.id&&row.execution_version!==1?'El parámetro histórico no se elimina desde este formulario.':'Quitar parámetro'} aria-label={`Quitar parámetro ${index+1}`} onClick={()=>remove(index)}><Trash2 size={16}/></button></div></header>
+    <header className="journey-card-header"><div className="journey-card-heading"><span>Parámetro {String(index+1).padStart(2,'0')}</span><strong><ClipboardList size={20}/> Parámetro</strong></div><div className="journey-card-tools"><b>{formatDuration(check.prepared?.duration_minutes??null)}</b><button type="button" disabled={!canEdit||rows.length===1||(Boolean(row.id)&&row.execution_version!==1)} title={!canEdit?'Solo se quitan parámetros de borradores u observados.':rows.length===1?'La jornada debe conservar al menos un parámetro.':row.id&&row.execution_version!==1?'El parámetro histórico no se elimina desde este formulario.':'Quitar parámetro'} aria-label={`Quitar parámetro ${index+1}`} onClick={()=>remove(index)}><Trash2 size={16}/></button></div></header>
     <div className="journey-card-body">
     <div className="module-grid journey-time">
      <Field title="Parámetro *"><select aria-label={`Parámetro actividad ${index+1}`} value={parameter} onChange={e=>changeParameter(index,e.target.value)}>{parameters.map(([code,name])=><option key={code} value={code}>{code} · {name}</option>)}</select></Field>
@@ -80,8 +80,8 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
   })}</div>
   <datalist id="journey-services">{activityCatalog.map(c=><option key={c.id} value={c.name}/>)}</datalist>
   <button type="button" className="btn light journey-add" disabled={!canEdit} onClick={()=>add()}><Plus size={18}/> Agregar otro parámetro</button>
-  <div className="journey-summary"><Clock3 size={17}/><div><b>Resumen de jornada</b><span>{rows.filter(r=>r.start_time&&r.end_time).length} actividades con horario · {formatDuration(total)} registradas</span></div></div>
-  {gapMinutes>0&&<div className="journey-gap-warning" role="status">Hay {formatDuration(gapMinutes)} entre bloques sin clasificar. Revisa si corresponde agregar una actividad, por ejemplo almuerzo (F).</div>}
+  <div className="journey-summary"><Clock3 size={17}/><div><b>Resumen de jornada</b><span>{rows.filter(r=>r.start_time&&r.end_time).length} parámetros con horario · {formatDuration(total)} registrados</span></div></div>
+  {gapMinutes>0&&<div className="journey-gap-warning" role="status">Hay {formatDuration(gapMinutes)} entre bloques sin clasificar. Revisa si corresponde agregar un parámetro, por ejemplo almuerzo (F).</div>}
   <label className="field journey-general"><span>Observación general de la jornada</span><textarea rows={2} value={rows[0]?.journey_comment??header.journey_comment??''} onChange={e=>onChange(rows.map(row=>({...row,journey_comment:e.target.value}))) } placeholder="Incidencia o aclaración aplicable a toda la jornada"/></label>
  </section>;
 }
