@@ -41,7 +41,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
  const [identityVerified,setIdentityVerified]=useState(false);
  const [loading,setLoading]=useState(true),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
- const [profileRevision,setProfileRevision]=useState(user.revision??0),[blockedByConflict,setBlockedByConflict]=useState(false);
+ const [profileRevision,setProfileRevision]=useState(user.revision??0),[blockedByConflict,setBlockedByConflict]=useState(false),[refreshFailed,setRefreshFailed]=useState(false);
  const saveInFlight=useRef(false);
  useEffect(()=>{setProfileRevision(user.revision??0)},[user.revision]);
  const rejected=user.approval_status==='rejected'||user.approval_status==='disabled'||(!user.active&&user.approval_status!=='pending');
@@ -68,13 +68,13 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
  },[user.id,user.email]);
  function change<K extends keyof PersonnelInput>(key:K,value:PersonnelInput[K]){
   setForm(old=>({...old,[key]:value,...(key==='department_id'?{section_id:null}:{}),...(key==='authorized_role'&&value==='asistente_operativo'?{section_id:null}:{})}));
-  setIdentityVerified(false);setError('');
+  setIdentityVerified(false);setError('');if(!refreshFailed)setBlockedByConflict(false);
  }
  function selectPerson(value:string){
   setPersonId(value);
   const person=roster.find(row=>row.id===value);
   setForm(person?fromPersonnel(person):fromUser(user));
-  setIdentityVerified(false);setError('');
+  setIdentityVerified(false);setError('');if(!refreshFailed)setBlockedByConflict(false);
  }
  function validate(){
   const value=normalize(form);
@@ -105,6 +105,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    setProfileRevision(result.profile.revision??profileRevision);
    await onProfileUpdated(result.profile);
    onAccessCheck();
+   setBlockedByConflict(false);setRefreshFailed(false);
    setNotice(result.recovered?'Cuenta recuperada y aprobada. La identidad y el historial se conservaron.':'Cambios del usuario y del Padrón guardados correctamente.');
    const refreshed=await listPersonnel();setRoster(refreshed);
    const linked=refreshed.find(person=>person.auth_user_id===user.id);
@@ -122,10 +123,10 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
      if(freshSelected){setPersonId(freshSelected.id);setForm(fromPersonnel(freshSelected))}
      else{setPersonId('');setForm(fromUser(freshUser))}
      await onProfileUpdated(freshUser);
-     setBlockedByConflict(false);setError('');
-     setNotice('Los datos habían cambiado en el servidor. Actualizamos la cuenta y la ficha oficial; revisa la sección antes de volver a guardar.');
+     setBlockedByConflict(true);setRefreshFailed(false);setError('');
+     setNotice('Los datos habían cambiado en el servidor. Actualizamos la cuenta y la ficha oficial. Revisa los valores; si aún necesitas corregir algo, modifica el campo correspondiente antes de guardar nuevamente.');
     }catch{
-     setBlockedByConflict(true);
+     setBlockedByConflict(true);setRefreshFailed(true);
      setError(`${message}. No se pudo actualizar la ficha automáticamente. Cierra esta ventana y vuelve a abrirla antes de reintentar.`);
     }
    }else setError(message);
@@ -143,7 +144,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    <label>Nombres<input aria-label="Nombres oficiales del usuario" value={form.given_names} onChange={e=>change('given_names',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
    <label>Apellido paterno<input aria-label="Apellido paterno oficial del usuario" value={form.paternal_surname} onChange={e=>change('paternal_surname',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
    <label>Apellido materno<input aria-label="Apellido materno oficial del usuario" value={form.maternal_surname||''} onChange={e=>change('maternal_surname',e.target.value.toLocaleUpperCase('es'))} disabled={saving}/></label>
-   <label>DNI (8 dígitos)<input aria-label="DNI oficial del usuario" inputMode="numeric" maxLength={8} value={dni} onChange={e=>setDni(e.target.value.replace(/\D/g,''))} disabled={saving}/></label>
+   <label>DNI (8 dígitos)<input aria-label="DNI oficial del usuario" inputMode="numeric" maxLength={8} value={dni} onChange={e=>{setDni(e.target.value.replace(/\D/g,''));if(!refreshFailed)setBlockedByConflict(false)}} disabled={saving}/></label>
    <label>Correo autorizado<input aria-label="Correo autorizado del usuario" type="email" value={form.authorized_email||''} onChange={e=>change('authorized_email',e.target.value)} disabled={saving}/></label>
    <h3>Organización y cargo</h3>
    <label>Cargo<input aria-label="Cargo oficial del usuario" value={form.job_title} onChange={e=>change('job_title',e.target.value)} disabled={saving}/></label>
@@ -158,11 +159,11 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    <h3>Ficha del Padrón</h3>
    <label>Ficha oficial existente<select aria-label="Ficha oficial existente" value={personId} onChange={e=>selectPerson(e.target.value)} disabled={saving||Boolean(roster.some(person=>person.auth_user_id===user.id))}><option value="">Crear ficha nueva (solo si no existe una oficial)</option>{selected?.auth_user_id===user.id&&<option value={selected.id}>{selected.personnel_code} · {officialName(selected)} · Ficha vinculada</option>}{available.map(person=><option key={person.id} value={person.id}>{person.personnel_code} · {officialName(person)} · {person.authorized_email||'Sin correo'}</option>)}</select></label>
    <p className="hint">Si el selector no muestra fichas, puedes registrar la ficha oficial aquí. El código debe provenir del padrón laboral; no inventes uno.</p>
-   <label>Justificación / fuente de verificación<textarea aria-label="Justificación de los cambios" value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} disabled={saving} placeholder="Ej.: Verificado contra el padrón oficial y confirmado por RR. HH."/></label>
-   {needsIdentity&&<label className="personnel-check"><input type="checkbox" aria-label="Confirmo identidad independiente" checked={identityVerified} onChange={e=>setIdentityVerified(e.target.checked)} disabled={saving}/> Confirmo que verifiqué la identidad por una fuente independiente del nombre y del código.</label>}
+   <label>Justificación / fuente de verificación<textarea aria-label="Justificación de los cambios" value={reason} onChange={e=>{setReason(e.target.value);if(!refreshFailed)setBlockedByConflict(false)}} maxLength={1000} disabled={saving} placeholder="Ej.: Verificado contra el padrón oficial y confirmado por RR. HH."/></label>
+   {needsIdentity&&<label className="personnel-check"><input type="checkbox" aria-label="Confirmo identidad independiente" checked={identityVerified} onChange={e=>{setIdentityVerified(e.target.checked);if(!refreshFailed)setBlockedByConflict(false)}} disabled={saving}/> Confirmo que verifiqué la identidad por una fuente independiente del nombre y del código.</label>}
    {error&&<p role="alert" className="validation">{error}</p>}
    {notice&&<p role="status" className="success-banner">{notice}</p>}
-   <button className="btn primary" onClick={()=>void save()} disabled={saving||loading||blockedByConflict}>{blockedByConflict?'Cierra y vuelve a abrir la ficha':saving?'Guardando…':rejected?recoveryLabel:form.employment_status==='inactive'?'Guardar y desactivar acceso':isLinked?'Guardar cambios':'Guardar y vincular cuenta'}</button>
+   <button className="btn primary" onClick={()=>void save()} disabled={saving||loading||blockedByConflict}>{blockedByConflict?(refreshFailed?'Cierra y vuelve a abrir la ficha':'Revisa los datos actualizados'):saving?'Guardando…':rejected?recoveryLabel:form.employment_status==='inactive'?'Guardar y desactivar acceso':isLinked?'Guardar cambios':'Guardar y vincular cuenta'}</button>
   </div>}
  </section>;
 }
