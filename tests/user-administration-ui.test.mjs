@@ -527,7 +527,7 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
 
 test('conflicto de revisión actualiza usuario y ficha antes de permitir otro guardado',async()=>{
  const person={id:id(402),personnel_code:'SUP-STALE',given_names:'USUARIO',paternal_surname:'SINTETICO',maternal_surname:'3',job_title:'Supervisor',authorized_role:'supervisor',department_id:department.id,section_id:section.id,authorized_email:'usuario3@example.invalid',employment_status:'active',link_status:'linked',auth_user_id:id(3),revision:2};
- const ui=await setup('admin','approved',false,true,{personnelFeature:true,personnelRoster:[person],stalePersonnelSave:true});try{
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,sections:[{...section,active:true,department_id:department.id}],personnelRoster:[person],stalePersonnelSave:true});try{
   await ui.openAdmin();await ui.click('Activo 2');await ui.review('usuario3@example.invalid');
   await until(()=>ui.body().includes('Datos del usuario y ficha oficial'));
   await ui.fill('Justificación de los cambios','Asignación revisada con el padrón oficial');
