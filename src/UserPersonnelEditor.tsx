@@ -124,7 +124,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
      await onProfileUpdated(freshUser);
      setBlockedByConflict(false);setError('');
      setNotice('Los datos habían cambiado en el servidor. Actualizamos la cuenta y la ficha oficial; revisa la sección antes de volver a guardar.');
-    }catch(refreshError){
+    }catch{
      setBlockedByConflict(true);
      setError(`${message}. No se pudo actualizar la ficha automáticamente. Cierra esta ventana y vuelve a abrirla antes de reintentar.`);
     }
