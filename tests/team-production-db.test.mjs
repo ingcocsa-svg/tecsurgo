@@ -55,6 +55,15 @@ test('migración productiva limita lectura a propios, jefe asignado y administra
  assert.equal((await user(db,admin,'select id from public.work_records where id=$1',[records.b])).rows.length,1);
  assert.equal((await user(db,'','select id from public.work_records where id=$1',[records.a],'anon')).rows.length,0);
 });
+test('jefe de sección consulta todos los supervisores y registros de su sección, sin ampliar permisos de revisión',async()=>{
+ assert.equal((await user(db,chiefB,'select id from public.profiles where id=$1',[peer])).rows.length,1);
+ assert.equal((await user(db,chiefB,'select id from public.work_records where id=$1',[records.peer])).rows.length,1);
+ assert.equal((await user(db,chiefA,'select id from public.profiles where id=$1',[peer])).rows.length,0);
+ assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[records.peer])).rows.length,0);
+ const blocked=await user(db,chiefB,\"update public.work_records set comments='Cambio no autorizado' where id=$1 returning id\",[records.peer]);
+ assert.equal(blocked.rows.length,0);
+});
+
 test('secciones visibles solo dentro del departamento para perfiles aprobados',async()=>{
  const local=(await owner(db,'select id from public.organizational_sections where department_id=$1 order by name limit 1',[dept])).rows[0]?.id;
  const external=(await owner(db,'select id from public.organizational_sections where department_id=$1 order by name limit 1',[autoDept])).rows[0]?.id;
@@ -75,7 +84,9 @@ test('vigencias, revisión obsoleta y auditoría preservan historia',async()=>{
  await assert.rejects(user(db,admin,'select public.admin_close_team_assignment($1,$2,$3,$4)',[assignment.id,9,'2025-01-01','Revisión incorrecta']),{code:'40001'});
  const closed=(await user(db,admin,'select * from public.admin_close_team_assignment($1,$2,$3,$4)',[assignment.id,assignment.revision,'2025-01-01','Cierre sintético verificado'])).rows[0];
  assert.equal(closed.revision,1);
- assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[records.a])).rows.length,0);
+ assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[records.a])).rows.length,1,'el jefe conserva lectura de su sección tras cerrar la asignación de revisión');
+ const blocked=await user(db,chiefA,\"update public.work_records set comments='Cambio no autorizado' where id=$1 returning id\",[records.a]);
+ assert.equal(blocked.rows.length,0,'cerrar la asignación revoca edición y revisión');
  assert.equal((await user(db,admin,'select id from public.work_records where id=$1',[records.a])).rows.length,1);
  assert.equal((await user(db,admin,'select * from public.admin_list_team_assignment_audit() where assignment_id=$1',[assignment.id])).rows.length,2);
  assert.deepEqual((await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data,legacy);
