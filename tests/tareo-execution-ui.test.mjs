@@ -123,7 +123,9 @@ test('la cabecera resuelve el nombre de sección desde el catálogo autorizado',
  assert.ok(source.includes("client.from('organizational_sections').select('id,name')"));
  assert.ok(source.includes('const sectionNames=new Map<string,string>'));
  assert.ok(source.includes('section_name:person.section_id?sectionNames.get(person.section_id)||null:null'));
- assert.ok(source.includes('setProfiles(loadedProfiles)'));
+ assert.ok(source.includes('setSectionNames(sectionNames)'));
+ assert.ok(source.includes('setProfiles((people.data||[]) as Profile[])'));
+ assert.ok(source.includes('[rawProfiles,sectionNames]'));
 });
 test('Tareo exige confirmar el envío; cancelar no guarda y confirmar dos veces no duplica',async()=>{
  const ui=await setup(),{w}=ui;try{

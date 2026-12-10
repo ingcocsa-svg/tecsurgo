@@ -640,6 +640,29 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
  try{assert.equal(supervisor.w.document.querySelector('[aria-label="Seguimiento por supervisor"]'),null);assert.equal(supervisor.w.document.querySelector('.workspace.tracking-dashboard'),null)}finally{supervisor.close()}
 });
 
+test('Inicio conserva secciones y filtros después de actualizar usuarios desde Administración',async()=>{
+ const extraProfiles=[{...createProfile(6),section_id:sectionThree.id},{...createProfile(7),section_id:null},{...createProfile(8),section_id:id(999)}];
+ const ui=await setup('admin','approved',false,true,{sections:[section,sectionThree],extraProfiles});
+ try{
+  const row=n=>[...ui.w.document.querySelectorAll('.tracking-table tbody tr')].find(r=>r.textContent.includes('Usuario sintético '+n));
+  const sectionLabel=n=>row(n).querySelectorAll('.tracking-person small')[1].textContent;
+  assert.equal(sectionLabel(3),section.name);
+  await ui.openAdmin();
+  await ui.click('Actualizar');
+  await until(()=>ui.body().includes('1 solicitudes pendientes'));
+  await ui.click('Inicio');
+  assert.equal(sectionLabel(3),section.name);
+  assert.equal(sectionLabel(6),sectionThree.name);
+  assert.equal(sectionLabel(7),'Sin sección');
+  assert.equal(sectionLabel(8),'Sección no disponible');
+  const filter=ui.w.document.querySelector('select[aria-label="Sección"]');
+  assert.ok([...filter.options].some(option=>option.value===sectionThree.id&&option.textContent===sectionThree.name));
+  await ui.fill('Sección',sectionThree.id);
+  assert.ok(row(6));assert.equal(row(3),undefined);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
 test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',async()=>{
  const ui=await setup('supervisor','approved',true,false);try{
   await ui.click('Supervisor');await until(()=>ui.body().includes('VISTA DEMO'));await ui.click('Tareo diario');
