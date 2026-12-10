@@ -535,7 +535,9 @@ test('conflicto de revisión actualiza usuario y ficha antes de permitir otro gu
   await until(()=>ui.body().includes('Los datos habían cambiado en el servidor. Actualizamos la cuenta y la ficha oficial'));
   const calls=()=>ui.personnelRpcCalls.filter(x=>x.name==='admin_save_user_personnel_atomic');
   assert.equal(calls().length,1,'no debe repetir automáticamente una escritura con revisión obsoleta');
-  assert.ok(ui.findButton('Guardar cambios')&&!ui.findButton('Guardar cambios').disabled,'el formulario se habilita con la revisión actualizada');
+  assert.ok(ui.findButton('Revisa los datos actualizados')?.disabled,'no permite repetir el guardado obsoleto sin revisar los datos');
+  await ui.fill('Cargo oficial del usuario','Supervisor actualizado');
+  assert.ok(ui.findButton('Guardar cambios')&&!ui.findButton('Guardar cambios').disabled,'un cambio revisado habilita el guardado con la nueva revisión');
   await ui.click('Guardar cambios');
   await until(()=>calls().length===2&&ui.body().includes('Cambios del usuario y del Padrón guardados correctamente.'));
   assert.equal(calls()[0].args.p_expected_profile_revision,0);
