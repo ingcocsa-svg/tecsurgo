@@ -176,10 +176,11 @@ test('una jornada histórica con estados mixtos se conserva y no se normaliza au
 test('el jefe actual puede observar reportes históricos de un supervisor asignado hoy',async()=>{
  const inserted=await save(supervisor,[record(312,'22:00','23:00')]);
  const sent=await save(supervisor,patchStatus(inserted,'enviado'));
- const assignment=(await owner(db,"select id,revision from public.team_assignments where chief_id=$1 and supervisor_id=$2 and valid_until is null",[chief,supervisor])).rows[0];
- const today=(await owner(db,"select (current_timestamp at time zone 'America/Lima')::date::text today")).rows[0].today;
- await user(db,admin,"select public.admin_close_team_assignment($1,$2,$3::date,$4)",[assignment.id,assignment.revision,today,'Renovar vigencia para validar revisión histórica']);
- await user(db,admin,"select public.admin_create_team_assignment($1,$2,$3::date,$4)",[supervisor,chief,today,'Asignación actual para revisar reportes históricos']);
+ // The isolated prototype has no production assignment RPC; simulate a current
+ // assignment starting today without changing any other team or profile data.
+ await owner(db,"alter table public.team_assignments disable trigger team_assignment_guard");
+ await owner(db,"update public.team_assignments set valid_from=(current_timestamp at time zone 'America/Lima')::date where chief_id=$1 and supervisor_id=$2",[chief,supervisor]);
+ await owner(db,"alter table public.team_assignments enable trigger team_assignment_guard");
  const access=await user(db,chief,"select tareo360_team.can_access_record($1,$2,$3,true) allowed",[supervisor,dept,date]);
  assert.equal(access.rows[0].allowed,true);
  const observed=await review(chief,supervisor,'observado','Completar el detalle pendiente del reporte',sent);
