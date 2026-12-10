@@ -33,7 +33,7 @@ test('Acompañamiento V9 valida cabecera, cuadrilla y varios intervalos',()=>{
  assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,activity:' ',activity_catalog_id:null,activity_department_id:null}},actor(supervisor),acompCatalog),/actividad operativa/);
  assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,activity_catalog_id:'inexistente'}},actor(supervisor),acompCatalog),/no está activa/);
  assert.match(validateOperationalRecord({...validAcomp,crew:{capataz:0,operario:0}},actor(supervisor),acompCatalog),/composición/);
- assert.match(validateOperationalRecord({...validAcomp,task_detail:'',accompaniment_data:{...validAcomp.accompaniment_data,activity:''}},actor(supervisor),acompCatalog),/Selecciona una actividad operativa/);
+ assert.match(validateOperationalRecord({...validAcomp,task_detail:'',accompaniment_data:{...validAcomp.accompaniment_data,activity:''}},actor(supervisor),acompCatalog),/Selecciona o escribe una actividad operativa/);
  assert.match(validateOperationalRecord({...validAcomp,accompaniment_data:{...validAcomp.accompaniment_data,details:[{...validAcomp.accompaniment_data.details[0],start_time:'00:00',end_time:'23:59',start_next_day:false,end_next_day:false},{...validAcomp.accompaniment_data.details[1],start_time:'00:00',end_time:'00:01',start_next_day:true,end_next_day:true}]}},actor(supervisor),acompCatalog),/superponen|duración acumulada/);
 });
 test('Acompañamiento permite guardar borradores incompletos',()=>{
@@ -101,7 +101,7 @@ test('Acompañamiento V9 guarda y confirma los detalles JSON en work_records',as
 test('Acompañamiento V9 envía actividad manual y conserva todos sus intervalos',async()=>{
  const activity='CONEXION TIPO IV';
  const details=Array.from({length:17},(_,i)=>({type:'TRASLADO',start_time:`${String(7+Math.floor(i/2)).padStart(2,'0')}:${i%2?'30':'00'}`,end_time:`${String(7+Math.floor((i+1)/2)).padStart(2,'0')}:${(i+1)%2?'30':'00'}`,start_next_day:false,end_next_day:false,description:`Actividad ${i+1}`,incident:''}));
- const custom={...validAcomp,task_detail:activity,start_time:'07:00',end_time:'15:30',duration_minutes:510,accompaniment_data:{...validAcomp.accompaniment_data,activity,activity_catalog_id:null,activity_department_id:null,details}};
+ const custom={...validAcomp,work_date:'2026-11-10',task_detail:activity,start_time:'07:00',end_time:'15:30',duration_minutes:510,accompaniment_data:{...validAcomp.accompaniment_data,activity,activity_catalog_id:null,activity_department_id:null,details}};
  const saved=await saveOperationalRecord(clientFor(supervisor),custom,actor(supervisor),acompCatalog);
  assert.equal(saved.status,'enviado');assert.equal(saved.task_detail,activity);assert.deepEqual(saved.accompaniment_data,custom.accompaniment_data);
 });
