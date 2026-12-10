@@ -174,8 +174,8 @@ export default function OperationalModuleFields(props:Props){
       <Field title="SST asociado" hint="Al menos un desplazamiento debe incluir SST para enviar el reporte."><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="Número SST (opcional)"/></Field>
      </div>
      <div className="salida-activity-grid">
-      <Field title="Actividad operativa"><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Buscar actividad (opcional)"/></Field>
-      <p className="salida-field-hint">Opcional. Se muestran actividades y servicios activos del catálogo autorizado para tu departamento.</p>
+      <Field title="Actividad operativa"><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Seleccionar o escribir actividad (opcional)"/></Field>
+      <p className="salida-field-hint">Opcional. Selecciona una actividad del catálogo de tu departamento o escríbela manualmente.</p>
      </div>
      <div className={'salida-time-grid '+(status==='REALIZADA'?'is-realizada':'is-other')}>
       <Field title="Hora programada"><Time24Input label={`Hora programada ${index+1}`} value={item.scheduled_time||''} onChange={scheduled_time=>changeDisplacement(index,{scheduled_time})}/></Field>
@@ -191,7 +191,7 @@ export default function OperationalModuleFields(props:Props){
      <Field title="Comentarios del desplazamiento" wide><textarea rows={2} value={item.comments??item.incidents??''} onChange={e=>changeDisplacement(index,{comments:e.target.value,incidents:e.target.value})} placeholder="Observaciones particulares de este desplazamiento"/></Field>
      <div className="salida-metrics"><span>Tiempo de traslado: <b>{formatDuration(travel)}</b></span><span>Retraso frente a lo programado: <b>{delay===null?'—':delay>0?`${delay} min`:'A tiempo'}</b></span></div>
      {status==='REALIZADA'&&travel===0&&<div className="inline-warning"><AlertTriangle size={16}/><span>El tiempo de traslado es cero minutos. Verifica las horas o marca Día siguiente.</span></div>}
-     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}{item.activity?.trim()&&!activityMatch&&<small className="salida-catalog-warning">Selecciona una actividad vigente del catálogo de tu departamento o deja el campo vacío</small>}
+     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}{item.activity?.trim()&&!activityMatch&&<small className="salida-field-hint">Actividad ingresada manualmente.</small>}
     </article>;
    })}</div>
    <button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button>

@@ -327,6 +327,8 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   await ui.fill('Contratista *','Contratista de prueba');
   await ui.fill('Capataz / responsable *','SIN CAPATAZ');
   await ui.fill('SST asociado','SST-001');
+  await ui.fill('Actividad operativa','CONEXION TIPO IV');
+  assert.match(w.document.querySelector('.salida-v9-card').textContent,/Actividad ingresada manualmente/);
   await ui.fill('Estado operativo','CANCELADA');
   await ui.fill('Motivo del estado *','No hubo acceso al frente');
   await ui.click('Agregar desplazamiento');
@@ -349,6 +351,7 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   await until(()=>w.document.querySelectorAll('.salida-v9-card').length===2);
   const reopened=w.document.querySelectorAll('.salida-v9-card');
   assert.equal(reopened[0].querySelector('select').value,'CANCELADA');
+  assert.equal(reopened[0].querySelector('[list="salida-activities"]').value,'CONEXION TIPO IV');
   assert.equal(reopened[1].querySelector('select').value,'REALIZADA');
   assert.equal(reopened[1].querySelector('[aria-label="Salida real 2"]').value,'08:00');
   assert.equal(reopened[1].querySelector('[aria-label="Llegada real 2"]').value,'08:40');

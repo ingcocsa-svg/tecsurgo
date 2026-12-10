@@ -191,7 +191,8 @@ test('Salidas V9 valida estados, catálogo y departamento por desplazamiento',()
  const activityCatalog=[{id:'activity-1',kind:'actividad',name:'Actividad de prueba',department_id:A,active:true}];
  const base={...draft(supervisor),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',displacements:[{scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'',contractor:'Contratista A',foreman:'Capataz A',activity:'Actividad de prueba',activity_catalog_id:'activity-1',activity_department_id:A,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}]};
  assert.equal(validateOperationalRecord(base,actor(supervisor),activityCatalog),null);
- assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity_catalog_id:null}]},actor(supervisor),activityCatalog),/actividad válida del catálogo/);
+ assert.equal(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity:'CONEXION TIPO IV',activity_catalog_id:null,activity_department_id:null}]},actor(supervisor),activityCatalog),null);
+ assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity_catalog_id:null}]},actor(supervisor),activityCatalog),/Vuelve a seleccionar/);
  assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity:'Otra actividad'}]},actor(supervisor),activityCatalog),/no coincide con la opción/);
  assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],activity_department_id:B}]},actor(supervisor),activityCatalog),/Actualiza la actividad/);
  assert.match(validateOperationalRecord({...base,displacements:[{...base.displacements[0],foreman:''}]},actor(supervisor)),/capataz o responsable/);
@@ -218,6 +219,15 @@ test('Salidas permite enviar sin actividad y guarda task_detail como texto vací
  const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B));
  assert.equal(saved.task_detail,'');
  assert.equal(saved.displacements[0].activity,'');
+});
+
+test('Salidas guarda y recupera actividad escrita sin catálogo',async()=>{
+ const salida={...draft(other,B),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',displacements:[{scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'',contractor:'Contratista A',foreman:'Capataz A',activity:'CONEXION TIPO IV',activity_catalog_id:null,activity_department_id:null,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false}]};
+ const saved=await saveOperationalRecord(clientFor(other),salida,actor(other,'supervisor',B),[]);
+ assert.equal(saved.task_detail,'CONEXION TIPO IV');
+ assert.equal(saved.displacements[0].activity,'CONEXION TIPO IV');
+ assert.equal(saved.displacements[0].activity_catalog_id,null);
+ assert.equal(saved.displacements[0].activity_department_id,null);
 });
 
 test('Salidas V9 persiste estado, horarios y comentarios independientes por desplazamiento',async()=>{

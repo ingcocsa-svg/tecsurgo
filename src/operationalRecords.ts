@@ -55,8 +55,7 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
    }
    if(!item.contractor?.trim())return `Selecciona el contratista del desplazamiento ${number}.`;
    if(!item.foreman?.trim())return `Completa el capataz o responsable del desplazamiento ${number} (puedes indicar SIN CAPATAZ).`;
-   if(item.activity?.trim()){
-    if(!item.activity_catalog_id)return `Selecciona una actividad válida del catálogo en el desplazamiento ${number}.`;
+   if(item.activity?.trim()&&item.activity_catalog_id){
     if(catalog){
      const selected=catalog.find(option=>option.id===item.activity_catalog_id&&option.active&&['actividad','servicio'].includes(option.kind));
      if(!selected)return `La actividad del desplazamiento ${number} ya no está activa en el catálogo. Selecciónala nuevamente.`;
@@ -64,7 +63,7 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
      if(selected.department_id&&selected.department_id!==record.department_id)return `La actividad del desplazamiento ${number} no corresponde al departamento del supervisor.`;
      if((item.activity_department_id??null)!==(selected.department_id??null))return `Actualiza la actividad del desplazamiento ${number} desde el catálogo autorizado.`;
     }
-   }else if(item.activity_catalog_id)return `Vuelve a seleccionar la actividad del desplazamiento ${number}.`;
+   }else if(item.activity_catalog_id||item.activity_department_id)return `Vuelve a seleccionar la actividad del desplazamiento ${number} o escríbela como texto libre.`;
    if(status==='REALIZADA'){
     if(!item.start_time||!item.end_time)return `Para REALIZADA completa salida y llegada del desplazamiento ${number}.`;
     if(item.reschedule_at)return `Elimina la reprogramación del desplazamiento ${number} porque figura como REALIZADA.`;
