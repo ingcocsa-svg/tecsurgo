@@ -55,7 +55,7 @@ begin
  if actor.department_id is distinct from p_department then return false;end if;
  if actor.role='supervisor' then return actor.id=p_owner;end if;
  if actor.role='asistente_operativo' then return true;end if;
- if actor.role<>'jefe' or p_work_date is null or p_work_date>local_today then return false;end if;
+ if actor.role<>'jefe' or p_work_date is null then return false;end if;
 
  -- Section heads may read active supervisors in their current section.
  if not p_write and actor.section_id is not null then
@@ -69,6 +69,8 @@ begin
     and target.section_id=actor.section_id
   );
  end if;
+
+ if p_work_date>local_today then return false;end if;
 
  -- Review is based on the current team assignment, not the historical report date.
  -- This lets a newly assigned section head return pending older reports.
