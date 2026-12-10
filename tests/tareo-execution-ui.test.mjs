@@ -248,7 +248,7 @@ test('el supervisor puede quitar una actividad guardada sin perder comentarios g
   general.dispatchEvent(new w.Event('input',{bubbles:true}));
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,2);
-  const remove=w.document.querySelectorAll('.journey-card')[1].querySelector('button[title="Quitar actividad"]');
+  const remove=w.document.querySelectorAll('.journey-card')[1].querySelector('button[aria-label="Quitar parámetro 2"]');
   assert.ok(remove&&!remove.disabled);remove.click();await pause();
   await ui.click('Guardar registro');await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
   await ui.openFirstRecord();assert.equal(w.document.querySelectorAll('.journey-card').length,1);
