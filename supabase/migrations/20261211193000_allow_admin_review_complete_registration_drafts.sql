@@ -55,7 +55,8 @@ $new$;
   review_definition := replace(review_definition,old_review_guard,new_review_guard);
 
   old_verify_update := $old$
-  update public.user_registration_requests set verified_by=actor_id,verified_at=clock_timestamp(),verification_reason=btrim(p_reason),revision=revision+1,updated_at=clock_timestamp() where auth_user_id=p_user returning * into saved;
+  update public.user_registration_requests set verified_by=actor_id,verified_at=clock_timestamp(),verification_reason=btrim(p_reason),
+   revision=revision+1,updated_at=clock_timestamp() where auth_user_id=p_user returning * into saved;
 $old$;
 
   new_verify_update := $new$
