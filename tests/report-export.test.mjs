@@ -37,8 +37,9 @@ test('crea resumen, hojas de detalle por módulo y hoja de registros completos',
  assert.deepEqual(workbook.getWorksheet('TAREO - ACTIVIDADES').getRow(1).values.slice(1),[...api.TAREO_HEADERS]);
  assert.deepEqual(workbook.getWorksheet('SALIDA - DESPLAZAMIENTOS').getRow(1).values.slice(1),[...api.SALIDA_HEADERS]);
  assert.deepEqual(workbook.getWorksheet('ACOMP - INTERVALOS').getRow(1).values.slice(1),[...api.ACOMPANAMIENTO_HEADERS]);
- assert.equal(value(workbook.getWorksheet('LEEME'),2,'FECHA DE GENERACIÓN')!==undefined,true);
- assert.equal(value(workbook.getWorksheet('RESUMEN'),1,'MÓDULO'),'MÓDULO');
+ assert.equal(value(workbook.getWorksheet('LEEME'),3,'FECHA DE GENERACIÓN')!==undefined,true);
+ assert.equal(value(workbook.getWorksheet('RESUMEN'),1,'TIPO'),'TIPO');
+ assert.equal(value(workbook.getWorksheet('RESUMEN'),2,'MÓDULO / DEPARTAMENTO / SUPERVISOR'),'Tareo');
 });
 
 test('exporta todos los campos de Tareo por actividad y conserva fechas, estados y trazabilidad',async()=>{
@@ -66,7 +67,7 @@ test('exporta todos los campos de Tareo por actividad y conserva fechas, estados
  assert.equal(value(sheet,2,'OBSERVACIÓN DEL REVISOR'),'Revisado por jefe');
  assert.equal(value(sheet,2,'VERSIÓN DE EJECUCIÓN'),2);
  assert.equal(value(sheet,2,'REVISIÓN DEL REGISTRO'),4);
- assert.equal(value(workbook.getWorksheet('LEEME'),3,'PERIODO'),'Diciembre 2026');
+ assert.equal(value(workbook.getWorksheet('LEEME'),4,'PERIODO'),'Diciembre 2026');
 });
 
 test('exporta cada desplazamiento de Salidas con estado, horarios, demoras, reprogramación e incidencias',async()=>{
