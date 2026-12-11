@@ -50,6 +50,21 @@ function differences(r:RegistrationRequest|null,form:PersonnelInput,dni:string){
  if((r.dni||'')!==dni)found.push('DNI declarado');
  return found;
 }
+function registrationReadyForAdminReview(r:RegistrationRequest|null){
+ if(!r)return false;
+ if(r.status==='submitted')return true;
+ return r.status==='draft'&&Boolean(
+  r.given_names?.trim()&&r.paternal_surname?.trim()&&/^\\d{8}$/.test(r.dni||'')&&
+  r.job_title?.trim()&&r.requested_department_id&&r.requested_section_id&&
+  (r.requested_role==='supervisor'||r.requested_role==='jefe')
+ );
+}
+function registrationReviewBlockMessage(r:RegistrationRequest|null){
+ if(!r)return 'El usuario todavía no tiene un formulario de registro.';
+ if(r.status==='observed')return 'La solicitud fue observada; el trabajador debe corregirla y volver a enviarla.';
+ if(r.status==='draft')return 'El formulario está incompleto. Solicita al trabajador que complete nombres, DNI, cargo, departamento y sección.';
+ return 'No hay una solicitud disponible para revisión administrativa.';
+}
 export default function PendingPersonnelReview({user,departments,registration,onRegistrationUpdated,onDecision}:Props){
  const [roster,setRoster]=useState<Personnel[]>([]);
  const [requests,setRequests]=useState<PersonnelRequest[]>([]);
@@ -112,7 +127,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
  function advance(){
   setError('');
   if(step===1){
-   if(registration?.status!=='submitted'){setError('El trabajador debe enviar su solicitud antes de revisarla.');return;}
+   if(!registrationReadyForAdminReview(registration)){setError(registrationReviewBlockMessage(registration));return;}
    const issue=checkForm(form,departments,availableSections);
    if(issue){setError(issue);return;}
    if(mode==='existing'&&!selected){setError('Elige una ficha del Padrón o crea una nueva.');return;}
@@ -129,7 +144,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
  async function approve(){
   if(saving)return;
   setError('');
-  if(!registration||registration.status!=='submitted'){setError('No hay solicitud enviada.');setStep(1);return;}
+  if(!registrationReadyForAdminReview(registration)){setError(registrationReviewBlockMessage(registration));setStep(1);return;}
   if(dniOwner){setError('Este DNI ya pertenece a otra cuenta. Utiliza la opción Transferir ficha laboral antes de aprobar.');return;}
   if(!confirmed){setError('Confirma la identidad del trabajador.');setStep(2);return;}
   if(checkForm(form,departments,availableSections)){setError(checkForm(form,departments,availableSections)||'Revisa los datos oficiales.');setStep(1);return;}
@@ -230,7 +245,7 @@ export default function PendingPersonnelReview({user,departments,registration,on
    {(['1. Datos','2. Identidad','3. Aprobar'] as const).map((title,index)=><div key={title} className={step===index+1?'is-active':step>index+1?'is-done':''}>{title}</div>)}
   </div>
   {step===1&&<>
-   <div className="approval-description"><strong>Paso 1: revisa los datos</strong><p>El formulario se precarga desde la solicitud y busca coincidencias en el Padrón maestro. Corrige lo necesario; todavía no se guarda ningún cambio.</p></div>
+   <div className="approval-description"><strong>Paso 1: revisa los datos</strong><p>El formulario se precarga desde la solicitud y busca coincidencias en el Padrón maestro. Corrige lo necesario; todavía no se guarda ningún cambio.</p>{registration?.status==='draft'&&registrationReadyForAdminReview(registration)&&<p className="hint">El formulario contiene los datos obligatorios. Puedes continuar con la revisión administrativa; al verificarlo, quedará registrado como enviado y auditado.</p>}</div>
    {registration&&<div className="approval-claim"><strong>Declaró:</strong> {[registration.given_names,registration.paternal_surname,registration.maternal_surname].filter(Boolean).join(' ')} · {departments.find(d=>d.id===registration.requested_department_id)?.name||'Sin departamento'} · {registration.requested_section_id?'Sección solicitada':'Sin sección'} · {registration.job_title||'Sin cargo'} <p>Sección solicitada: <strong>{requestedSectionName}</strong></p><p>Comentario: {registration.comments||'Sin observaciones'}</p></div>}
    <div className="personnel-search">
     <label>Buscar ficha existente<input aria-label="Buscar ficha del Padrón" placeholder="Nombre, código o correo" value={query} onChange={e=>setQuery(e.target.value)} disabled={loading||saving}/></label>
