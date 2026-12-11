@@ -126,9 +126,9 @@ function fallbackAccompanimentInterval(record:Report):AccompanimentInterval{
  };
 }
 
-function accompanimentRows(records:Report[],users:Profile[],deps:Department[]):ExportRow[]{
+function accompanimentRows(records:Report[],users:Profile[]):ExportRow[]{
  return records.filter(record=>record.kind==='acompanamiento').flatMap(record=>{
-  const profile=profileFor(record,users),department=departmentFor(record,deps),data=record.accompaniment_data;
+  const profile=profileFor(record,users),data=record.accompaniment_data;
   const details=data?.details?.length?data.details:[fallbackAccompanimentInterval(record)];
   const crew=record.crew||{};
   const composition=CREW_ROLES
@@ -172,6 +172,6 @@ export async function buildReportWorkbook(records:Report[],users:Profile[],deps:
  workbook.subject='Reportes operativos de Tareo, Salidas y Acompañamiento';
  addStyledWorksheet(workbook,'TAREO',TAREO_COLUMNS,tareoRows(ordered,users,deps));
  addStyledWorksheet(workbook,'REPORTES DE SALIDA',SALIDA_COLUMNS,salidaRows(ordered,users,deps));
- addStyledWorksheet(workbook,'ACOMPAÑAMIENTO DE CUADRILLA',ACOMPANAMIENTO_COLUMNS,accompanimentRows(ordered,users,deps));
+ addStyledWorksheet(workbook,'ACOMPAÑAMIENTO DE CUADRILLA',ACOMPANAMIENTO_COLUMNS,accompanimentRows(ordered,users));
  return workbook;
 }
