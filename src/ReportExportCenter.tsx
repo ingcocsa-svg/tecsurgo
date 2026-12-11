@@ -57,7 +57,7 @@ export default function ReportExportCenter({open,busy,error,departments,profiles
   (!departmentId||person.department_id===departmentId)&&(!sectionId||person.section_id===sectionId)
  ),[supervisors,departmentId,sectionId]);
  const invalidRange=period==='rango'&&(!from||!to||from>to);
- const invalidPeriod=(period==='dia'&&!date)||(period==='mes'&&!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month));
+ const invalidPeriod=(period==='dia'&&!date)||(period==='mes'&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(month));
  const canSubmit=modules.length>0&&!invalidRange&&!invalidPeriod&&!busy;
 
  if(!open)return null;
