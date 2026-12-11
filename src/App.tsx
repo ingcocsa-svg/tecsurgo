@@ -3,12 +3,13 @@ import type {ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,RefreshCw,Settings2,ShieldCheck,Truck,Users,X} from 'lucide-react';
 import {buildReportWorkbook} from './reportExport';
+import {groupSalidaJourneys} from './salidaJourney';
 import {supabase,configured} from './supabase';
 import {APP_VERSION_CHECK_INTERVAL_MS,APP_VERSION_RETRY_INTERVAL_MS,fetchLatestAppBuild,isAppBuildOutdated} from './appVersion';
 import {ACCESS_POLL_INTERVAL,abortableRequest,accessCooldown,canStartAccessCheck,isAccessPoolTimeout} from './accessPolling';
 import type {Catalog,Department,Kind,Profile,Report,Role,Status} from './types';
 import {labels,roles} from './types';
-import {blank,conflict,day,duration,formatDuration,hhmm,salidaDisplacements} from './utils';
+import {blank,conflict,day,duration,emptyDisplacement,formatDuration,hhmm,salidaDisplacements} from './utils';
 import UserAdministration from './UserAdministration';
 import DepartmentAdministration from './DepartmentAdministration';
 import PersonnelAdministration from './PersonnelAdministration';
@@ -224,7 +225,29 @@ export default function App(){
  const sectionOptions=useMemo(()=>{const departmentIds=new Set(departmentOptions.map(d=>d.id));const unique=new Map<string,string>();profiles.forEach(person=>{if(person.section_id&&person.section_name&&departmentIds.has(person.department_id||'')&&(!isJefe||!profile?.section_id||person.section_id===profile.section_id)&&(!departmentFilter||person.department_id===departmentFilter))unique.set(person.section_id,person.section_name)});return [...unique].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,'es'))},[profiles,departmentOptions,departmentFilter,isJefe,profile?.section_id]);
  useEffect(()=>{if(departmentFilter&&!departmentOptions.some(d=>d.id===departmentFilter))setDepartmentFilter('')},[departmentFilter,departmentOptions]);
  useEffect(()=>{if(sectionFilter&&!sectionOptions.some(section=>section.id===sectionFilter))setSectionFilter('')},[sectionFilter,sectionOptions]);
- const visible=useMemo(()=>{const filtered=allowed.filter(r=>(view!=='inicio'||!supervisorFilter||r.owner_id===supervisorFilter)&&(!departmentFilter||r.department_id===departmentFilter)&&(!sectionFilter||profiles.find(person=>person.id===r.owner_id)?.section_id===sectionFilter)&&(scope==='todo'||(scope==='dia'?(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date)===date:(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date).startsWith(date.slice(0,7))))&&((view==='inicio'||view==='reportes'||view==='catalogos'||view==='personas')||r.kind===view)&&(!query||[r.task_detail,r.sst,r.unit_name,r.service_name,profiles.find(x=>x.id===r.owner_id)?.full_name].join(' ').toLowerCase().includes(query.toLowerCase())));if(view==='tareo')return groupTareoJourneys(filtered);if(view==='inicio'||view==='reportes')return [...groupTareoJourneys(filtered.filter(r=>r.kind==='tareo')),...filtered.filter(r=>r.kind!=='tareo')].sort((a,b)=>b.created_at.localeCompare(a.created_at));return filtered},[allowed,date,scope,view,query,profiles,departmentFilter,sectionFilter,supervisorFilter]);
+ const visible=useMemo(()=>{
+  const filtered=allowed.filter(r=>
+   (view!=='inicio'||!supervisorFilter||r.owner_id===supervisorFilter)&&
+   (!departmentFilter||r.department_id===departmentFilter)&&
+   (!sectionFilter||profiles.find(person=>person.id===r.owner_id)?.section_id===sectionFilter)&&
+   (scope==='todo'||(scope==='dia'?(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date)===date:(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date).startsWith(date.slice(0,7))))&&
+   ((view==='inicio'||view==='reportes'||view==='catalogos'||view==='personas')||r.kind===view)
+  );
+  const matchesRecord=(r:Report)=>!query||[r.task_detail,r.sst,r.unit_name,r.service_name,profiles.find(x=>x.id===r.owner_id)?.full_name].join(' ').toLowerCase().includes(query.toLowerCase());
+  const matchesSalida=(r:Report)=>!query||[
+   r.task_detail,r.sst,r.unit_name,r.service_name,profiles.find(x=>x.id===r.owner_id)?.full_name,
+   ...(r.displacements||[]).flatMap(item=>[item.activity,item.sst,item.contractor,item.foreman,item.comments,item.incidents,item.status_reason])
+  ].join(' ').toLowerCase().includes(query.toLowerCase());
+  if(view==='tareo')return groupTareoJourneys(filtered.filter(matchesRecord));
+  if(view==='salida')return groupSalidaJourneys(filtered).filter(matchesSalida);
+  if(view==='inicio'||view==='reportes'){
+   const tareo=groupTareoJourneys(filtered.filter(r=>r.kind==='tareo'&&matchesRecord(r)));
+   const salidas=groupSalidaJourneys(filtered.filter(r=>r.kind==='salida')).filter(matchesSalida);
+   const other=filtered.filter(r=>r.kind!=='tareo'&&r.kind!=='salida'&&matchesRecord(r));
+   return [...tareo,...salidas,...other].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  }
+  return filtered.filter(matchesRecord);
+ },[allowed,date,scope,view,query,profiles,departmentFilter,sectionFilter,supervisorFilter]);
  const showTracking=view==='inicio'&&(isAdmin||isJefe||isAssistant);
  const trackingPeople=useMemo(()=>profiles.filter(person=>person.role==='supervisor'&&person.active&&approvalStatus(person)==='approved'&&(isAdmin||Boolean(profile?.department_id&&person.department_id===profile.department_id))&&(!isJefe||!profile?.section_id||person.section_id===profile.section_id)&&(!departmentFilter||person.department_id===departmentFilter)&&(!sectionFilter||person.section_id===sectionFilter)),[profiles,isAdmin,isJefe,profile?.department_id,profile?.section_id,departmentFilter,sectionFilter]);
  useEffect(()=>{if(supervisorFilter&&!trackingPeople.some(person=>person.id===supervisorFilter))setSupervisorFilter('')},[supervisorFilter,trackingPeople]);
@@ -266,7 +289,61 @@ export default function App(){
     await downloadReport(all);
   }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}
  }
- async function saveReport(targetStatus?:Status){if(isAssistant){setError('El asistente operativo no crea ni modifica registros.');return;}if(!editor||!profile||savingActivity.current)return;if(editor.kind==='tareo'&&executionReady){await saveExecution(targetStatus);return;}setError('');const d={...editor,status:targetStatus||editor.status,owner_id:editor.owner_id||profile.id,department_id:editor.id?(editor.department_id??null):(editor.department_id??profile.department_id),work_date:editor.work_date||date,kind:editor.kind||'tareo'} as Report;
+ async function saveSalidaJourney(targetStatus?:Status){
+  if(!editor||!profile)return;
+  const ids=editor.salida_record_ids||[];
+  const sourceRows=records.filter(row=>row.kind==='salida'&&ids.includes(row.id)).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+  if(sourceRows.length!==ids.length){setError('No se pudieron cargar todos los registros que componen esta Salida. Actualiza los datos y vuelve a abrir la jornada.');return}
+  const nextStatus=targetStatus||editor.status||'borrador';
+  const allItems=salidaDisplacements(editor);
+  const primaryId=sourceRows[0]?.id;
+  const saved:Report[]=[];
+  setBusy(true);setError('');
+  try{
+   for(const source of sourceRows){
+    const items=allItems.filter(item=>item.source_record_id===source.id||(!item.source_record_id&&source.id===primaryId)).map(({source_record_id,...item})=>item);
+    const active=items.length>0;
+    const draft={
+     ...source,
+     owner_id:editor.owner_id||source.owner_id,
+     department_id:editor.department_id??source.department_id,
+     work_date:editor.work_date||source.work_date,
+     status:active?nextStatus:'borrador',
+     shift:editor.shift??source.shift,
+     unit_name:editor.unit_name??source.unit_name,
+     service_name:editor.service_name??source.service_name,
+     contractor:active?(editor.contractor||source.contractor||''):'',
+     foreman:active?(editor.foreman||source.foreman||''):'',
+     sst:active?(editor.sst||source.sst||''):'',
+     task_detail:active?(editor.task_detail||source.task_detail||''):'',
+     start_time:active?(editor.start_time||source.start_time):null,
+     end_time:active?(editor.end_time||source.end_time):null,
+     duration_minutes:active?(editor.duration_minutes??source.duration_minutes):null,
+     comments:active?(editor.journey_comment||null):null,
+     journey_comment:active?(editor.journey_comment||''):null,
+     displacements:active?items:[emptyDisplacement()]
+    } as Report;
+    if(demoMode){
+     const invalid=validateOperationalRecord(draft,profile,catalog);if(invalid)throw new Error(invalid);
+     saved.push({...draft,updated_at:new Date().toISOString()});
+    }else{
+     if(!supabase)throw new Error('Supabase no está configurado.');
+     saved.push(await saveOperationalRecord(supabase,draft,profile,catalog));
+    }
+   }
+   setRecords(previous=>[...saved,...previous.filter(row=>!ids.includes(row.id))]);
+   setNotice('Salida de jornada guardada con '+allItems.length+' desplazamiento'+(allItems.length===1?'':'s')+'.');
+   clearEditor();
+   if(!demoMode)await load();
+  }catch(e){
+   if(saved.length&&!demoMode){
+    await load();
+    setError('Se actualizaron '+saved.length+' de '+sourceRows.length+' registros de la jornada. La lista fue actualizada; vuelve a abrir la Salida para comprobar el estado. Detalle: '+(e instanceof Error?e.message:'No se pudo guardar.'));
+   }else setError(e instanceof Error?e.message:'No se pudo guardar la Salida de la jornada.');
+  }finally{setBusy(false)}
+ }
+ async function saveReport(targetStatus?:Status){
+  if(editor?.kind==='salida'&&(editor.salida_record_ids?.length||0)>1){await saveSalidaJourney(targetStatus);return}if(isAssistant){setError('El asistente operativo no crea ni modifica registros.');return;}if(!editor||!profile||savingActivity.current)return;if(editor.kind==='tareo'&&executionReady){await saveExecution(targetStatus);return;}setError('');const d={...editor,status:targetStatus||editor.status,owner_id:editor.owner_id||profile.id,department_id:editor.id?(editor.department_id??null):(editor.department_id??profile.department_id),work_date:editor.work_date||date,kind:editor.kind||'tareo'} as Report;
  if(d.kind==='salida'){const items=Array.isArray(d.displacements)?d.displacements:[],first=items[0],primary=items.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=items.find(item=>item.activity?.trim())||first;d.contractor=items.find(item=>item.contractor?.trim())?.contractor||d.contractor||'';d.foreman=first?.foreman||items.find(item=>item.foreman?.trim())?.foreman||d.foreman||'';d.sst=items.find(item=>item.sst?.trim())?.sst||d.sst||'';d.task_detail=activity?.activity?.trim()||d.task_detail||'';d.start_time=primary?.start_time||null;d.end_time=primary?.end_time||null;d.comments=d.journey_comment?.trim()||null;}if(d.kind==='acompanamiento'){const data=d.accompaniment_data||{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:(d.sst||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),details:[{type:'TRABAJO OPERATIVO',start_time:d.start_time||'',end_time:d.end_time||'',start_next_day:false,end_next_day:Boolean(d.start_time&&d.end_time&&d.end_time.slice(0,5)<d.start_time.slice(0,5)),description:d.task_detail||'',incident:d.comments||''}],incidents:[]};d.accompaniment_data=data;const intervals=(data.details||[]).map(item=>{const start=Number((item.start_time||'').slice(0,2))*60+Number((item.start_time||'').slice(3,5))+(item.start_next_day?1440:0),end=Number((item.end_time||'').slice(0,2))*60+Number((item.end_time||'').slice(3,5))+(item.end_next_day?1440:0);return {item,start,end,elapsed:end-start}}).filter(item=>item.item.start_time&&item.item.end_time&&item.elapsed>0).sort((a,b)=>a.start-b.start);d.task_detail=data.activity?.trim()||'';d.sst=(data.ssts||[]).join('\n');d.start_time=intervals[0]?.item.start_time||null;d.end_time=intervals.at(-1)?.item.end_time||null;d.duration_minutes=intervals.reduce((sum,item)=>sum+item.elapsed,0)||null;}if(!d.task_detail?.trim()&&d.kind!=='salida'&&d.kind!=='acompanamiento'&&!(d.kind==='tareo'&&d.status==='borrador'))return setError('Escribe el detalle del trabajo realizado.');if(d.kind==='salida'&&d.status!=='borrador'&&(!d.contractor?.trim()||!d.sst?.trim()))return setError('Para enviar Salidas registra al menos un contratista y un SST en el reporte. Puedes guardar el borrador incompleto.');if(d.kind==='acompanamiento'&&!d.id&&records.some(row=>row.kind==='acompanamiento'&&row.owner_id===d.owner_id&&row.work_date===d.work_date))return setError('Ya existe un Acompañamiento para este supervisor y fecha. Abre el registro existente desde Mis registros.');if(d.kind==='acompanamiento'&&d.status!=='borrador'&&(!d.contractor?.trim()||!d.foreman?.trim()))return setError('Para enviar Acompañamiento completa el contratista y el capataz o responsable.');
  if(d.kind!=='acompanamiento'&&d.start_time&&d.end_time&&duration(d.start_time,d.end_time)===null)return setError('Completa correctamente el horario.'); const cross=conflict(records,d);if(cross)return setError(cross);if(d.kind!=='acompanamiento')d.duration_minutes=duration(d.start_time,d.end_time);d.status=d.status||'borrador';const invalid=validateOperationalRecord(d,profile,catalog);if(invalid)return setError(invalid);
  setBusy(true); if(demoMode){const updated={...d,id:d.id||crypto.randomUUID(),updated_at:new Date().toISOString(),created_at:d.created_at||new Date().toISOString()} as Report;setRecords(prev=>[updated,...prev.filter(x=>x.id!==updated.id)]);setNotice('Guardado en modo demostración (solo temporal).');clearEditor();setBusy(false);return}
@@ -407,6 +484,18 @@ export default function App(){
      await load();
     }
     setNotice(newStatus==='aprobado'?'Jornada completa aprobada.':'Jornada observada. El motivo quedó registrado en todas sus actividades.');
+   }else if(r.kind==='salida'&&r.salida_record_ids?.length){
+    const ids=r.salida_record_ids;
+    if(demoMode){
+     setRecords(previous=>previous.map(row=>ids.includes(row.id)?{...row,status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}:row));
+    }else{
+     if(!supabase)throw new Error('Supabase no está configurado.');
+     const {data:reviewed,error:e}=await supabase.from('work_records').update({status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}).in('id',ids).select('id,status');
+     if(e)throw e;
+     if(!reviewed||reviewed.length!==ids.length||reviewed.some(row=>row.status!==newStatus))throw new Error('No se confirmó la revisión de todos los desplazamientos de esta jornada. Actualiza los datos antes de volver a intentarlo.');
+     await load();
+    }
+    setNotice(newStatus==='observado'?'Salida de jornada observada. El motivo quedó registrado en todos sus desplazamientos.':'Salida de jornada aprobada.');
    }else if(demoMode){setRecords(previous=>previous.map(row=>row.id===r.id?{...row,status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}:row));setNotice(newStatus==='observado'?'Registro observado. El supervisor ya puede corregirlo.':'Registro aprobado.');}
    else{if(!supabase)throw new Error('Supabase no está configurado.');const {data:reviewed,error:e}=await supabase.from('work_records').update({status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}).eq('id',r.id).select('id,status').maybeSingle();if(e)throw e;if(!reviewed||reviewed.status!==newStatus)throw new Error('La base de datos no confirmó la revisión. Verifica que el supervisor siga asignado a tu sección y vuelve a actualizar los datos.');await load();setNotice(newStatus==='observado'?'Registro observado. El supervisor ya puede corregirlo.':'Registro aprobado.');}
    clearEditor();
@@ -455,14 +544,27 @@ export default function App(){
    originalJourneyActivities.current=grouped.map(row=>({...row}));
    editorBaseline.current=operationalFormSnapshot(nextEditor,grouped,[],initialComment);
    setJourneyActivities(grouped);setEditor(nextEditor);
+  }else if(r.kind==='salida'){
+   const ids=r.salida_record_ids?.length?r.salida_record_ids:(r.id?[r.id]:[]);
+   const sources=sourceRecords.filter(row=>row.kind==='salida'&&ids.includes(row.id));
+   const grouped=sources.length?groupSalidaJourneys(sources)[0]:r;
+   const items=(grouped.displacements?.length?grouped.displacements:salidaDisplacements(r)).map(item=>{
+    const match=item.activity?.trim()?catalog.find(option=>option.active&&['actividad','servicio'].includes(option.kind)&&(!option.department_id||option.department_id===(grouped.department_id||r.department_id))&&normalizeCatalogName(option.name)===normalizeCatalogName(item.activity||'')):undefined;
+    return {...item,source_record_id:item.source_record_id||sources[0]?.id,activity_catalog_id:item.activity_catalog_id??match?.id??null,activity_department_id:item.activity_department_id??match?.department_id??null};
+   });
+   const nextEditor={...grouped,id:sources[0]?.id||r.id,salida_record_ids:grouped.salida_record_ids||ids,displacements:items,journey_comment:grouped.journey_comment||'',comments:grouped.journey_comment||null};
+   const groupComment=grouped.review_comment||'';
+   setReviewComment(groupComment);
+   editorBaseline.current=operationalFormSnapshot(nextEditor,[],[],groupComment);
+   setJourneyActivities([]);setEditor(nextEditor);
   }else{
    originalJourneyActivities.current=[];
-   const nextEditor=r.kind==='salida'?{...r,displacements:salidaDisplacements(r).map(item=>{const match=item.activity?.trim()?catalog.find(option=>option.active&&['actividad','servicio'].includes(option.kind)&&(!option.department_id||option.department_id===r.department_id)&&normalizeCatalogName(option.name)===normalizeCatalogName(item.activity||'')):undefined;return {...item,activity_catalog_id:item.activity_catalog_id??match?.id??null,activity_department_id:item.activity_department_id??match?.department_id??null}}),journey_comment:Array.isArray(r.displacements)&&r.displacements.some(item=>Object.prototype.hasOwnProperty.call(item,'comments'))?r.comments||'':'',comments:Array.isArray(r.displacements)&&r.displacements.some(item=>Object.prototype.hasOwnProperty.call(item,'comments'))?r.comments||null:null}:{...r};
-   editorBaseline.current=operationalFormSnapshot(nextEditor,[],[],initialComment);
-   setJourneyActivities([]);setEditor(nextEditor);
+   editorBaseline.current=operationalFormSnapshot(r,[],[],initialComment);
+   setJourneyActivities([]);setEditor({...r});
   }
   setError('');
  }
+
  async function newEditor(kind:Kind){
   if(!profile||isAssistant)return;
   const recordDate=date;
@@ -489,6 +591,30 @@ export default function App(){
     return;
    }
   }
+  if(kind==='salida'){
+   let ownerRows:Report[];
+   try{
+    if(demoMode)ownerRows=records.filter(row=>row.kind==='salida'&&row.owner_id===profile.id&&row.work_date===recordDate);
+    else{
+     if(!supabase)throw new Error('Supabase no está configurado.');
+     setBusy(true);
+     const {data,error:readError}=await supabase.from('work_records').select('*').eq('owner_id',profile.id).eq('kind','salida').eq('work_date',recordDate).order('created_at',{ascending:true});
+     if(readError)throw readError;
+     ownerRows=(data||[]) as Report[];
+    }
+   }catch(e){setError(e instanceof Error?e.message:'No se pudo comprobar la Salida de esta fecha.');return}
+   finally{if(!demoMode)setBusy(false)}
+   if(ownerRows.length){
+    setRecords(previous=>[...ownerRows,...previous.filter(row=>!ownerRows.some(item=>item.id===row.id))]);
+    const existing=groupSalidaJourneys(ownerRows);
+    if(existing.length){
+     openEditor(existing[0],ownerRows);
+     setNotice('Ya existe una Salida para esta jornada. Abrimos el reporte para que agregues o revises todos sus desplazamientos.');
+     setError('');
+     return;
+    }
+   }
+  }
   if(kind==='acompanamiento'){const existing=records.find(row=>row.kind==='acompanamiento'&&row.owner_id===profile.id&&row.work_date===recordDate);if(existing){openEditor(existing);setNotice('Ya existe un Acompañamiento para esta fecha. Abrimos el registro existente.');setError('');return;}}
   const e=blank(kind,recordDate,profile.id,profile.department_id);
   planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment('');originalJourneyActivities.current=[];
@@ -512,9 +638,9 @@ export default function App(){
   <div className="tracking-summary" aria-label="Resumen de supervisores filtrados"><div><Users size={16} aria-hidden="true"/><strong>{trackingRows.length}</strong><span>Supervisores</span></div>{([["tareo","Tareo",Clock3],["salida","Salidas",Truck],["acompanamiento","Acomp.",Users]] as const).map(([key,label,Icon])=><div key={key}><Icon size={16} aria-hidden="true"/><strong>{trackingRows.reduce((sum,row)=>sum+row.counts[key],0)}</strong><span>{label}</span></div>)}</div>
   <div className="tracking-table-wrap"><table className="tracking-table" role="table"><thead role="rowgroup"><tr role="row">{["Supervisor / Departamento / Sección","Tareo","Salidas","Acomp.","Borradores","Por revisar","Observados","Aprobados","Acción"].map(label=><th scope="col" role="columnheader" key={label}>{label}</th>)}</tr></thead><tbody role="rowgroup">{trackingRows.map(({person,counts})=><tr role="row" key={person.id}><td role="cell" className="tracking-person"><span className="tracking-avatar" aria-hidden="true"><Users size={19}/></span><div><strong>{person.full_name}</strong><small>{deps.find(dep=>dep.id===person.department_id)?.name||'Sin departamento'}</small><small>{person.section_name||(person.section_id?'Sección no disponible':'Sin sección')}</small>{counts.mixed>0&&<small className="tracking-mixed">{counts.mixed} jornada(s) con estados mixtos</small>}</div></td>{([["tareo","Tareo"],["salida","Salidas"],["acompanamiento","Acomp."],["borrador","Borradores"],["enviado","Por revisar"],["observado","Observados"],["aprobado","Aprobados"]] as const).map(([key,label])=><td role="cell" key={key} className={"tracking-metric tracking-"+key+(counts[key]>0?" has-value":"")} data-label={label}>{counts[key]}</td>)}<td role="cell" className="tracking-action"><button type="button" className="btn light" onClick={()=>{setSupervisorFilter(person.id);setQuery('')}}>Ver registros <ChevronRight size={14} aria-hidden="true"/></button></td></tr>)}</tbody></table></div>
   {!trackingRows.length&&<p>No hay supervisores visibles con estos filtros.</p>}
-  <small className="tracking-note">Conteos de los registros cargados (máximo 2 000 filas de origen). Tareo cuenta jornadas, no actividades. Cero significa sin registros visibles; no implica incumplimiento.</small>
+  <small className="tracking-note">Conteos de los registros cargados (máximo 2 000 filas de origen). Tareo y Salidas cuentan jornadas, no actividades ni desplazamientos. Cero significa sin registros visibles; no implica incumplimiento.</small>
   {supervisorFilter&&<button className="btn subtle" onClick={()=>setSupervisorFilter('')}>Ver todos los supervisores</button>}
- </section>}<div className="rows-desktop"><table><thead><tr><th>Fecha</th><th>Formato</th><th>Actividad / SST / INC</th><th>Responsable</th><th>Horario</th><th>Estado</th><th></th></tr></thead><tbody>{visible.map(r=><tr key={r.id} onClick={()=>openEditor(r)}><td>{r.work_date}</td><td>{labels[r.kind]}</td><td><strong>{r.task_detail||'Sin descripción'}</strong><small>{r.sst?referenceLabel(r,deps)+' '+r.sst:''}</small></td><td>{profiles.find(x=>x.id===r.owner_id)?.full_name||'—'}</td><td>{hhmm(r.start_time)} – {hhmm(r.end_time)}{r.execution_end&&peruNow(new Date(r.execution_end)).date!==r.work_date&&<small>Fin: {peruNow(new Date(r.execution_end)).date}</small>}</td><td>{r.kind==='tareo'&&r.journey_status_mixed?<span className="status mixed">Estados mixtos</span>:<span className={'status '+r.status}>{statusText[r.status]}</span>}{r.kind==='tareo'&&<small>{r.journey_activity_count||1} actividades · {executionLabels[executionState(r)]}</small>}</td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div><div className="rows-mobile">{visible.map(r=><button key={r.id} className="record-tile" onClick={()=>openEditor(r)}><div className="tile-row"><strong>{r.task_detail||labels[r.kind]}</strong>{r.kind==='tareo'&&r.journey_status_mixed?<span className="status mixed">Estados mixtos</span>:<span className={'status '+r.status}>{statusText[r.status]}</span>}{r.kind==='tareo'&&<small>{r.journey_activity_count||1} actividades · {executionLabels[executionState(r)]}</small>}</div><small>{r.work_date} · {labels[r.kind]} {r.sst?'· '+referenceLabel(r,deps)+' '+r.sst:''}</small><div className="tile-row"><span>{hhmm(r.start_time)}–{hhmm(r.end_time)}{r.execution_end&&peruNow(new Date(r.execution_end)).date!==r.work_date&&` · Fin ${peruNow(new Date(r.execution_end)).date}`}</span><ChevronRight size={17}/></div></button>)}</div>{!visible.length&&<div className="empty"><ClipboardList size={28}/><strong>Sin registros para este periodo</strong><p>Comienza con uno de los tres formatos.</p></div>}</div>}
+ </section>}<div className="rows-desktop"><table><thead><tr><th>Fecha</th><th>Formato</th><th>Actividad / SST / INC</th><th>Responsable</th><th>Horario</th><th>Estado</th><th></th></tr></thead><tbody>{visible.map(r=><tr key={r.id} onClick={()=>openEditor(r)}><td>{r.work_date}</td><td>{labels[r.kind]}</td><td><strong>{r.task_detail||'Sin descripción'}</strong><small>{r.sst?referenceLabel(r,deps)+' '+r.sst:''}</small></td><td>{profiles.find(x=>x.id===r.owner_id)?.full_name||'—'}</td><td>{hhmm(r.start_time)} – {hhmm(r.end_time)}{r.execution_end&&peruNow(new Date(r.execution_end)).date!==r.work_date&&<small>Fin: {peruNow(new Date(r.execution_end)).date}</small>}</td><td>{(r.kind==='tareo'||r.kind==='salida')&&r.journey_status_mixed?<span className="status mixed">Estados mixtos</span>:<span className={'status '+r.status}>{statusText[r.status]}</span>}{r.kind==='tareo'&&<small>{r.journey_activity_count||1} actividades · {executionLabels[executionState(r)]}</small>}{r.kind==='salida'&&<small>{r.journey_activity_count||1} desplazamientos en la jornada</small>}</td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div><div className="rows-mobile">{visible.map(r=><button key={r.id} className="record-tile" onClick={()=>openEditor(r)}><div className="tile-row"><strong>{r.task_detail||labels[r.kind]}</strong>{(r.kind==='tareo'||r.kind==='salida')&&r.journey_status_mixed?<span className="status mixed">Estados mixtos</span>:<span className={'status '+r.status}>{statusText[r.status]}</span>}{r.kind==='tareo'&&<small>{r.journey_activity_count||1} actividades · {executionLabels[executionState(r)]}</small>}{r.kind==='salida'&&<small>{r.journey_activity_count||1} desplazamientos en la jornada</small>}</div><small>{r.work_date} · {labels[r.kind]} {r.sst?'· '+referenceLabel(r,deps)+' '+r.sst:''}</small><div className="tile-row"><span>{hhmm(r.start_time)}–{hhmm(r.end_time)}{r.execution_end&&peruNow(new Date(r.execution_end)).date!==r.work_date&&` · Fin ${peruNow(new Date(r.execution_end)).date}`}</span><ChevronRight size={17}/></div></button>)}</div>{!visible.length&&<div className="empty"><ClipboardList size={28}/><strong>Sin registros para este periodo</strong><p>Comienza con uno de los tres formatos.</p></div>}</div>}
  {view==='catalogos'&&isAdmin&&<div className="table-card"><div className="table-head"><h2>Catálogos del sistema</h2><button className="btn primary" onClick={()=>setCatalogEditor({kind:'actividad',name:'',active:true})}><Plus size={16}/> Agregar</button></div><div className="catalog-grid">{catalog.map(c=><button className="catalog-item" key={c.id} onClick={()=>setCatalogEditor(c)}><span><strong>{c.name}</strong><small>{c.kind} · {c.active?'Activo':'Inactivo'}</small></span><ChevronRight size={16}/></button>)}</div></div>}
  {view==='personas'&&isAdmin&&<>{import.meta.env.DEV&&<ImportDiagnostics currentUser={profile}/>}<DepartmentAdministration currentUser={profile} departments={deps} demo={demoMode} onChanged={setDeps} onAccessCheck={()=>{if(!demoMode)void load()}}/><ActivityImportPanel currentUser={profile} departments={deps} demo={demoMode}/><PersonnelAdministration departments={deps} profiles={profiles} demo={demoMode} onEnabledChange={setPersonnelEnabled} onAccessCheck={()=>{if(!demoMode)void load()}}/><TeamAdministration profiles={profiles} departments={deps} demo={demoMode} onAccessCheck={()=>{if(!demoMode)void load()}}/>{(demoMode||administrationAvailable)?<UserAdministration currentUser={profile} departments={deps} demo={demoMode} personnelEnabled={!demoMode&&personnelEnabled!==false} initialUsers={profiles} onUsersLoaded={setProfiles} onAccessCheck={()=>{if(!demoMode)void load()}}/>:<div className="info-panel"><ShieldCheck size={21}/><div><strong>Aprobaciones pendientes de activar</strong><p>Las operaciones de aprobación y asignación de usuarios requieren la migración administrativa. El registro de tareos está disponible para las cuentas activas existentes.</p></div></div>}</>}
  {view==='reportes'&&<div className="info-panel"><Database size={21}/><div><strong>Consolidado desde Supabase</strong><p>La exportación combina los tres tipos de tareo que tu rol puede consultar. Google Drive recibe una copia diaria por separado; no necesitas recorrer sus archivos para hacer un consolidado.</p></div></div>}
