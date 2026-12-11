@@ -3,12 +3,13 @@ import type {ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,RefreshCw,Settings2,ShieldCheck,Truck,Users,X} from 'lucide-react';
 import {buildReportWorkbook} from './reportExport';
+import {groupSalidaJourneys} from './salidaJourney';
 import {supabase,configured} from './supabase';
 import {APP_VERSION_CHECK_INTERVAL_MS,APP_VERSION_RETRY_INTERVAL_MS,fetchLatestAppBuild,isAppBuildOutdated} from './appVersion';
 import {ACCESS_POLL_INTERVAL,abortableRequest,accessCooldown,canStartAccessCheck,isAccessPoolTimeout} from './accessPolling';
 import type {Catalog,Department,Kind,Profile,Report,Role,Status} from './types';
 import {labels,roles} from './types';
-import {blank,conflict,day,duration,formatDuration,hhmm,salidaDisplacements} from './utils';
+import {blank,conflict,day,duration,emptyDisplacement,formatDuration,hhmm,salidaDisplacements} from './utils';
 import UserAdministration from './UserAdministration';
 import DepartmentAdministration from './DepartmentAdministration';
 import PersonnelAdministration from './PersonnelAdministration';
@@ -224,7 +225,29 @@ export default function App(){
  const sectionOptions=useMemo(()=>{const departmentIds=new Set(departmentOptions.map(d=>d.id));const unique=new Map<string,string>();profiles.forEach(person=>{if(person.section_id&&person.section_name&&departmentIds.has(person.department_id||'')&&(!isJefe||!profile?.section_id||person.section_id===profile.section_id)&&(!departmentFilter||person.department_id===departmentFilter))unique.set(person.section_id,person.section_name)});return [...unique].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,'es'))},[profiles,departmentOptions,departmentFilter,isJefe,profile?.section_id]);
  useEffect(()=>{if(departmentFilter&&!departmentOptions.some(d=>d.id===departmentFilter))setDepartmentFilter('')},[departmentFilter,departmentOptions]);
  useEffect(()=>{if(sectionFilter&&!sectionOptions.some(section=>section.id===sectionFilter))setSectionFilter('')},[sectionFilter,sectionOptions]);
- const visible=useMemo(()=>{const filtered=allowed.filter(r=>(view!=='inicio'||!supervisorFilter||r.owner_id===supervisorFilter)&&(!departmentFilter||r.department_id===departmentFilter)&&(!sectionFilter||profiles.find(person=>person.id===r.owner_id)?.section_id===sectionFilter)&&(scope==='todo'||(scope==='dia'?(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date)===date:(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date).startsWith(date.slice(0,7))))&&((view==='inicio'||view==='reportes'||view==='catalogos'||view==='personas')||r.kind===view)&&(!query||[r.task_detail,r.sst,r.unit_name,r.service_name,profiles.find(x=>x.id===r.owner_id)?.full_name].join(' ').toLowerCase().includes(query.toLowerCase())));if(view==='tareo')return groupTareoJourneys(filtered);if(view==='inicio'||view==='reportes')return [...groupTareoJourneys(filtered.filter(r=>r.kind==='tareo')),...filtered.filter(r=>r.kind!=='tareo')].sort((a,b)=>b.created_at.localeCompare(a.created_at));return filtered},[allowed,date,scope,view,query,profiles,departmentFilter,sectionFilter,supervisorFilter]);
+ const visible=useMemo(()=>{
+  const filtered=allowed.filter(r=>
+   (view!=='inicio'||!supervisorFilter||r.owner_id===supervisorFilter)&&
+   (!departmentFilter||r.department_id===departmentFilter)&&
+   (!sectionFilter||profiles.find(person=>person.id===r.owner_id)?.section_id===sectionFilter)&&
+   (scope==='todo'||(scope==='dia'?(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date)===date:(r.kind==='tareo'?r.jornada_date||r.work_date:r.work_date).startsWith(date.slice(0,7))))&&
+   ((view==='inicio'||view==='reportes'||view==='catalogos'||view==='personas')||r.kind===view)
+  );
+  const matchesRecord=(r:Report)=>!query||[r.task_detail,r.sst,r.unit_name,r.service_name,profiles.find(x=>x.id===r.owner_id)?.full_name].join(' ').toLowerCase().includes(query.toLowerCase());
+  const matchesSalida=(r:Report)=>!query||[
+   r.task_detail,r.sst,r.unit_name,r.service_name,profiles.find(x=>x.id===r.owner_id)?.full_name,
+   ...(r.displacements||[]).flatMap(item=>[item.activity,item.sst,item.contractor,item.foreman,item.comments,item.incidents,item.status_reason])
+  ].join(' ').toLowerCase().includes(query.toLowerCase());
+  if(view==='tareo')return groupTareoJourneys(filtered.filter(matchesRecord));
+  if(view==='salida')return groupSalidaJourneys(filtered).filter(matchesSalida);
+  if(view==='inicio'||view==='reportes'){
+   const tareo=groupTareoJourneys(filtered.filter(r=>r.kind==='tareo'&&matchesRecord(r)));
+   const salidas=groupSalidaJourneys(filtered.filter(r=>r.kind==='salida')).filter(matchesSalida);
+   const other=filtered.filter(r=>r.kind!=='tareo'&&r.kind!=='salida'&&matchesRecord(r));
+   return [...tareo,...salidas,...other].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  }
+  return filtered.filter(matchesRecord);
+ },[allowed,date,scope,view,query,profiles,departmentFilter,sectionFilter,supervisorFilter]);
  const showTracking=view==='inicio'&&(isAdmin||isJefe||isAssistant);
  const trackingPeople=useMemo(()=>profiles.filter(person=>person.role==='supervisor'&&person.active&&approvalStatus(person)==='approved'&&(isAdmin||Boolean(profile?.department_id&&person.department_id===profile.department_id))&&(!isJefe||!profile?.section_id||person.section_id===profile.section_id)&&(!departmentFilter||person.department_id===departmentFilter)&&(!sectionFilter||person.section_id===sectionFilter)),[profiles,isAdmin,isJefe,profile?.department_id,profile?.section_id,departmentFilter,sectionFilter]);
  useEffect(()=>{if(supervisorFilter&&!trackingPeople.some(person=>person.id===supervisorFilter))setSupervisorFilter('')},[supervisorFilter,trackingPeople]);
