@@ -94,8 +94,8 @@ async function setup(role='admin',status='approved',development=false,authentica
     if(name==='admin_save_user_personnel_atomic'){
      personnelRpcCalls.push({name,args});
      const target=people.find(p=>p.id===args.p_auth_user_id);
-     if(target&&options.stalePersonnelSave&&!options.stalePersonnelSaveUsed){options.stalePersonnelSaveUsed=true;target.revision++;return Promise.resolve({data:null,error:{code:'40001',message:'El usuario cambió durante la revisión'}})}
-     if(!target||target.revision!==args.p_expected_profile_revision)return Promise.resolve({data:null,error:{code:'40001',message:'El usuario cambió durante la revisión'}});
+     if(target&&options.stalePersonnelSave&&!options.stalePersonnelSaveUsed){options.stalePersonnelSaveUsed=true;target.revision++;return Promise.resolve({data:{status:'conflict',message:'El usuario cambió durante la revisión; actualiza la lista'},error:null})}
+     if(!target||target.revision!==args.p_expected_profile_revision)return Promise.resolve({data:{status:'conflict',message:'El usuario cambió durante la revisión; actualiza la lista'},error:null});
      const selected=args.p_personnel_id?personnelRoster.find(p=>p.id===args.p_personnel_id):personnelRoster.find(p=>p.auth_user_id===target.id);
      if(selected&&selected.auth_user_id&&selected.auth_user_id!==target.id)return Promise.resolve({data:null,error:{code:'23505',message:'La ficha ya está vinculada'}});
      if(selected&&args.p_expected_personnel_revision!==selected.revision)return Promise.resolve({data:null,error:{code:'40001',message:'La ficha cambió durante la revisión'}});
