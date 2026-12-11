@@ -243,7 +243,7 @@ test('Salidas guarda y recupera actividad escrita sin catálogo',async()=>{
 
 test('Salidas V9 persiste estado, horarios y comentarios independientes por desplazamiento',async()=>{
  const salida={...draft(other,B),kind:'salida',status:'enviado',contractor:'Contratista A',sst:'SST-001',task_detail:'',journey_comment:'Observación general del reporte',displacements:[
-  {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'Incidencia del primer frente',contractor:'Contratista A',foreman:'Capataz A',activity:'Instalación',activity_catalog_id:'activity-1',activity_department_id:B,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false},
+  {scheduled_time:'07:30',start_time:'07:35',end_time:'08:10',incidents:'',comments:'Incidencia del primer frente',contractor:'Contratista A',foreman:'Capataz A',activity:'Instalación',source_record_id:'temporary-source-id',activity_catalog_id:'activity-1',activity_department_id:B,sst:'SST-001',status:'REALIZADA',start_next_day:false,arrival_next_day:false},
   {scheduled_time:'09:00',start_time:'',end_time:'',incidents:'',comments:'',contractor:'Contratista B',foreman:'Capataz B',activity:'Inspección',activity_catalog_id:'activity-2',activity_department_id:B,sst:'',status:'CANCELADA',status_reason:'Sin acceso al frente',start_next_day:false,arrival_next_day:false}
  ]};
  const activityCatalog=[{id:'activity-1',kind:'actividad',name:'Instalación',department_id:B,active:true},{id:'activity-2',kind:'servicio',name:'Inspección',department_id:B,active:true}];
@@ -251,6 +251,7 @@ test('Salidas V9 persiste estado, horarios y comentarios independientes por desp
  assert.equal(saved.comments,'Observación general del reporte');
  assert.equal(saved.displacements[0].status,'REALIZADA');
  assert.equal(saved.displacements[0].comments,'Incidencia del primer frente');
+ assert.equal(saved.displacements[0].source_record_id,undefined,'El identificador temporal de origen no se persiste en Supabase.');
  assert.equal(saved.displacements[1].status,'CANCELADA');
  assert.equal(saved.displacements[1].status_reason,'Sin acceso al frente');
  assert.equal(saved.displacements[1].contractor,'Contratista B');
