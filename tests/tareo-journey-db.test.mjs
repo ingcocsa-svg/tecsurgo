@@ -66,7 +66,7 @@ beforeEach(async()=>{
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261204235900_organizational_sections_registration.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261208180000_assistant_operational_read_only.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../supabase/migrations/20261210155426_section_head_read_scope.sql',import.meta.url),'utf8'));
- await db.exec(await fs.readFile(new URL('../supabase/migrations/20261210184500_allow_section_heads_review_historical_reports.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261210191936_allow_section_heads_review_historical_reports.sql',import.meta.url),'utf8'));
  const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
  const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
  await owner(db,'update public.personnel_directory set section_id=$1 where auth_user_id=$2',[sectionA,chief]);
