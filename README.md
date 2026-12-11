@@ -92,9 +92,12 @@ Supabase sigue siendo la fuente oficial. El Worker de respaldo parcial está des
 
 ## 8. Consolidado y Excel
 
-- Consultar **Reportes** → elegir Día, Mes o Todo → **Exportar Excel**.
-- Se genera un libro `.xlsx` con cuatro hojas: `TAREO_DIARIO`, `SALIDA_CUADRILLAS`, `ACOMPANAMIENTO`, `CONSOLIDADO`.
-- El backend RLS determina qué puede exportar cada persona.
+- Consultar **Reportes** → **Exportar Excel** → seleccionar módulos, día, mes, rango personalizado o todo el historial.
+- Aplicar filtros por departamento, sección, supervisor y estado de revisión.
+- El libro `.xlsx` incluye `LEEME`, `RESUMEN`, una hoja de detalle por módulo y `REGISTROS COMPLETOS`.
+- Tareo se exporta por actividad/parámetro; Salidas, por desplazamiento; Acompañamiento, por intervalo.
+- La hoja de datos completos conserva los campos originales y serializa estructuras como cuadrillas, desplazamientos e intervalos para trazabilidad.
+- El backend RLS determina qué puede exportar cada persona. No se modifican registros durante la exportación.
 - No es necesario leer manualmente varios archivos de Drive.
 - La exportación por cliente pagina hasta 100.000 filas; para mucho más volumen conviene crear exportación asíncrona por lotes desde backend.
 
