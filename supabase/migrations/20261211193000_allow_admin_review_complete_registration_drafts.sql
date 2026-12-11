@@ -36,7 +36,7 @@ $old$;
      and nullif(btrim(coalesce(existing.paternal_surname,'')),'') is not null
      and existing.dni is not null and existing.dni ~ '^[0-9]{8}$'
      and nullif(btrim(coalesce(existing.job_title,'')),'') is not null
-     and existing.requested_role in ('supervisor','jefe')
+     and existing.requested_role is not null and existing.requested_role in ('supervisor','jefe')
      and existing.requested_department_id is not null
      and exists(select 1 from public.departments d
        where d.id=existing.requested_department_id and d.active)
@@ -100,7 +100,7 @@ $old$;
      or nullif(btrim(coalesce(declaration.paternal_surname,'')),'') is null
      or declaration.dni is null or declaration.dni !~ '^[0-9]{8}$'
      or nullif(btrim(coalesce(declaration.job_title,'')),'') is null
-     or declaration.requested_role not in ('supervisor','jefe')
+     or coalesce(declaration.requested_role,'') not in ('supervisor','jefe')
      or declaration.requested_department_id is null
      or not exists(select 1 from public.departments d
        where d.id=declaration.requested_department_id and d.active)
