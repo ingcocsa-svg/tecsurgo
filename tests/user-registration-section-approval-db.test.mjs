@@ -71,7 +71,7 @@ test('admin can approve a complete registration draft without a worker submit ac
   const section=(await reviewOwner(db,'insert into public.organizational_sections(department_id,name) values($1,$2) returning id',[department,'REDES'])).rows[0].id;
   await db.exec(await read('20261207170000_harden_legacy_section_assignment.sql'));
   await db.exec(await read('20261207180000_allow_registration_section_audit_action.sql'));
-  await db.exec(await read('20261211193000_allow_admin_review_complete_registration_drafts.sql'));
+  await db.exec(await read('20261211195213_allow_admin_review_complete_registration_drafts.sql'));
 
   const incomplete={
    given_names:'JULIO CESAR MARTIN',paternal_surname:'TAPIA',maternal_surname:'RAMIREZ',dni:'',
