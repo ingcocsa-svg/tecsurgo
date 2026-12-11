@@ -97,6 +97,11 @@ test('admin can approve a complete registration draft without a worker submit ac
   declaration=(await reviewOwner(db,'select revision,status,submitted_at from public.user_registration_requests where auth_user_id=$1',[worker])).rows[0];
   assert.equal(declaration.status,'draft');
   assert.equal(declaration.submitted_at,null);
+  await assert.rejects(reviewUser(db,admin,
+   'select public.admin_approve_registration_atomic($1,$2,$3,null,null,$4::jsonb,$5,$6,true)',
+   [worker,profile.revision,declaration.revision,JSON.stringify(personnel),'72914422','']),
+   {code:'22023'});
+  assert.equal((await reviewOwner(db,'select status from public.user_registration_requests where auth_user_id=$1',[worker])).rows[0].status,'draft');
 
   const result=(await reviewUser(db,admin,
    'select public.admin_approve_registration_atomic($1,$2,$3,null,null,$4::jsonb,$5,$6,true) as result',
