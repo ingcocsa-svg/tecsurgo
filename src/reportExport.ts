@@ -228,7 +228,7 @@ function infoRows(metadata:ReportExportMetadata,records:Report[],selectedModules
 function summaryRows(records:Report[],tareoCount:number,salidaCount:number,acompCount:number):ExportRow[]{
  const kinds:Kind[]=['tareo','salida','acompanamiento'];
  const names:Record<Kind,string>={tareo:'Tareo',salida:'Salidas',acompanamiento:'Acompañamiento'};
- const rows:ExportRow[]=[['MÓDULO','REGISTROS','FILAS DE DETALLE','BORRADORES','ENVIADOS','OBSERVADOS','APROBADOS']];
+ const rows:ExportRow[]=[];
  for(const kind of kinds){
   const moduleRecords=records.filter(record=>record.kind===kind);
   rows.push([
