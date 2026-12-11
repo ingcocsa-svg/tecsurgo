@@ -22,7 +22,7 @@ async function setup(role='admin',status='approved',development=false,authentica
   const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[];let departments=options.emptyDepartments?[]:structuredClone(options.departments||[{...department}]),sections=structuredClone(options.sections||[section]),departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
  let registrationRequests=structuredClone(options.registrationRequests||(options.personnelFeature&&role==='admin'?[{auth_user_id:id(2),given_names:'MARÍA',paternal_surname:'QUISPE',maternal_surname:null,dni:null,requested_department_id:department.id,requested_section_id:section.id,job_title:'Supervisora',claimed_code:'SUP-TEST',requested_role:'supervisor',comments:'Expediente sintético',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:0,submitted_at:'2026-11-15T12:00:00Z'}]:[]));
  if(options.legacy){delete current.approval_status;delete current.revision;delete current.approved_at;delete current.approved_by;}
- let people=[current,createProfile(2,'supervisor','pending'),createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected'),...(options.extraProfiles||[])];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
+ let people=[current,{...createProfile(2,'supervisor','pending'),...(options.pendingProfile||{})},createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected'),...(options.extraProfiles||[])];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
  const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));vc.on('error',(...e)=>errors.push(e.join(' ')));
  const dom=new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',{url:'http://127.0.0.1:4173/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc});
  const w=dom.window;let clock=Date.now();w.Date.now=()=>clock;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.Blob=Blob;w.confirm=()=>true;
@@ -65,8 +65,9 @@ async function setup(role='admin',status='approved',development=false,authentica
      const registration=registrationRequests.find(r=>r.auth_user_id===args.p_user);
      const previousPerson=personnelRoster.find(p=>p.id===args.p_personnel_id);
      const reserved=personnelRequests.find(r=>r.auth_user_id===args.p_user&&r.status==='pending');
+     const completeDraft=Boolean(registration&&registration.status==='draft'&&registration.given_names?.trim()&&registration.paternal_surname?.trim()&&/^\d{8}$/.test(registration.dni||'')&&registration.job_title?.trim()&&registration.requested_department_id&&registration.requested_section_id&&['supervisor','jefe'].includes(registration.requested_role));
      if(!target||target.approval_status!=='pending'||target.revision!==args.p_expected_profile_revision||
-        !registration||registration.status!=='submitted'||registration.revision!==args.p_expected_registration_revision||
+        !registration||!(registration.status==='submitted'||completeDraft)||registration.revision!==args.p_expected_registration_revision||
         !args.p_identity_confirmed||args.p_dni&&!/^\d{8}$/.test(args.p_dni)||
         args.p_personnel_id&&( !previousPerson||previousPerson.revision!==args.p_expected_personnel_revision||previousPerson.link_status==='linked')||
         reserved?.candidate_personnel_id&&reserved.candidate_personnel_id!==args.p_personnel_id
@@ -83,7 +84,7 @@ async function setup(role='admin',status='approved',development=false,authentica
      Object.assign(target,{full_name:[official.given_names,official.paternal_surname,official.maternal_surname].filter(Boolean).join(' '),
        dni:args.p_dni,role:official.authorized_role,department_id:official.department_id,active:true,
        approval_status:'approved',approved_at:'2026-11-15T15:00:00Z',approved_by:current.id,revision:target.revision+1});
-     registration.verified_by=current.id;registration.status='submitted';registration.revision++;
+     registration.verified_by=current.id;registration.status='submitted';registration.submitted_at=registration.submitted_at||'2026-11-15T15:00:00Z';registration.revision++;
      if(reserved){reserved.status='approved';reserved.candidate_personnel_id=savedPerson.id}
      events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,
        target_name:target.full_name,target_email:target.email,action:'approve',changed_at:'2026-11-15T15:00:00Z',reason:args.p_reason,
@@ -477,6 +478,41 @@ test('aprobar pide confirmación, usa RPC y muestra aprobación e historial',asy
   assert.ok(ui.body().includes('Usuario sintético 1'));assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+test('un administrador puede revisar y aprobar un borrador completo y ve el DNI declarado',async()=>{
+ const registration={auth_user_id:id(2),given_names:'JULIO CESAR MARTIN',paternal_surname:'TAPIA',maternal_surname:'RAMIREZ',dni:'72914422',
+  requested_department_id:department.id,requested_section_id:section.id,job_title:'Supervisor',claimed_code:null,requested_role:'supervisor',
+  comments:null,status:'draft',observation:null,observed_by:null,observed_at:null,verified_by:null,verified_at:null,verification_reason:null,
+  revision:2,created_at:'2026-12-11T17:28:11Z',updated_at:'2026-12-11T17:29:10Z',submitted_at:'2026-12-11T17:28:41Z'};
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,registrationRequests:[registration],
+  pendingProfile:{full_name:'Martin Tapia Ramirez',email:'mtapia94@gmail.com',dni:null,department_id:null}});
+ try{
+  await ui.openAdmin();
+  const row=[...ui.w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes('mtapia94@gmail.com'));
+  assert.ok(row);assert.ok(row.textContent.includes('72914422'));assert.ok(row.textContent.includes('MANTENIMIENTO')||row.textContent.includes('Sin asignar')===false);
+  await ui.review('mtapia94@gmail.com');
+  await until(()=>ui.body().includes('Código oficial'));
+  assert.ok(ui.body().includes('DNI: 72914422 · Pendiente'));
+  assert.ok(ui.body().includes('El formulario contiene los datos obligatorios'));
+  await until(()=>ui.w.document.querySelector('[aria-label="Sección oficial"]')?.options.length===2);
+  await ui.fill('Código oficial','SUP-777');
+  await ui.click('Siguiente');
+  const identity=ui.w.document.querySelector('input[type="checkbox"]');
+  assert.ok(identity);identity.click();await pause();
+  await ui.click('Siguiente');
+  assert.ok(ui.body().includes('Paso 3: guardar y aprobar'));
+  await ui.click('Guardar y aprobar');
+  await until(()=>ui.body().includes('Aprobación registrada'));
+  const call=ui.personnelRpcCalls.find(x=>x.name==='admin_approve_registration_atomic');
+  assert.ok(call);assert.equal(call.args.p_user,id(2));assert.equal(call.args.p_dni,'72914422');
+  assert.equal(call.args.p_personnel_data.personnel_code,'SUP-777');
+  assert.equal(call.args.p_identity_confirmed,true);
+  assert.equal(registration.status,'submitted');assert.equal(registration.verified_by,id(1));
+  const approved=ui.getPersonnelRoster().find(p=>p.auth_user_id===id(2));
+  assert.ok(approved);assert.equal(approved.link_status,'linked');assert.equal(approved.personnel_code,'SUP-777');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
 test('Revisar usuario permite corregir y recuperar una cuenta rechazada sin salir de la ventana',async()=>{
  const ui=await setup('admin','approved',false,true,{personnelFeature:true});try{
   await ui.openAdmin();await ui.click('Rechazado 1');await ui.review('usuario5@example.invalid');
