@@ -478,14 +478,27 @@ export default function App(){
    originalJourneyActivities.current=grouped.map(row=>({...row}));
    editorBaseline.current=operationalFormSnapshot(nextEditor,grouped,[],initialComment);
    setJourneyActivities(grouped);setEditor(nextEditor);
+  }else if(r.kind==='salida'){
+   const ids=r.salida_record_ids?.length?r.salida_record_ids:(r.id?[r.id]:[]);
+   const sources=sourceRecords.filter(row=>row.kind==='salida'&&ids.includes(row.id));
+   const grouped=sources.length?groupSalidaJourneys(sources)[0]:r;
+   const items=(grouped.displacements?.length?grouped.displacements:salidaDisplacements(r)).map(item=>{
+    const match=item.activity?.trim()?catalog.find(option=>option.active&&['actividad','servicio'].includes(option.kind)&&(!option.department_id||option.department_id===(grouped.department_id||r.department_id))&&normalizeCatalogName(option.name)===normalizeCatalogName(item.activity||'')):undefined;
+    return {...item,source_record_id:item.source_record_id||sources[0]?.id,activity_catalog_id:item.activity_catalog_id??match?.id??null,activity_department_id:item.activity_department_id??match?.department_id??null};
+   });
+   const nextEditor={...grouped,id:sources[0]?.id||r.id,salida_record_ids:grouped.salida_record_ids||ids,displacements:items,journey_comment:grouped.journey_comment||'',comments:grouped.journey_comment||null};
+   const groupComment=grouped.review_comment||'';
+   setReviewComment(groupComment);
+   editorBaseline.current=operationalFormSnapshot(nextEditor,[],[],groupComment);
+   setJourneyActivities([]);setEditor(nextEditor);
   }else{
    originalJourneyActivities.current=[];
-   const nextEditor=r.kind==='salida'?{...r,displacements:salidaDisplacements(r).map(item=>{const match=item.activity?.trim()?catalog.find(option=>option.active&&['actividad','servicio'].includes(option.kind)&&(!option.department_id||option.department_id===r.department_id)&&normalizeCatalogName(option.name)===normalizeCatalogName(item.activity||'')):undefined;return {...item,activity_catalog_id:item.activity_catalog_id??match?.id??null,activity_department_id:item.activity_department_id??match?.department_id??null}}),journey_comment:Array.isArray(r.displacements)&&r.displacements.some(item=>Object.prototype.hasOwnProperty.call(item,'comments'))?r.comments||'':'',comments:Array.isArray(r.displacements)&&r.displacements.some(item=>Object.prototype.hasOwnProperty.call(item,'comments'))?r.comments||null:null}:{...r};
-   editorBaseline.current=operationalFormSnapshot(nextEditor,[],[],initialComment);
-   setJourneyActivities([]);setEditor(nextEditor);
+   editorBaseline.current=operationalFormSnapshot(r,[],[],initialComment);
+   setJourneyActivities([]);setEditor({...r});
   }
   setError('');
  }
+
  async function newEditor(kind:Kind){
   if(!profile||isAssistant)return;
   const recordDate=date;
