@@ -12,7 +12,7 @@ const displacementDuration=(item:Displacement)=>{
  return elapsed>=0?elapsed:null;
 };
 const persistedDisplacements=(record:Partial<Report>):Displacement[]=>{
- if(Array.isArray(record.displacements)&&record.displacements.length)return record.displacements.map(item=>({...item,scheduled_time:item.scheduled_time||'',start_time:item.start_time||'',end_time:item.end_time||'',incidents:item.incidents??item.comments??''}));
+ if(Array.isArray(record.displacements)&&record.displacements.length)return record.displacements.map(({source_record_id,...item})=>({...item,scheduled_time:item.scheduled_time||'',start_time:item.start_time||'',end_time:item.end_time||'',incidents:item.incidents??item.comments??''}));
  if(record.start_time||record.end_time||record.comments||record.contractor||record.sst||record.task_detail)return [{scheduled_time:'',start_time:record.start_time||'',end_time:record.end_time||'',incidents:record.comments||'',comments:record.comments||'',contractor:record.contractor||'',foreman:record.foreman||'',activity:record.task_detail||'',sst:record.sst||'',status:'REALIZADA'}];
  return [{scheduled_time:'',start_time:'',end_time:'',incidents:''}];
 };
