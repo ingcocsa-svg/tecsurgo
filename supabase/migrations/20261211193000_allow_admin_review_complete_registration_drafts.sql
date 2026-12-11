@@ -37,6 +37,7 @@ $old$;
      and existing.dni is not null and existing.dni ~ '^[0-9]{8}$'
      and nullif(btrim(coalesce(existing.job_title,'')),'') is not null
      and existing.requested_role is not null and existing.requested_role in ('supervisor','jefe')
+     and length(btrim(coalesce(p_reason,'')))>=10
      and existing.requested_department_id is not null
      and exists(select 1 from public.departments d
        where d.id=existing.requested_department_id and d.active)
@@ -110,6 +111,11 @@ $old$;
         and s.department_id=declaration.requested_department_id and s.active)
   ) then
     raise exception 'La solicitud está incompleta; debe incluir nombres, DNI, cargo, departamento y sección válidos antes de aprobar'
+      using errcode='22023';
+  end if;
+
+  if declaration.status='draft' and length(btrim(coalesce(p_reason,'')))<10 then
+    raise exception 'Documenta la revisión administrativa del borrador con al menos 10 caracteres'
       using errcode='22023';
   end if;
 $new$;
