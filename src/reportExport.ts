@@ -1,7 +1,8 @@
 import ExcelJS from 'exceljs';
 import type {AccompanimentInterval,Department,Profile,Report} from './types';
-import {formatDuration,hhmm,salidaDisplacements} from './utils';
+import {formatDuration,hhmm} from './utils';
 import {tareoReferenceInfo} from './tareoExecution';
+import {meaningfulSalidaDisplacements} from './salidaJourney';
 
 type Column={header:string;width:number};
 type ExportRow=Array<string|number>;
@@ -99,7 +100,7 @@ function tareoRows(records:Report[],users:Profile[],deps:Department[]):ExportRow
 function salidaRows(records:Report[],users:Profile[],deps:Department[]):ExportRow[]{
  return records.filter(record=>record.kind==='salida').flatMap(record=>{
   const profile=profileFor(record,users),department=departmentFor(record,deps);
-  return salidaDisplacements(record).map(item=>{
+  return meaningfulSalidaDisplacements(record).map(item=>{
    const statusNote=item.status&&item.status!=='REALIZADA'
     ?'Estado: '+item.status+(item.status_reason?.trim()?' · '+item.status_reason.trim():''):'';
    return [
