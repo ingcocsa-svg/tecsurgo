@@ -42,7 +42,7 @@ export function groupSalidaJourneys(records:Report[]):Report[]{
   const ends=items.map(item=>({time:item.end_time,minute:(minute(item.end_time)??-Infinity)+(item.arrival_next_day?1440:0)})).filter(item=>item.time).sort((a,b)=>a.minute-b.minute);
   const latestCreated=Math.max(...sourceRows.map(created));
   const latestUpdated=Math.max(...sourceRows.map(updated));
-  const journeyComment=[...new Set(sourceRows.flatMap(row=>[row.journey_comment,row.comments]).map(value=>String(value||'').trim()).filter(Boolean))].join('\\n')||null;
+  const journeyComment=[...new Set(sourceRows.flatMap(row=>[row.journey_comment,row.comments]).map(value=>String(value||'').trim()).filter(Boolean))].join('\n')||null;
   const count=items.length;
   const activityNames=unique(items.map(item=>item.activity));
   const activitySummary=activityNames.length>2?activityNames.slice(0,2).join(' · ')+' +'+(activityNames.length-2)+' más':activityNames.join(' · ');
