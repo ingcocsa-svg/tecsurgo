@@ -28,6 +28,10 @@ const value=(sheet,row,header)=>{
  assert.ok(column>0,'No existe la columna '+header);
  return sheet.getRow(row).getCell(column).value;
 };
+const infoValue=(sheet,key)=>{
+ for(let row=2;row<=sheet.rowCount;row++)if(sheet.getRow(row).getCell(1).value===key)return sheet.getRow(row).getCell(2).value;
+ return undefined;
+};
 
 test('crea resumen, hojas de detalle por módulo y hoja de registros completos',async()=>{
  const workbook=await api.buildReportWorkbook([],users,departments);
@@ -37,7 +41,7 @@ test('crea resumen, hojas de detalle por módulo y hoja de registros completos',
  assert.deepEqual(workbook.getWorksheet('TAREO - ACTIVIDADES').getRow(1).values.slice(1),[...api.TAREO_HEADERS]);
  assert.deepEqual(workbook.getWorksheet('SALIDA - DESPLAZAMIENTOS').getRow(1).values.slice(1),[...api.SALIDA_HEADERS]);
  assert.deepEqual(workbook.getWorksheet('ACOMP - INTERVALOS').getRow(1).values.slice(1),[...api.ACOMPANAMIENTO_HEADERS]);
- assert.equal(value(workbook.getWorksheet('LEEME'),3,'FECHA DE GENERACIÓN')!==undefined,true);
+ assert.equal(infoValue(workbook.getWorksheet('LEEME'),'FECHA DE GENERACIÓN')!==undefined,true);
  assert.equal(value(workbook.getWorksheet('RESUMEN'),1,'TIPO'),'TIPO');
  assert.equal(value(workbook.getWorksheet('RESUMEN'),2,'MÓDULO / DEPARTAMENTO / SUPERVISOR'),'Tareo');
 });
@@ -67,7 +71,7 @@ test('exporta todos los campos de Tareo por actividad y conserva fechas, estados
  assert.equal(value(sheet,2,'OBSERVACIÓN DEL REVISOR'),'Revisado por jefe');
  assert.equal(value(sheet,2,'VERSIÓN DE EJECUCIÓN'),2);
  assert.equal(value(sheet,2,'REVISIÓN DEL REGISTRO'),4);
- assert.equal(value(workbook.getWorksheet('LEEME'),4,'PERIODO'),'Diciembre 2026');
+ assert.equal(infoValue(workbook.getWorksheet('LEEME'),'PERIODO'),'Diciembre 2026');
 });
 
 test('exporta cada desplazamiento de Salidas con estado, horarios, demoras, reprogramación e incidencias',async()=>{
