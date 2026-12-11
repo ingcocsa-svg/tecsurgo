@@ -57,7 +57,8 @@ export default function ReportExportCenter({open,busy,error,departments,profiles
   (!departmentId||person.department_id===departmentId)&&(!sectionId||person.section_id===sectionId)
  ),[supervisors,departmentId,sectionId]);
  const invalidRange=period==='rango'&&(!from||!to||from>to);
- const canSubmit=modules.length>0&&!invalidRange&&!busy;
+ const invalidPeriod=(period==='dia'&&!date)||(period==='mes'&&!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month));
+ const canSubmit=modules.length>0&&!invalidRange&&!invalidPeriod&&!busy;
 
  if(!open)return null;
  const toggleModule=(kind:Kind,checked:boolean)=>setModules(previous=>checked?[...previous,kind]:previous.filter(item=>item!==kind));
@@ -107,6 +108,7 @@ export default function ReportExportCenter({open,busy,error,departments,profiles
       </select></label>
      </div>
      {invalidRange&&<p className="report-export-error">Indica las dos fechas y verifica que «Desde» no sea posterior a «Hasta».</p>}
+     {invalidPeriod&&<p className="report-export-error">Selecciona una fecha o un mes válido para continuar.</p>}
     </section>
 
     <section className="report-export-integrity">
