@@ -278,9 +278,14 @@ export default function PendingPersonnelReview({user,departments,registration,on
    {step<3?<button type="button" className="btn primary" disabled={saving||loading} onClick={advance}>Siguiente</button>
     :<button type="button" className="btn primary" disabled={saving||loading||Boolean(dniOwner)} onClick={()=>void approve()}>{dniOwner?'Usa la transferencia de ficha':'Guardar y aprobar'}</button>}
   </div>
-  <details className="approval-other-actions"><summary>Otras decisiones</summary><p>Para pedir una corrección o rechazar, escribe el motivo (mínimo 10 caracteres).</p>
-   <label className="field"><span>Motivo</span><textarea aria-label="Motivo de observación o rechazo" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} disabled={saving}/></label>
-   <div className="user-review-actions"><button type="button" className="btn light" disabled={saving||loading} onClick={()=>void otherAction('observe')}>Solicitar corrección</button><button type="button" className="btn danger" disabled={saving||loading} onClick={()=>void otherAction('reject')}>Rechazar solicitud</button></div>
+  <details className="approval-other-actions" open><summary>Otras decisiones: solicitar corrección o cerrar solicitud</summary>
+   <p>Si la persona ya tiene una cuenta activa, rechaza esta solicitud como duplicada. Esto cierra únicamente la solicitud pendiente: no elimina la cuenta original, sus permisos ni sus registros. La decisión y el motivo quedan en el historial. Para continuar, escribe un motivo de al menos 10 caracteres.</p>
+   <label className="field"><span>Motivo de la decisión</span><textarea aria-label="Motivo de observación o rechazo" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} disabled={saving} placeholder="Ej.: Solicitud duplicada: la persona ya tiene una cuenta activa. Se conserva la cuenta original y sus registros."/></label>
+   <div className="user-review-actions">
+    <button type="button" className="btn light" disabled={saving||loading} onClick={()=>void otherAction('observe')}>Solicitar corrección</button>
+    <button type="button" className="btn light" disabled={saving||loading} onClick={()=>setReason('Solicitud duplicada: la persona ya tiene una cuenta activa. Se conserva la cuenta original y sus registros.')}>Usar motivo de duplicidad</button>
+    <button type="button" className="btn danger" disabled={saving||loading} onClick={()=>void otherAction('reject')}>Rechazar solicitud</button>
+   </div>
   </details>
  </section>;
 }
