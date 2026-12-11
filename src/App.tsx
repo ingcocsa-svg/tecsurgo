@@ -525,6 +525,30 @@ export default function App(){
     return;
    }
   }
+  if(kind==='salida'){
+   let ownerRows:Report[];
+   try{
+    if(demoMode)ownerRows=records.filter(row=>row.kind==='salida'&&row.owner_id===profile.id&&row.work_date===recordDate);
+    else{
+     if(!supabase)throw new Error('Supabase no está configurado.');
+     setBusy(true);
+     const {data,error:readError}=await supabase.from('work_records').select('*').eq('owner_id',profile.id).eq('kind','salida').eq('work_date',recordDate).order('created_at',{ascending:true});
+     if(readError)throw readError;
+     ownerRows=(data||[]) as Report[];
+    }
+   }catch(e){setError(e instanceof Error?e.message:'No se pudo comprobar la Salida de esta fecha.');return}
+   finally{if(!demoMode)setBusy(false)}
+   if(ownerRows.length){
+    setRecords(previous=>[...ownerRows,...previous.filter(row=>!ownerRows.some(item=>item.id===row.id))]);
+    const existing=groupSalidaJourneys(ownerRows);
+    if(existing.length){
+     openEditor(existing[0],ownerRows);
+     setNotice('Ya existe una Salida para esta jornada. Abrimos el reporte para que agregues o revises todos sus desplazamientos.');
+     setError('');
+     return;
+    }
+   }
+  }
   if(kind==='acompanamiento'){const existing=records.find(row=>row.kind==='acompanamiento'&&row.owner_id===profile.id&&row.work_date===recordDate);if(existing){openEditor(existing);setNotice('Ya existe un Acompañamiento para esta fecha. Abrimos el registro existente.');setError('');return;}}
   const e=blank(kind,recordDate,profile.id,profile.department_id);
   planningKeys.current.clear();setPlanningTasks([]);setExecutionConflict(null);setReviewComment('');originalJourneyActivities.current=[];
