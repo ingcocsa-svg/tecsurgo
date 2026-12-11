@@ -227,7 +227,7 @@ function infoRows(metadata:ReportExportMetadata,records:Report[],selectedModules
   ['NOTA 4','Los campos de día siguiente permiten interpretar jornadas y traslados que cruzan la medianoche.']
  ];
 }
-function summaryRows(records:Report[],users:Profile[],deps:Department[],tareoCount:number,salidaCount:number,acompCount:number):ExportRow[]{
+function summaryRows(records:Report[],users:Profile[],deps:Department[]):ExportRow[]{
  const kinds:Kind[]=['tareo','salida','acompanamiento'];
  const names:Record<Kind,string>={tareo:'Tareo',salida:'Salidas',acompanamiento:'Acompañamiento'};
  const detailCount=(items:Report[])=>items.reduce((sum,record)=>sum+(record.kind==='tareo'?1:record.kind==='salida'?meaningfulSalidaDisplacements(record).length:(record.accompaniment_data?.details?.length||1)),0);
@@ -284,7 +284,7 @@ export async function buildReportWorkbook(
   {header:'TIPO',width:20},{header:'MÓDULO / DEPARTAMENTO / SUPERVISOR',width:38},
   {header:'REGISTROS',width:16},{header:'FILAS DE DETALLE',width:20},
   {header:'BORRADORES',width:16},{header:'ENVIADOS',width:16},{header:'OBSERVADOS',width:16},{header:'APROBADOS',width:16}
- ],summaryRows(ordered,users,deps,tareo.length,salidas.length,acompanamiento.length));
+ ],summaryRows(ordered,users,deps));
  summary.getRow(1).height=34;
  if(selectedModules.includes('tareo'))addStyledWorksheet(workbook,'TAREO - ACTIVIDADES',TAREO_COLUMNS,tareo);
  if(selectedModules.includes('salida'))addStyledWorksheet(workbook,'SALIDA - DESPLAZAMIENTOS',SALIDA_COLUMNS,salidas);
