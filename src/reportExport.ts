@@ -219,32 +219,49 @@ function infoRows(metadata:ReportExportMetadata,records:Report[],selectedModules
   ['SUPERVISOR',metadata.supervisorLabel||'Todos los supervisores autorizados'],
   ['ESTADO',metadata.statusLabel||'Todos los estados'],
   ['REGISTROS EXPORTADOS',records.length],
+  ['SUPERVISORES INCLUIDOS',new Set(records.map(record=>record.owner_id)).size],
+  ['DEPARTAMENTOS INCLUIDOS',new Set(records.map(record=>record.department_id).filter(Boolean)).size],
   ['NOTA 1','Las hojas de detalle contienen una fila por actividad, desplazamiento o intervalo.'],
   ['NOTA 2','La hoja REGISTROS COMPLETOS conserva los campos originales de cada registro. Los objetos y listas se guardan como JSON.'],
   ['NOTA 3','La exportación respeta los permisos de lectura de la cuenta conectada en la plataforma.'],
   ['NOTA 4','Los campos de día siguiente permiten interpretar jornadas y traslados que cruzan la medianoche.']
  ];
 }
-function summaryRows(records:Report[],tareoCount:number,salidaCount:number,acompCount:number):ExportRow[]{
+function summaryRows(records:Report[],users:Profile[],deps:Department[],tareoCount:number,salidaCount:number,acompCount:number):ExportRow[]{
  const kinds:Kind[]=['tareo','salida','acompanamiento'];
  const names:Record<Kind,string>={tareo:'Tareo',salida:'Salidas',acompanamiento:'Acompañamiento'};
+ const detailCount=(items:Report[])=>items.reduce((sum,record)=>sum+(record.kind==='tareo'?1:record.kind==='salida'?meaningfulSalidaDisplacements(record).length:(record.accompaniment_data?.details?.length||1)),0);
+ const metrics=(items:Report[]):ExportCell[]=>[
+  items.length,detailCount(items),
+  items.filter(record=>record.status==='borrador').length,
+  items.filter(record=>record.status==='enviado').length,
+  items.filter(record=>record.status==='observado').length,
+  items.filter(record=>record.status==='aprobado').length
+ ];
  const rows:ExportRow[]=[];
  for(const kind of kinds){
   const moduleRecords=records.filter(record=>record.kind===kind);
-  rows.push([
-   names[kind],moduleRecords.length,
-   kind==='tareo'?tareoCount:kind==='salida'?salidaCount:acompCount,
-   moduleRecords.filter(record=>record.status==='borrador').length,
-   moduleRecords.filter(record=>record.status==='enviado').length,
-   moduleRecords.filter(record=>record.status==='observado').length,
-   moduleRecords.filter(record=>record.status==='aprobado').length
-  ]);
+  rows.push(['Módulo',names[kind],...metrics(moduleRecords)]);
  }
- rows.push(['TOTAL',records.length,tareoCount+salidaCount+acompCount,
-  records.filter(record=>record.status==='borrador').length,
-  records.filter(record=>record.status==='enviado').length,
-  records.filter(record=>record.status==='observado').length,
-  records.filter(record=>record.status==='aprobado').length]);
+ const departmentGroups=new Map<string,Report[]>();
+ for(const record of records){
+  const key=record.department_id||'';
+  departmentGroups.set(key,[...(departmentGroups.get(key)||[]),record]);
+ }
+ for(const [id,items] of [...departmentGroups].sort((a,b)=>{
+  const an=deps.find(item=>item.id===a[0])?.name||'Sin departamento';
+  const bn=deps.find(item=>item.id===b[0])?.name||'Sin departamento';
+  return an.localeCompare(bn,'es');
+ })){
+  rows.push(['Departamento',deps.find(item=>item.id===id)?.name||'Sin departamento',...metrics(items)]);
+ }
+ const supervisorGroups=new Map<string,Report[]>();
+ for(const record of records)supervisorGroups.set(record.owner_id,[...(supervisorGroups.get(record.owner_id)||[]),record]);
+ for(const [id,items] of [...supervisorGroups].sort((a,b)=>(profileFor(a[0] as unknown as Report,users)?.full_name||a[0]).localeCompare(profileFor(b[0] as unknown as Report,users)?.full_name||b[0],'es'))){
+  const person=users.find(item=>item.id===id);
+  rows.push(['Supervisor',person?.full_name||id,...metrics(items)]);
+ }
+ rows.push(['Total general','',...metrics(records)]);
  return rows;
 }
 
@@ -264,9 +281,10 @@ export async function buildReportWorkbook(
  const info=infoRows(metadata,ordered,selectedModules,generatedAt);
  addStyledWorksheet(workbook,'LEEME',[{header:'CAMPO',width:30},{header:'DETALLE',width:90}],info);
  const summary=addStyledWorksheet(workbook,'RESUMEN',[
-  {header:'MÓDULO',width:25},{header:'REGISTROS',width:16},{header:'FILAS DE DETALLE',width:20},
+  {header:'TIPO',width:20},{header:'MÓDULO / DEPARTAMENTO / SUPERVISOR',width:38},
+  {header:'REGISTROS',width:16},{header:'FILAS DE DETALLE',width:20},
   {header:'BORRADORES',width:16},{header:'ENVIADOS',width:16},{header:'OBSERVADOS',width:16},{header:'APROBADOS',width:16}
- ],summaryRows(ordered,tareo.length,salidas.length,acompanamiento.length));
+ ],summaryRows(ordered,users,deps,tareo.length,salidas.length,acompanamiento.length));
  summary.getRow(1).height=34;
  if(selectedModules.includes('tareo'))addStyledWorksheet(workbook,'TAREO - ACTIVIDADES',TAREO_COLUMNS,tareo);
  if(selectedModules.includes('salida'))addStyledWorksheet(workbook,'SALIDA - DESPLAZAMIENTOS',SALIDA_COLUMNS,salidas);
