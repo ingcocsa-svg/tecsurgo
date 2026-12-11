@@ -257,7 +257,7 @@ function summaryRows(records:Report[],users:Profile[],deps:Department[],tareoCou
  }
  const supervisorGroups=new Map<string,Report[]>();
  for(const record of records)supervisorGroups.set(record.owner_id,[...(supervisorGroups.get(record.owner_id)||[]),record]);
- for(const [id,items] of [...supervisorGroups].sort((a,b)=>(profileFor(a[0] as unknown as Report,users)?.full_name||a[0]).localeCompare(profileFor(b[0] as unknown as Report,users)?.full_name||b[0],'es'))){
+ for(const [id,items] of [...supervisorGroups].sort((a,b)=>(users.find(user=>user.id===a[0])?.full_name||a[0]).localeCompare(users.find(user=>user.id===b[0])?.full_name||b[0],'es'))){
   const person=users.find(item=>item.id===id);
   rows.push(['Supervisor',person?.full_name||id,...metrics(items)]);
  }
