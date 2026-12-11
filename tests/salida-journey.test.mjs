@@ -32,7 +32,7 @@ test('agrupa las salidas del mismo supervisor, departamento y fecha en una sola 
  assert.equal(journey.id,'salida-1');
  assert.deepEqual(journey.salida_record_ids,['salida-1','salida-2','salida-3']);
  assert.equal(journey.journey_activity_count,3);
- assert.equal(journey.task_detail,'3 desplazamientos en la jornada');
+ assert.equal(journey.task_detail,'Instalación · Inspección +1 más');
  assert.equal(journey.start_time,'07:20');
  assert.equal(journey.end_time,'12:00');
  assert.equal(journey.sst,'SST-001, SST-002');
