@@ -493,7 +493,7 @@ test('un administrador puede revisar y aprobar un borrador completo y ve el DNI 
   await until(()=>ui.body().includes('Código oficial'));
   assert.ok(ui.body().includes('DNI: 72914422 · Pendiente'));
   assert.ok(ui.body().includes('El formulario contiene los datos obligatorios'));
-  await until(()=>ui.w.document.querySelector('[aria-label="Sección oficial"]')?.options.length===2,'secciones '+JSON.stringify(ui.registrationSectionCalls));
+  await until(()=>ui.w.document.querySelector('[aria-label="Sección de la ficha"]')?.options.length===2,'secciones '+JSON.stringify(ui.registrationSectionCalls));
   await ui.fill('Código de personal','SUP-777');
   await ui.click('Siguiente');
   const identity=ui.w.document.querySelector('input[type="checkbox"]');
