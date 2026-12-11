@@ -142,7 +142,7 @@ async function setup(role='admin',status='approved',development=false,authentica
  const fill=async(label,value)=>{const aliases={'Inicio':'Inicio actividad 1','Fin':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea'},candidates=[aliases[label],label].filter(Boolean);const input=[...w.document.querySelectorAll('input,select,textarea')].find(x=>candidates.includes(x.getAttribute('aria-label')))||[...w.document.querySelectorAll('label')].find(x=>candidates.includes(x.querySelector('span')?.textContent))?.querySelector('input,select,textarea');assert.ok(input,'No existe campo '+candidates.join(' / '));const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  const openAdmin=async()=>{await click('Administración de usuarios');await until(()=>body().includes('1 solicitudes pendientes'))};
  const review=async(email)=>{const row=[...w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes(email));assert.ok(row,email);row.querySelector('button').click();await until(()=>w.document.querySelector('[aria-labelledby="user-review-title"]'));};
- return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,oauthCalls,advanceTime:ms=>{clock+=ms},getPersonnelRoster:()=>personnelRoster,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
+ return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,oauthCalls,advanceTime:ms=>{clock+=ms},getPersonnelRoster:()=>personnelRoster,getRegistrationRequests:()=>registrationRequests,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
 }
 
 test('una falla temporal al verificar la sesión conserva el formulario abierto',async()=>{
@@ -488,13 +488,13 @@ test('un administrador puede revisar y aprobar un borrador completo y ve el DNI 
  try{
   await ui.openAdmin();
   const row=[...ui.w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes('mtapia94@gmail.com'));
-  assert.ok(row);assert.ok(row.textContent.includes('72914422'));assert.ok(row.textContent.includes('MANTENIMIENTO')||row.textContent.includes('Sin asignar')===false);
+  assert.ok(row);assert.ok(row.textContent.includes('72914422'));assert.ok(row.textContent.includes('Área sintética'));
   await ui.review('mtapia94@gmail.com');
   await until(()=>ui.body().includes('Código oficial'));
   assert.ok(ui.body().includes('DNI: 72914422 · Pendiente'));
   assert.ok(ui.body().includes('El formulario contiene los datos obligatorios'));
   await until(()=>ui.w.document.querySelector('[aria-label="Sección oficial"]')?.options.length===2);
-  await ui.fill('Código oficial','SUP-777');
+  await ui.fill('Código de personal','SUP-777');
   await ui.click('Siguiente');
   const identity=ui.w.document.querySelector('input[type="checkbox"]');
   assert.ok(identity);identity.click();await pause();
@@ -506,7 +506,8 @@ test('un administrador puede revisar y aprobar un borrador completo y ve el DNI 
   assert.ok(call);assert.equal(call.args.p_user,id(2));assert.equal(call.args.p_dni,'72914422');
   assert.equal(call.args.p_personnel_data.personnel_code,'SUP-777');
   assert.equal(call.args.p_identity_confirmed,true);
-  assert.equal(registration.status,'submitted');assert.equal(registration.verified_by,id(1));
+  const savedRegistration=ui.getRegistrationRequests().find(r=>r.auth_user_id===id(2));
+  assert.equal(savedRegistration.status,'submitted');assert.equal(savedRegistration.verified_by,id(1));
   const approved=ui.getPersonnelRoster().find(p=>p.auth_user_id===id(2));
   assert.ok(approved);assert.equal(approved.link_status,'linked');assert.equal(approved.personnel_code,'SUP-777');
   assert.deepEqual(ui.errors,[]);
