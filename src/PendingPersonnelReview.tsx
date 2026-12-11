@@ -50,7 +50,7 @@ function differences(r:RegistrationRequest|null,form:PersonnelInput,dni:string){
  if((r.dni||'')!==dni)found.push('DNI declarado');
  return found;
 }
-function registrationReadyForAdminReview(r:RegistrationRequest|null){
+function registrationReadyForAdminReview(r:RegistrationRequest|null):r is RegistrationRequest{
  if(!r)return false;
  if(r.status==='submitted')return true;
  return r.status==='draft'&&Boolean(
