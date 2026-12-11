@@ -54,7 +54,7 @@ function registrationReadyForAdminReview(r:RegistrationRequest|null){
  if(!r)return false;
  if(r.status==='submitted')return true;
  return r.status==='draft'&&Boolean(
-  r.given_names?.trim()&&r.paternal_surname?.trim()&&/^\\d{8}$/.test(r.dni||'')&&
+  r.given_names?.trim()&&r.paternal_surname?.trim()&&/^\d{8}$/.test(r.dni||'')&&
   r.job_title?.trim()&&r.requested_department_id&&r.requested_section_id&&
   (r.requested_role==='supervisor'||r.requested_role==='jefe')
  );
