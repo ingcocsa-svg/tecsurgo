@@ -85,18 +85,23 @@ $new$;
     ''
   );
 
-  old_approve_guard := $old$
-  if not found or declaration.status <> 'submitted' or declaration.revision is distinct from p_expected_registration_revision then
-    return jsonb_build_object('status','already_processed','approved_user_id',p_user);
-  end if;
-$old$;
-
-  new_approve_guard := $new$
-  if not found or declaration.status not in ('submitted','draft')
-     or declaration.revision is distinct from p_expected_registration_revision then
-    return jsonb_build_object('status','already_processed','approved_user_id',p_user);
+  approve_definition := regexp_replace(
+    approve_definition,
+    'declaration\\.status\\s*<>\\s*''submitted''',
+    'declaration.status not in (''submitted'',''draft'')',
+    'g'
+  );
+  if position('declaration.status not in (''submitted'',''draft'')' in approve_definition)=0 then
+    raise exception 'No se encontró el estado de solicitud esperado en approve_registration_atomic; migración cancelada';
   end if;
 
+  if position('normalized := jsonb_build_object(' in approve_definition)=0 then
+    raise exception 'No se encontró el bloque de normalización de ficha; migración cancelada';
+  end if;
+  approve_definition := replace(
+    approve_definition,
+    'normalized := jsonb_build_object(',
+    $insert$
   if declaration.status='draft' and (
      nullif(btrim(coalesce(declaration.given_names,'')),'') is null
      or nullif(btrim(coalesce(declaration.paternal_surname,'')),'') is null
@@ -119,12 +124,10 @@ $old$;
     raise exception 'Documenta la revisión administrativa del borrador con al menos 10 caracteres'
       using errcode='22023';
   end if;
-$new$;
 
-  if position(old_approve_guard in approve_definition)=0 then
-    raise exception 'No se encontró la validación esperada de approve_registration_atomic; migración cancelada';
-  end if;
-  approve_definition := replace(approve_definition,old_approve_guard,new_approve_guard);
+  normalized := jsonb_build_object(
+$insert$
+  );
   execute approve_definition;
 end;
 $migration$;
