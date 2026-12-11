@@ -87,7 +87,7 @@ $new$;
 
   approve_definition := regexp_replace(
     approve_definition,
-    'declaration\\.status\\s*<>\\s*''submitted''',
+    'declaration\.status\s*<>\s*''submitted''',
     'declaration.status not in (''submitted'',''draft'')',
     'g'
   );
