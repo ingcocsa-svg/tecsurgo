@@ -42,8 +42,10 @@ export function groupSalidaJourneys(records:Report[]):Report[]{
   const ends=items.map(item=>({time:item.end_time,minute:(minute(item.end_time)??-Infinity)+(item.arrival_next_day?1440:0)})).filter(item=>item.time).sort((a,b)=>a.minute-b.minute);
   const latestCreated=Math.max(...sourceRows.map(created));
   const latestUpdated=Math.max(...sourceRows.map(updated));
-  const journeyComment=sourceRows.find(row=>row.comments?.trim())?.comments||sourceRows.find(row=>row.journey_comment?.trim())?.journey_comment||null;
+  const journeyComment=[...new Set(sourceRows.flatMap(row=>[row.journey_comment,row.comments]).map(value=>String(value||'').trim()).filter(Boolean))].join('\\n')||null;
   const count=items.length;
+  const activityNames=unique(items.map(item=>item.activity));
+  const activitySummary=activityNames.length>2?activityNames.slice(0,2).join(' · ')+' +'+(activityNames.length-2)+' más':activityNames.join(' · ');
   return [{
    ...first,
    id:first.id,
@@ -51,7 +53,7 @@ export function groupSalidaJourneys(records:Report[]):Report[]{
    status:states.status,
    journey_status_mixed:states.mixed,
    journey_activity_count:count,
-   task_detail:String(count)+' desplazamiento'+(count===1?'':'s')+' en la jornada',
+   task_detail:activitySummary||String(count)+' desplazamiento'+(count===1?'':'s')+' en la jornada',
    displacements:items,
    salida_record_ids:sourceRows.map(row=>row.id),
    sst:ssts.join(', '),
