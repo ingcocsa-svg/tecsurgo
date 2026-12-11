@@ -484,6 +484,18 @@ export default function App(){
      await load();
     }
     setNotice(newStatus==='aprobado'?'Jornada completa aprobada.':'Jornada observada. El motivo quedó registrado en todas sus actividades.');
+   }else if(r.kind==='salida'&&r.salida_record_ids?.length){
+    const ids=r.salida_record_ids;
+    if(demoMode){
+     setRecords(previous=>previous.map(row=>ids.includes(row.id)?{...row,status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}:row));
+    }else{
+     if(!supabase)throw new Error('Supabase no está configurado.');
+     const {data:reviewed,error:e}=await supabase.from('work_records').update({status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}).in('id',ids).select('id,status');
+     if(e)throw e;
+     if(!reviewed||reviewed.length!==ids.length||reviewed.some(row=>row.status!==newStatus))throw new Error('No se confirmó la revisión de todos los desplazamientos de esta jornada. Actualiza los datos antes de volver a intentarlo.');
+     await load();
+    }
+    setNotice(newStatus==='observado'?'Salida de jornada observada. El motivo quedó registrado en todos sus desplazamientos.':'Salida de jornada aprobada.');
    }else if(demoMode){setRecords(previous=>previous.map(row=>row.id===r.id?{...row,status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}:row));setNotice(newStatus==='observado'?'Registro observado. El supervisor ya puede corregirlo.':'Registro aprobado.');}
    else{if(!supabase)throw new Error('Supabase no está configurado.');const {data:reviewed,error:e}=await supabase.from('work_records').update({status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}).eq('id',r.id).select('id,status').maybeSingle();if(e)throw e;if(!reviewed||reviewed.status!==newStatus)throw new Error('La base de datos no confirmó la revisión. Verifica que el supervisor siga asignado a tu sección y vuelve a actualizar los datos.');await load();setNotice(newStatus==='observado'?'Registro observado. El supervisor ya puede corregirlo.':'Registro aprobado.');}
    clearEditor();
