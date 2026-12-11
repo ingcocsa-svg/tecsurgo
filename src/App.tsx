@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,RefreshCw,Settings2,ShieldCheck,Truck,Users,X} from 'lucide-react';
-import ExcelJS from 'exceljs';
+import {buildReportWorkbook} from './reportExport';
 import {supabase,configured} from './supabase';
 import {APP_VERSION_CHECK_INTERVAL_MS,APP_VERSION_RETRY_INTERVAL_MS,fetchLatestAppBuild,isAppBuildOutdated} from './appVersion';
 import {ACCESS_POLL_INTERVAL,abortableRequest,accessCooldown,canStartAccessCheck,isAccessPoolTimeout} from './accessPolling';
@@ -30,49 +30,8 @@ const demoProfiles:Profile[]=[{id:'demo-supervisor',full_name:'Supervisor · DEM
 const demoRecords:Report[]=[{id:'demo-1',owner_id:'demo-supervisor',department_id:'demo-dept',kind:'tareo',work_date:day(),status:'borrador',shift:'Noche 21:30 - 07:30',unit_name:'Emergencia Redes BT-MT',service_name:'Emergencia BT',sst:'DEMO-001',contractor:'',foreman:'',task_detail:'Coordinación de recursos y materiales',parameter:'C',start_time:'21:30',end_time:'22:30',duration_minutes:60,comments:'',crew:null,updated_at:new Date().toISOString(),created_at:new Date().toISOString()}];
 const demoCatalog:Catalog[]=[{id:'a',kind:'actividad',name:'Supervisión efectiva en campo',department_id:null,active:true},{id:'b',kind:'actividad',name:'Traslado entre frentes',department_id:null,active:true},{id:'c',kind:'actividad',name:'Trabajo de oficina y coordinación',department_id:null,active:true},{id:'d',kind:'actividad',name:'Reuniones',department_id:null,active:true},{id:'e',kind:'unidad',name:'Emergencia Redes BT-MT',department_id:'demo-dept',active:true},{id:'f',kind:'contratista',name:'Contratista de prueba',department_id:null,active:true}];
 const kindIcons:Record<Kind,typeof Clock3>={tareo:Clock3,salida:Truck,acompanamiento:Users};
-const csvHeaders=['Fecha','Supervisor','Departamento','Formato','Estado','Turno','Unidad','Servicio','Parámetro','Detalle','Inicio','Fin','Duración (min)','Referencia SST/INC','Contratista','Capataz','Comentarios','Observación general de jornada','Motivo de observación','ID','Estado operativo','Jornada','Inicio real (UTC)','Fin real (UTC)'];
-function excelRows(records:Report[],users:Profile[],deps:Department[]){return records.map(r=>({Fecha:r.work_date,Supervisor:users.find(x=>x.id===r.owner_id)?.full_name||r.owner_id,Departamento:deps.find(x=>x.id===r.department_id)?.name||'',Formato:labels[r.kind],Estado:statusText[r.status],Turno:r.shift||'',Unidad:r.unit_name||'',Servicio:r.service_name||'',Parámetro:r.parameter||'',Detalle:r.task_detail||'',Inicio:hhmm(r.start_time),Fin:hhmm(r.end_time),'Duración (min)':r.duration_minutes??'','Referencia SST/INC':r.sst?(r.kind==='tareo'?tareoReferenceInfo(deps.find(x=>x.id===r.department_id)?.name).type:'SST')+' '+r.sst:'',Contratista:r.contractor||'',Capataz:r.foreman||'',Comentarios:r.comments||'','Observación general de jornada':r.journey_comment||'','Motivo de observación':r.review_comment||'',ID:r.id,'Estado operativo':r.kind==='tareo'?executionLabels[executionState(r)]:'',Jornada:r.jornada_date||r.work_date,'Inicio real (UTC)':r.execution_start||'','Fin real (UTC)':r.execution_end||''}))}
 function operationalFormSnapshot(editor:Partial<Report>|null,activities:Partial<Report>[],planningTasks:string[],reviewComment:string){return JSON.stringify({editor,activities,planningTasks,reviewComment})}
 function referenceLabel(record:Report,departments:Department[]){return record.kind==='tareo'?tareoReferenceInfo(departments.find(item=>item.id===record.department_id)?.name).type:'SST'}
-async function exportBook(records:Report[],users:Profile[],deps:Department[],scope:string){
- const workbook=new ExcelJS.Workbook();workbook.creator='TecsurGo';
- for(const [kind,name] of ([['tareo','TAREO_DIARIO'],['salida','SALIDA_CUADRILLAS'],['acompanamiento','ACOMPANAMIENTO'],['all','CONSOLIDADO']] as const)){
-  const ws=workbook.addWorksheet(name,{views:[{state:'frozen',ySplit:1}]});
-  ws.columns=csvHeaders.map(h=>({header:h,key:h,width:h==='Detalle'||h==='Comentarios'?44:h==='Supervisor'?29:19}));
-  const list=kind==='all'?records:records.filter(x=>x.kind===kind);
-  excelRows(list,users,deps).forEach(row=>ws.addRow(row));
-  ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
-  ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF143944'}};
-  ws.autoFilter={from:'A1',to:`V${Math.max(2,list.length+1)}`};
-  ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1};
- }
- const acompWs=workbook.addWorksheet('ACOMPANAMIENTO_DETALLE',{views:[{state:'frozen',ySplit:1}]});
- acompWs.columns=[
-  {header:'Fecha',key:'date',width:14},{header:'Supervisor',key:'supervisor',width:28},{header:'Departamento',key:'department',width:22},
-  {header:'Contratista',key:'contractor',width:24},{header:'Capataz',key:'foreman',width:22},{header:'Ubicación base',key:'base',width:22},
-  {header:'Zona de trabajo',key:'work',width:24},{header:'Actividad operativa',key:'activity',width:30},{header:'SST atendidas',key:'ssts',width:24},
-  {header:'N.º intervalo',key:'number',width:12},{header:'Tipo',key:'type',width:24},{header:'Inicio',key:'start',width:12},
-  {header:'Fin',key:'end',width:12},{header:'Inicio día siguiente',key:'start_next_day',width:16},{header:'Fin día siguiente',key:'end_next_day',width:16},
-  {header:'Duración (min)',key:'duration',width:14},{header:'Descripción',key:'description',width:44},{header:'Incidencia',key:'incident',width:40}
- ];
- const acompRows=records.filter(r=>r.kind==='acompanamiento').flatMap(r=>{
-  const data=r.accompaniment_data||{base:'',work:'',activity:'',ssts:r.sst?[r.sst]:[],details:[{type:'TRABAJO OPERATIVO',start_time:r.start_time||'',end_time:r.end_time||'',start_next_day:false,end_next_day:Boolean(r.start_time&&r.end_time&&r.end_time<r.start_time),description:r.task_detail||'',incident:r.comments||''}]};
-  const details=data.details?.length?data.details:[{type:'TRABAJO OPERATIVO',start_time:r.start_time||'',end_time:r.end_time||'',start_next_day:false,end_next_day:Boolean(r.start_time&&r.end_time&&r.end_time<r.start_time),description:r.task_detail||'',incident:r.comments||''}];
-  return details.map((item,index)=>{
-   const start=Number((item.start_time||'').slice(0,2))*60+Number((item.start_time||'').slice(3,5))+(item.start_next_day?1440:0);
-   const end=Number((item.end_time||'').slice(0,2))*60+Number((item.end_time||'').slice(3,5))+(item.end_next_day?1440:0);
-   return {date:r.work_date,supervisor:users.find(x=>x.id===r.owner_id)?.full_name||r.owner_id,department:deps.find(x=>x.id===r.department_id)?.name||'',contractor:r.contractor||'',foreman:r.foreman||'',base:data.base||'',work:data.work||'',activity:data.activity||r.task_detail||'',ssts:(data.ssts?.length?data.ssts:(r.sst?[r.sst]:[])).join(', '),number:index+1,type:item.type||'',start:hhmm(item.start_time),end:hhmm(item.end_time),start_next_day:item.start_next_day?'Sí':'No',end_next_day:item.end_next_day?'Sí':'No',duration:Number.isFinite(end-start)&&end>start?end-start:'',description:item.description||'',incident:item.incident||''};
-  });
- });
- acompRows.forEach(row=>acompWs.addRow(row));
- acompWs.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
- acompWs.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF143944'}};
- acompWs.autoFilter={from:'A1',to:`R${Math.max(2,acompRows.length+1)}`};
- acompWs.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1};
- const bytes=await workbook.xlsx.writeBuffer();const blob=new Blob([new Uint8Array(bytes)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
- const link=document.createElement('a');const url=URL.createObjectURL(blob);link.href=url;link.download=`TecsurGo_${scope}_${day()}.xlsx`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
-}
-
 function IconButton({children,onClick,title}:{children:ReactNode;onClick:()=>void;title:string}){return <button className="icon-button" aria-label={title} title={title} onClick={onClick}>{children}</button>}
 function Field({title,children,span}:{title:string;children:ReactNode;span?:boolean}){return <label className={'field '+(span?'wide':'')}><span>{title}</span>{children}</label>}
 function normalizeCatalogName(value:string){return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('es')}
@@ -285,18 +244,26 @@ export default function App(){
  const stats={total:visible.length,borradores:visible.filter(r=>r.status==='borrador'&&!r.journey_status_mixed).length,horas:visible.filter(r=>r.kind==='tareo').reduce((n,r)=>n+(r.duration_minutes||0),0),enviados:visible.filter(r=>r.status==='enviado').length,aprobados:visible.filter(r=>r.status==='aprobado').length};
  async function logIn(){if(!supabase)return;setError('');const {error:e}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin,queryParams:{prompt:'select_account'}}});if(e)setError(e.message)}
  async function retryAccess(){if(!supabase)return;setError('');setAccessState('loadingProfile');if(session){void load();return}try{const {data,error:e}=await withTimeout(supabase.auth.getSession());if(e)throw e;if(data.session){setSession(data.session)}else setAccessState('signedOut')}catch(e){setAccessState('error');setError(e instanceof Error?e.message:'No se pudo recuperar la sesión.')}}
+ async function downloadReport(rows:Report[]){
+  const workbook=await buildReportWorkbook(rows,profiles,deps);
+  const bytes=await workbook.xlsx.writeBuffer();
+  const blob=new Blob([new Uint8Array(bytes)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const link=document.createElement('a'),url=URL.createObjectURL(blob);
+  link.href=url;link.download='TecsurGo_'+role+'_'+day()+'.xlsx';link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1500);
+ }
  async function exportSelected(){
-  if(demoMode){await exportBook(visible,profiles,deps,role);return}
+  if(demoMode){await downloadReport(visible);return}
   if(!supabase)return;setBusy(true);setError('');
   try{
     const all:Report[]=[];
     for(let start=0;start<100000;start+=500){
-      let q=supabase.from('work_records').select('*').order('created_at',{ascending:true}).range(start,start+499);
+      let q=supabase.from('work_records').select('*').order('created_at',{ascending:false}).range(start,start+499);
       if(scope==='dia')q=q.eq('work_date',date);
-      if(scope==='mes'){const m=date.slice(0,7);const y=Number(m.slice(0,4)),mm=Number(m.slice(5,7));const next=mm===12?`${y+1}-01`:`${y}-${String(mm+1).padStart(2,'0')}`;q=q.gte('work_date',`${m}-01`).lt('work_date',`${next}-01`)}
+      if(scope==='mes'){const m=date.slice(0,7);const y=Number(m.slice(0,4)),mm=Number(m.slice(5,7));const next=mm===12?String(y+1)+'-01':String(y)+'-'+String(mm+1).padStart(2,'0');q=q.gte('work_date',m+'-01').lt('work_date',next+'-01')}
       const {data,error:e}=await q;if(e)throw e;all.push(...(data||[]));if((data||[]).length<500)break;
     }
-    await exportBook(all,profiles,deps,role);
+    await downloadReport(all);
   }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}
  }
  async function saveReport(targetStatus?:Status){if(isAssistant){setError('El asistente operativo no crea ni modifica registros.');return;}if(!editor||!profile||savingActivity.current)return;if(editor.kind==='tareo'&&executionReady){await saveExecution(targetStatus);return;}setError('');const d={...editor,status:targetStatus||editor.status,owner_id:editor.owner_id||profile.id,department_id:editor.id?(editor.department_id??null):(editor.department_id??profile.department_id),work_date:editor.work_date||date,kind:editor.kind||'tareo'} as Report;
