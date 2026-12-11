@@ -500,6 +500,7 @@ test('un administrador puede revisar y aprobar un borrador completo y ve el DNI 
   assert.ok(identity);identity.click();await pause();
   await ui.click('Siguiente');
   assert.ok(ui.body().includes('Paso 3: guardar y aprobar'));
+  await ui.fill('Motivo o evidencia','Revisé el expediente y confirmé los datos con Recursos Humanos.');
   await ui.click('Guardar y aprobar');
   await until(()=>ui.body().includes('Aprobación registrada'));
   const call=ui.personnelRpcCalls.find(x=>x.name==='admin_approve_registration_atomic');
