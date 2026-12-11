@@ -33,6 +33,7 @@ export async function saveUserPersonnelAtomic(args:{
   p_identity_verified:args.identityVerified,p_action:args.action
  });
  if(error)throw new Error(message(error));
+ if(data?.status==='conflict')throw new Error(typeof data.message==='string'?data.message:'El usuario cambió durante la revisión; actualiza la lista.');
  if(!data?.profile||!data?.personnel)throw new Error('Supabase no confirmó la actualización integral del usuario.');
  return {profile:data.profile as import('./types').Profile,personnel:data.personnel as Personnel,recovered:Boolean(data.recovered),createdPersonnel:Boolean(data.created_personnel)};
 }
