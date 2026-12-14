@@ -97,9 +97,11 @@ export default function TeamAdministration({profiles,departments,demo,onAccessCh
    {confirm&&<p role="alert">Confirmar asignación de {name(supervisor)} a {name(chief)} desde {from}. El servidor verificará el departamento, la sección y las vigencias.</p>}
    <button className="btn primary" disabled={busy||!supervisor||!chief||!from||from>today()||reason.trim().length<10||mismatch||(sectionsAvailable&&!selectedChief?.section_id)} onClick={()=>void create()}>{confirm?'Confirmar asignación':'Revisar asignación'}</button>
   </div></div>
-  <div className="personnel-panel"><h3>Vigencias</h3>{!assignments.length&&<p>No hay asignaciones verificadas.</p>}
+  <details className="personnel-panel" aria-label="Consultar asignaciones">
+   <summary>Consultar asignaciones ({assignments.length}) · {activeAssignments.length} vigentes</summary>
+   {!assignments.length&&<p>No hay asignaciones verificadas.</p>}
    {assignments.map(a=><article className="personnel-row" key={a.id}><div><strong>{name(a.supervisor_id)} → {name(a.chief_id)}</strong><small>{dept(a.department_id)} · {sectionName(a.section_id)} · {a.valid_from} a {a.valid_until||'vigente'} · revisión {a.revision}</small></div>{!a.valid_until&&<button className="btn light" disabled={busy} onClick={()=>{setClosing(a);setUntil(today());setCloseReason('')}}>Cerrar vigencia</button>}</article>)}
-  </div>
+  </details>
   <details className="personnel-panel"><summary>Auditoría de asignaciones</summary>{audit.map(a=><p key={a.id}>{a.changed_at} · {name(a.actor_id||'')} · {a.assignment_id} · {a.before_data?'cierre':'alta'}</p>)}</details>
   {closing&&<div className="overlay"><section className="personnel-dialog" role="dialog" aria-modal="true" aria-label="Cerrar asignación"><h2>Cerrar vigencia</h2><p>{name(closing.supervisor_id)} → {name(closing.chief_id)}</p><div className="personnel-form"><label>Último día de vigencia (exclusivo)<input type="date" aria-label="Fin de vigencia" value={until} min={closing.valid_from} onChange={e=>setUntil(e.target.value)}/></label><label>Motivo de cierre<textarea aria-label="Motivo de cierre de equipo" maxLength={1000} value={closeReason} onChange={e=>setCloseReason(e.target.value)}/></label></div><div className="personnel-actions"><button className="btn light" disabled={busy} onClick={()=>setClosing(null)}>Cancelar</button><button className="btn primary" disabled={busy||until<=closing.valid_from||closeReason.trim().length<10} onClick={()=>void close()}>Confirmar cierre</button></div></section></div>}
  </section>;
