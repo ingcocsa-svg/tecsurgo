@@ -29,7 +29,7 @@ begin
   'tareo360_user_admin.manage_user(uuid,text,text,uuid,text,bigint,text,text)'::regprocedure
  ),chr(13),'');
 
- if position($old$ p_role not in ('supervisor','jefe','asistente_operativo') $old$ in definition)>0 then
+ if position($old$ p_role not in ('supervisor','jefe','asistente_operativo')$old$ in definition)>0 then
   patched:=replace(definition,
    $old$p_role not in ('supervisor','jefe','asistente_operativo')$old$,
    $new$p_role not in ('supervisor','jefe','asistente_operativo','admin')$new$);
