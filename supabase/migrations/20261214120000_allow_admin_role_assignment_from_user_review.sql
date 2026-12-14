@@ -14,8 +14,9 @@ begin
  end if;
  if not exists(
   select 1 from pg_constraint c
-  where c.conrelid='public.profiles'::regclass and c.conname='profiles_role_check'
-    and pg_get_constraintdef(c.oid) like '%admin%'
+  where c.conrelid='public.profiles'::regclass and c.contype='c'
+    and pg_get_constraintdef(c.oid) ilike '%role%'
+    and pg_get_constraintdef(c.oid) ilike '%admin%'
  ) then
   raise exception 'El esquema de perfiles todavía no admite el rol admin';
  end if;
@@ -52,7 +53,7 @@ begin$new$);
   nullif(btrim(p_personnel_data->>'account_role'),''),
   nullif(btrim(p_personnel_data->>'authorized_role'),'')
  );
- if account_role not in ('admin','jefe','supervisor','asistente_operativo') then
+ if account_role is null or account_role not in ('admin','jefe','supervisor','asistente_operativo') then
   raise exception 'Selecciona un rol de cuenta válido' using errcode='22023';
  end if;
  if account_role<>'admin' and account_role is distinct from nullif(btrim(p_personnel_data->>'authorized_role'),'') then
