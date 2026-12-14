@@ -41,11 +41,21 @@ test('Tareo inicia con fecha de Perú y conserva una fecha retroactiva elegida',
  }finally{ui.close()}
 });
 
-test('la verificación periódica consulta solo identidad y perfil propio',async()=>{
- const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function load(checkOnly=false)'),light=source.indexOf('if(checkOnly){',start),full=source.indexOf("client.from('profiles').select('*')",light);
- assert.ok(start>=0&&light>start&&full>light);assert.match(source.slice(light,full),/setProfile\(real\);setAccessState\('active'\);return/);
- assert.match(source,/loadInFlight\.current/);assert.match(source,/\.abortSignal\(signal\)/);assert.match(source,/canStartAccessCheck\(started,lastAccessCheck\.current,accessRetryAt\.current/);assert.equal((source.match(/load\(true\)/g)||[]).length,1);
- assert.match(source,/select\('id,active,approval_status,role,department_id,section_id,revision'\)/);assert.doesNotMatch(source.slice(light,full),/from\('departments'\)|from\('catalog_items'\)|from\('work_records'\)/);
+test('la verificación de acceso sigue siendo ligera y la sincronización de gestión está acotada',async()=>{
+ const source=await fs.readFile('src/App.tsx','utf8'),start=source.indexOf('async function load(checkOnly=false,refreshRecords=false)'),light=source.indexOf('if(checkOnly){',start),full=source.indexOf("client.from('profiles').select('*')",light);
+ assert.ok(start>=0&&light>start&&full>light);
+ const lightweight=source.slice(light,full);
+ assert.match(lightweight,/setProfile\(real\);setAccessState\('active'\);/);
+ assert.match(lightweight,/if\(refreshRecords&&!accessChanged\)/);
+ assert.match(lightweight,/if\(await workRecordsChanged\(client,records\)&&current\(\)\)/);
+ assert.match(lightweight,/await readWorkRecords\(client,current\)/);
+ assert.match(lightweight,/previous===records\?fresh:previous/);
+ assert.match(source,/loadInFlight\.current/);assert.match(source,/\.abortSignal\(signal\)/);assert.match(source,/canStartAccessCheck\(started,lastAccessCheck\.current,accessRetryAt\.current/);
+ assert.equal((source.match(/load\(true,refresh\)/g)||[]).length,1);
+ assert.match(source,/const manager=\['admin','jefe','asistente_operativo'\]/);
+ assert.match(source,/const refresh=manager&&!editor&&!catalogEditor.*now-lastRecordsCheck\.current>=RECORD_REFRESH_INTERVAL/);
+ assert.match(source,/document\.visibilityState!=='visible'\|\|busy\|\|exportBusy/);
+ assert.match(source,/select\('id,active,approval_status,role,department_id,section_id,revision'\)/);assert.doesNotMatch(lightweight,/from\('departments'\)|from\('catalog_items'\)|from\('work_records'\)/);
  assert.match(source,/accessFailures\.current=0;accessRetryAt\.current=0/);assert.match(source,/!invalidSession&&profile/);assert.match(source,/accessState!=='active'\|\|!profile\?\.active/);assert.doesNotMatch(source,/setAccessState\('active'\);setAuthWarning/);
 });
 test('una pantalla planifica varias actividades y completa el mismo registro retroactivo',async()=>{

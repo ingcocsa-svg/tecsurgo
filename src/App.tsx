@@ -10,6 +10,7 @@ import {buildMonthFilterOptions} from './monthFilter';
 import {supabase,configured} from './supabase';
 import {APP_VERSION_CHECK_INTERVAL_MS,APP_VERSION_RETRY_INTERVAL_MS,fetchLatestAppBuild,isAppBuildOutdated} from './appVersion';
 import {ACCESS_POLL_INTERVAL,abortableRequest,accessCooldown,canStartAccessCheck,isAccessPoolTimeout} from './accessPolling';
+import {readWorkRecords,workRecordsChanged,RECORD_REFRESH_INTERVAL} from './recordLoading';
 import type {Catalog,Department,Kind,Profile,Report,Role,Status} from './types';
 import {labels,roles} from './types';
 import {blank,conflict,day,duration,emptyDisplacement,formatDuration,hhmm,salidaDisplacements} from './utils';
@@ -44,7 +45,7 @@ function withTimeout<T>(work:PromiseLike<T>,milliseconds=15000):Promise<T>{retur
 
 export default function App(){
  const [session,setSession]=useState<Session|null>(null),[demo,setDemo]=useState(false),[demoRole,setDemoRole]=useState<Role>('supervisor');
- const loadVersion=useRef(0);
+ const loadVersion=useRef(0),lastRecordsCheck=useRef(0);
  const loadInFlight=useRef(false),lastAccessCheck=useRef(0),accessRetryAt=useRef(0),accessFailures=useRef(0);
  const lastAuthUser=useRef<string|null>(null);
  const menuHistory=useRef(false);
@@ -83,7 +84,7 @@ export default function App(){
  const [catalogEditor,setCatalogEditor]=useState<Partial<Catalog>|null>(null),[scope,setScope]=useState('dia'),[selectedMonth,setSelectedMonth]=useState(peruNow().date.slice(0,7));
  const [exportOpen,setExportOpen]=useState(false),[exportBusy,setExportBusy]=useState(false),[exportError,setExportError]=useState('');
  useEffect(()=>{if(!supabase)return;let initialized=false;const timer=window.setTimeout(()=>{if(!initialized){setAccessState('error');setError('No se pudo iniciar la sesión. Comprueba tu conexión e inténtalo de nuevo.')}},15000);const {data:{subscription}}=supabase.auth.onAuthStateChange((event,s)=>{if(event==='INITIAL_SESSION'){initialized=true;window.clearTimeout(timer)}if(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='USER_UPDATED'||event==='TOKEN_REFRESHED'){const userId=s?.user.id||null;const changed=lastAuthUser.current!==userId;lastAuthUser.current=userId;if(!s){setSession(null);setAccessState('signedOut')}else if(changed){setSession(s);setAccessState('loadingProfile')}}});return()=>{window.clearTimeout(timer);subscription.unsubscribe()}},[]);
- useEffect(()=>{setProfile(null);setRecords([]);setProfiles([]);setSectionNames(new Map());setDeps([]);setCatalog([]);setSupervisorFilter('');editorBaseline.current=null;setPendingLeave(null);setEditor(null);setCatalogEditor(null);setView('inicio');if(demoMode){setProfile(demoProfiles.find(x=>x.role===demoRole)!);setProfiles(demoProfiles);setDeps([{id:'demo-dept',name:'Emergencia BT/MT'}]);setCatalog(demoCatalog);setRecords(demoRecords);setAccessState('active');setBusy(false);return;}if(!session||!supabase)return;setAccessState('loadingProfile');void load();return()=>{loadVersion.current++}},[session?.user.id,demoMode,demoRole]);
+ useEffect(()=>{lastRecordsCheck.current=0;setProfile(null);setRecords([]);setProfiles([]);setSectionNames(new Map());setDeps([]);setCatalog([]);setSupervisorFilter('');editorBaseline.current=null;setPendingLeave(null);setEditor(null);setCatalogEditor(null);setView('inicio');if(demoMode){setProfile(demoProfiles.find(x=>x.role===demoRole)!);setProfiles(demoProfiles);setDeps([{id:'demo-dept',name:'Emergencia BT/MT'}]);setCatalog(demoCatalog);setRecords(demoRecords);setAccessState('active');setBusy(false);return;}if(!session||!supabase)return;setAccessState('loadingProfile');void load();return()=>{loadVersion.current++}},[session?.user.id,demoMode,demoRole]);
  
  useEffect(()=>{
   if(import.meta.env.DEV||!/^[a-f0-9]{40}$/i.test(__APP_BUILD_VERSION__))return;
@@ -134,7 +135,19 @@ export default function App(){
  async function confirmSubmitReview(){if(!submitConfirmation||!editor||busy||submitConfirmationLock.current)return;submitConfirmationLock.current=true;try{await saveReport('enviado')}finally{submitConfirmationLock.current=false;setSubmitConfirmation(false)}}
  function continueWithoutSaving(){const action=pendingLeave;setPendingLeave(null);clearEditor();action?.()}
  function requestSignOut(){requestLeave(()=>{closeMobileMenu();if(demoMode){setDemo(false);setProfile(null)}else void supabase?.auth.signOut();setView('inicio')})}
- useEffect(()=>{if(!session||demoMode||accessState!=='active'||!profile?.active||approvalStatus(profile)!=='approved')return;const recheck=()=>{const now=Date.now();if(document.visibilityState==='visible'&&!busy&&canStartAccessCheck(now,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current))void load(true)};const timer=window.setInterval(recheck,ACCESS_POLL_INTERVAL);window.addEventListener('focus',recheck);return()=>{window.clearInterval(timer);window.removeEventListener('focus',recheck)}},[session?.user.id,demoMode,accessState,profile?.active,profile?.approval_status,profile?.role,profile?.department_id,profile?.section_id,busy]);
+ useEffect(()=>{
+  if(!session||demoMode||accessState!=='active'||!profile?.active||approvalStatus(profile)!=='approved')return;
+  const recheck=()=>{
+   const now=Date.now();
+   if(document.visibilityState!=='visible'||busy||exportBusy||!canStartAccessCheck(now,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current))return;
+   const manager=['admin','jefe','asistente_operativo'].includes(profile.role);
+   const refresh=manager&&!editor&&!catalogEditor&&view!=='catalogos'&&view!=='personas'&&now-lastRecordsCheck.current>=RECORD_REFRESH_INTERVAL;
+   void load(true,refresh);
+  };
+  const timer=window.setInterval(recheck,ACCESS_POLL_INTERVAL);
+  window.addEventListener('focus',recheck);document.addEventListener('visibilitychange',recheck);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',recheck);document.removeEventListener('visibilitychange',recheck)};
+ },[session?.user.id,demoMode,accessState,profile?.active,profile?.approval_status,profile?.role,profile?.department_id,profile?.section_id,busy,exportBusy,editor,catalogEditor,view,records]);
  useEffect(()=>{if(!demoMode||!profile)return;try{setDraftAvailable(Boolean(localStorage.getItem(`tareo360_draft_${profile.id}`)))}catch{}},[profile?.id]);
  useEffect(()=>{if(!demoMode||!editor||!profile)return;try{localStorage.setItem(`tareo360_draft_${profile.id}`,JSON.stringify(editor));setDraftAvailable(true)}catch{}},[editor,profile?.id]);
  function discardDraft(){if(!profile)return;try{localStorage.removeItem(`tareo360_draft_${profile.id}`)}catch{}setDraftAvailable(false)}
@@ -189,7 +202,7 @@ export default function App(){
   window.location.reload();
  }
 
- async function load(checkOnly=false){
+ async function load(checkOnly=false,refreshRecords=false){
   const started=Date.now();if(demoMode||!supabase||!session||loadInFlight.current||(checkOnly&&!canStartAccessCheck(started,lastAccessCheck.current,accessRetryAt.current,loadInFlight.current)))return;loadInFlight.current=true;if(checkOnly)lastAccessCheck.current=started;const client=supabase;const version=++loadVersion.current;if(!checkOnly){setBusy(true);setError('');setAuthWarning('')}
   const current=()=>version===loadVersion.current;
   const clearAccess=()=>{editorBaseline.current=null;setPendingLeave(null);setRecords([]);setProfiles([]);setSectionNames(new Map());setDeps([]);setCatalog([]);setEditor(null);setCatalogEditor(null);setDraftAvailable(false)};
@@ -213,12 +226,23 @@ export default function App(){
    if(checkOnly){
     const accessChanged=Boolean(profile?.active&&(real.role!==profile.role||real.department_id!==profile.department_id||real.section_id!==profile.section_id));
     if(accessChanged){clearAccess();setAuthWarning('Tus permisos cambiaron. Actualiza los datos autorizados para continuar.')}else setAuthWarning('');
-    setProfile(real);setAccessState('active');return;
+    setProfile(real);setAccessState('active');
+     if(refreshRecords&&!accessChanged){
+      lastRecordsCheck.current=Date.now();
+      try{
+       if(await workRecordsChanged(client,records)&&current()){
+        const fresh=await readWorkRecords(client,current);
+        if(current())setRecords(previous=>previous===records?fresh:previous);
+       }
+      }catch(e){if(current())setAuthWarning('No se pudieron actualizar los registros. Se conserva la última consulta completa. Usa Actualizar datos para reintentar.');}
+     }
+     return;
    }
-   const [people,departments,cats,reports,sections]=await withTimeout(Promise.all([client.from('profiles').select('*').order('full_name'),client.from('departments').select('*').order('name'),client.from('catalog_items').select('*').order('name'),client.from('work_records').select('*').order('created_at',{ascending:false}).limit(2000),client.from('organizational_sections').select('id,name').order('name')]));
-   if(!current())return;const failed=[people,departments,cats,reports,sections].find(result=>result.error);if(failed?.error)throw new Error(failed.error.message)
+   const [people,departments,cats,sections]=await withTimeout(Promise.all([client.from('profiles').select('*').order('full_name'),client.from('departments').select('*').order('name'),client.from('catalog_items').select('*').order('name'),client.from('organizational_sections').select('id,name').order('name')]));
+   if(!current())return;const failed=[people,departments,cats,sections].find(result=>result.error);if(failed?.error)throw new Error(failed.error.message)
+    const reports=await readWorkRecords(client,current);if(!current())return;
    const execution=await withTimeout(executionAvailable(client)).catch(()=>false);if(!current())return;setExecutionEnabled(execution);
-   const sectionNames=new Map<string,string>((sections.data||[]).map(section=>[section.id,section.name] as [string,string]));const withSectionName=(person:Profile):Profile=>({...person,section_name:person.section_id?sectionNames.get(person.section_id)||null:null});setSectionNames(sectionNames);setProfile(withSectionName(real));setProfiles((people.data||[]) as Profile[]);setDeps((departments.data||[]) as Department[]);setCatalog((cats.data||[]) as Catalog[]);setRecords((reports.data||[]) as Report[]);lastAccessCheck.current=Date.now();accessFailures.current=0;accessRetryAt.current=0;setAuthWarning('');setAccessState('active');
+   const sectionNames=new Map<string,string>((sections.data||[]).map(section=>[section.id,section.name] as [string,string]));const withSectionName=(person:Profile):Profile=>({...person,section_name:person.section_id?sectionNames.get(person.section_id)||null:null});setSectionNames(sectionNames);setProfile(withSectionName(real));setProfiles((people.data||[]) as Profile[]);setDeps((departments.data||[]) as Department[]);setCatalog((cats.data||[]) as Catalog[]);setRecords(reports);lastRecordsCheck.current=Date.now();lastAccessCheck.current=Date.now();accessFailures.current=0;accessRetryAt.current=0;setAuthWarning('');setAccessState('active');
   }catch(e){if(current()){if(!invalidSession&&profile){if(checkOnly&&isAccessPoolTimeout(e)){accessFailures.current++;accessRetryAt.current=Date.now()+accessCooldown(accessFailures.current)}const previouslyApproved=profile.active&&approvalStatus(profile)==='approved';if(previouslyApproved){if(checkOnly)setAuthWarning('No se pudo actualizar la verificación de sesión. Tu acceso y tus registros no se han modificado; comprueba tu conexión e inténtalo de nuevo.');else setError(e instanceof Error?e.message:'No se pudo actualizar tu perfil.')}else{setAuthWarning('');setError('No se pudo actualizar el estado de tu solicitud. Tu registro sigue abierto; comprueba tu conexión e inténtalo de nuevo.')}}else{setProfile(null);clearAccess();setAccessState('error');setError(e instanceof Error?e.message:'No se pudo cargar tu perfil.')}}}
   finally{loadInFlight.current=false;if(current()&&!checkOnly)setBusy(false)}
  }
@@ -544,11 +568,12 @@ export default function App(){
      const {data:reviewed,error:e}=await supabase.from('work_records').update({status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}).in('id',ids).select('id,status');
      if(e)throw e;
      if(!reviewed||reviewed.length!==ids.length||reviewed.some(row=>row.status!==newStatus))throw new Error('No se confirmó la revisión de todos los desplazamientos de esta jornada. Actualiza los datos antes de volver a intentarlo.');
+     setRecords(previous=>previous.map(row=>ids.includes(row.id)?{...row,status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}:row));
      await load();
     }
     setNotice(newStatus==='observado'?'Salida de jornada observada. El motivo quedó registrado en todos sus desplazamientos.':'Salida de jornada aprobada.');
    }else if(demoMode){setRecords(previous=>previous.map(row=>row.id===r.id?{...row,status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}:row));setNotice(newStatus==='observado'?'Registro observado. El supervisor ya puede corregirlo.':'Registro aprobado.');}
-   else{if(!supabase)throw new Error('Supabase no está configurado.');const {data:reviewed,error:e}=await supabase.from('work_records').update({status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}).eq('id',r.id).select('id,status').maybeSingle();if(e)throw e;if(!reviewed||reviewed.status!==newStatus)throw new Error('La base de datos no confirmó la revisión. Verifica que el supervisor siga asignado a tu sección y vuelve a actualizar los datos.');await load();setNotice(newStatus==='observado'?'Registro observado. El supervisor ya puede corregirlo.':'Registro aprobado.');}
+   else{if(!supabase)throw new Error('Supabase no está configurado.');const {data:reviewed,error:e}=await supabase.from('work_records').update({status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}).eq('id',r.id).select('id,status').maybeSingle();if(e)throw e;if(!reviewed||reviewed.status!==newStatus)throw new Error('La base de datos no confirmó la revisión. Verifica que el supervisor siga asignado a tu sección y vuelve a actualizar los datos.');setRecords(previous=>previous.map(row=>row.id===r.id?{...row,status:newStatus,review_comment:newStatus==='observado'?reviewComment.trim():null}:row));await load();setNotice(newStatus==='observado'?'Registro observado. El supervisor ya puede corregirlo.':'Registro aprobado.');}
    clearEditor();
   }catch(e){if(!demoMode&&isTareoRevisionConflict(e))await captureExecutionConflict(r.owner_id);else setError(e instanceof Error?e.message:'No se pudo revisar el registro.')}
   finally{setBusy(false)}
@@ -689,7 +714,7 @@ export default function App(){
   <div className="tracking-summary" aria-label="Resumen de supervisores filtrados"><div><Users size={16} aria-hidden="true"/><strong>{trackingRows.length}</strong><span>Supervisores</span></div>{([["tareo","Tareo",Clock3],["salida","Salidas",Truck],["acompanamiento","Acomp.",Users]] as const).map(([key,label,Icon])=><div key={key}><Icon size={16} aria-hidden="true"/><strong>{trackingRows.reduce((sum,row)=>sum+row.counts[key],0)}</strong><span>{label}</span></div>)}</div>
   <div className="tracking-table-wrap"><table className="tracking-table" role="table"><thead role="rowgroup"><tr role="row">{["Supervisor / Departamento / Sección","Tareo","Salidas","Acomp.","Borradores","Por revisar","Observados","Aprobados","Acción"].map(label=><th scope="col" role="columnheader" key={label}>{label}</th>)}</tr></thead><tbody role="rowgroup">{trackingRows.map(({person,counts})=><tr role="row" key={person.id}><td role="cell" className="tracking-person"><span className="tracking-avatar" aria-hidden="true"><Users size={19}/></span><div><strong>{person.full_name}</strong><small>{deps.find(dep=>dep.id===person.department_id)?.name||'Sin departamento'}</small><small>{person.section_name||(person.section_id?'Sección no disponible':'Sin sección')}</small>{counts.mixed>0&&<small className="tracking-mixed">{counts.mixed} jornada(s) con estados mixtos</small>}</div></td>{([["tareo","Tareo"],["salida","Salidas"],["acompanamiento","Acomp."],["borrador","Borradores"],["enviado","Por revisar"],["observado","Observados"],["aprobado","Aprobados"]] as const).map(([key,label])=><td role="cell" key={key} className={"tracking-metric tracking-"+key+(counts[key]>0?" has-value":"")} data-label={label}>{counts[key]}</td>)}<td role="cell" className="tracking-action"><button type="button" className="btn light" onClick={()=>{setSupervisorFilter(person.id);setQuery('')}}>Ver registros <ChevronRight size={14} aria-hidden="true"/></button></td></tr>)}</tbody></table></div>
   {!trackingRows.length&&<p>No hay supervisores visibles con estos filtros.</p>}
-  <small className="tracking-note">Conteos de los registros cargados (máximo 2 000 filas de origen). Tareo y Salidas cuentan jornadas, no actividades ni desplazamientos. Cero significa sin registros visibles; no implica incumplimiento.</small>
+  <small className="tracking-note">Conteos de todos los registros autorizados para los filtros seleccionados. Tareo y Salidas cuentan jornadas, no actividades ni desplazamientos. Actualización automática cada 2 minutos aproximadamente con la vista visible; también puedes actualizar manualmente.</small>
   {supervisorFilter&&<button className="btn subtle" onClick={()=>setSupervisorFilter('')}>Ver todos los supervisores</button>}
  </section>}<div className="rows-desktop"><table><thead><tr><th>Fecha</th><th>Formato</th><th>Actividad / SST / INC</th><th>Responsable</th><th>Horario</th><th>Estado</th><th></th></tr></thead><tbody>{visible.map(r=><tr key={r.id} onClick={()=>openEditor(r)}><td>{r.work_date}</td><td>{labels[r.kind]}</td><td><strong>{r.task_detail||'Sin descripción'}</strong><small>{r.sst?referenceLabel(r,deps)+' '+r.sst:''}</small></td><td>{profiles.find(x=>x.id===r.owner_id)?.full_name||'—'}</td><td>{hhmm(r.start_time)} – {hhmm(r.end_time)}{r.execution_end&&peruNow(new Date(r.execution_end)).date!==r.work_date&&<small>Fin: {peruNow(new Date(r.execution_end)).date}</small>}</td><td>{(r.kind==='tareo'||r.kind==='salida')&&r.journey_status_mixed?<span className="status mixed">Estados mixtos</span>:<span className={'status '+r.status}>{statusText[r.status]}</span>}{r.kind==='tareo'&&<small>{r.journey_activity_count||1} actividades · {executionLabels[executionState(r)]}</small>}{r.kind==='salida'&&<small>{r.journey_activity_count||1} desplazamientos en la jornada</small>}</td><td><ChevronRight size={17}/></td></tr>)}</tbody></table></div><div className="rows-mobile">{visible.map(r=><button key={r.id} className="record-tile" onClick={()=>openEditor(r)}><div className="tile-row"><strong>{r.task_detail||labels[r.kind]}</strong>{(r.kind==='tareo'||r.kind==='salida')&&r.journey_status_mixed?<span className="status mixed">Estados mixtos</span>:<span className={'status '+r.status}>{statusText[r.status]}</span>}{r.kind==='tareo'&&<small>{r.journey_activity_count||1} actividades · {executionLabels[executionState(r)]}</small>}{r.kind==='salida'&&<small>{r.journey_activity_count||1} desplazamientos en la jornada</small>}</div><small>{r.work_date} · {labels[r.kind]} {r.sst?'· '+referenceLabel(r,deps)+' '+r.sst:''}</small><div className="tile-row"><span>{hhmm(r.start_time)}–{hhmm(r.end_time)}{r.execution_end&&peruNow(new Date(r.execution_end)).date!==r.work_date&&` · Fin ${peruNow(new Date(r.execution_end)).date}`}</span><ChevronRight size={17}/></div></button>)}</div>{!visible.length&&<div className="empty"><ClipboardList size={28}/><strong>Sin registros para este periodo</strong><p>Comienza con uno de los tres formatos.</p></div>}</div>}
  {view==='catalogos'&&isAdmin&&<div className="table-card"><div className="table-head"><h2>Catálogos del sistema</h2><button className="btn primary" onClick={()=>setCatalogEditor({kind:'actividad',name:'',active:true})}><Plus size={16}/> Agregar</button></div><div className="catalog-grid">{catalog.map(c=><button className="catalog-item" key={c.id} onClick={()=>setCatalogEditor(c)}><span><strong>{c.name}</strong><small>{c.kind} · {c.active?'Activo':'Inactivo'}</small></span><ChevronRight size={16}/></button>)}</div></div>}
