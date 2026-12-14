@@ -27,6 +27,8 @@ do $migration$
 declare
  definition text;
  patched text;
+ section_definition text;
+ section_patched text;
 begin
  definition:=replace(pg_get_functiondef(
   'tareo360_user_admin.save_user_personnel_atomic(uuid,bigint,uuid,bigint,jsonb,text,text,boolean,text)'::regprocedure
@@ -93,6 +95,23 @@ begin$new$);
  return jsonb_build_object($new$);
  if patched=definition then raise exception 'No se pudo insertar la promoción administrativa auditada';end if;
  execute patched;
+
+ -- The deferred section-sync trigger must not restore an operational section
+ -- onto a profile after it has been promoted to the global Administrator role.
+ if to_regprocedure('tareo360_user_admin.sync_profile_section_from_personnel()') is not null then
+  section_definition:=replace(pg_get_functiondef(
+   'tareo360_user_admin.sync_profile_section_from_personnel()'::regprocedure
+  ),chr(13),'');
+  section_patched:=replace(section_definition,
+   $old$ if new.auth_user_id is not null and (old.auth_user_id is distinct from new.auth_user_id or old.section_id is distinct from new.section_id) then$old$,
+   $new$ if new.auth_user_id is not null
+    and exists(select 1 from public.profiles p where p.id=new.auth_user_id and p.role<>'admin')
+    and (old.auth_user_id is distinct from new.auth_user_id or old.section_id is distinct from new.section_id) then$new$);
+  if section_patched=section_definition then
+   raise exception 'No se pudo proteger la sección del perfil Administrador';
+  end if;
+  execute section_patched;
+ end if;
 end
 $migration$;
 
