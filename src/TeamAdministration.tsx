@@ -69,10 +69,10 @@ export default function TeamAdministration({profiles,departments,demo,onAccessCh
    }))
   };
  }),[departmentsInView,eligible,sections]);
+ const selectedSupervisor=supervisors.find(p=>p.id===supervisor);
  const chiefsForSelected=selectedSupervisor?.section_id?chiefs.filter(p=>
   p.department_id===selectedSupervisor.department_id&&p.section_id===selectedSupervisor.section_id
  ):[]; 
- const selectedSupervisor=supervisors.find(p=>p.id===supervisor);
  const selectedChief=chiefsForSelected.find(p=>p.id===chief);
  const selectedSectionIsActive=Boolean(selectedSupervisor?.section_id&&sections.some(s=>
   s.id===selectedSupervisor.section_id&&s.department_id===selectedSupervisor.department_id&&s.active
