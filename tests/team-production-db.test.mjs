@@ -5,16 +5,16 @@ import {btree_gist} from '@electric-sql/pglite/contrib/btree_gist';
 import {createReviewFixture,reviewId as id,reviewOwner as owner,reviewUser as user} from './fixtures/migration-review-db.mjs';
 
 let db,records={},assignment,legacy;
-const dept=id(101),autoDept=id(102),admin=id(1),chiefA=id(5),chiefB=id(6),supA=id(3),supB=id(7),peer=id(8),chiefC=id(9),supC=id(10);
+const dept=id(101),autoDept=id(102),admin=id(1),chiefA=id(5),chiefB=id(6),supA=id(3),supB=id(7),peer=id(8),chiefC=id(9),supC=id(10),chiefD=id(11),supD=id(12);
 const path=file=>new URL('../supabase/migrations/'+file,import.meta.url);
 before(async()=>{
  db=await createReviewFixture({pgliteOptions:{extensions:{btree_gist}}});
  await owner(db,"alter table auth.identities add column identity_data jsonb not null default '{}'::jsonb");
  await owner(db,"insert into public.departments(id,name) values($1,'MANTENIMIENTO MT')",[autoDept]);
- for(const n of [5,6,7,8,9,10]){
+ for(const n of [5,6,7,8,9,10,11,12]){
   await owner(db,'insert into auth.users values($1,$2,$3,now(),now())',[id(n),`team${n}@example.invalid`,{full_name:`Persona sintética ${n}`}]);
   await owner(db,"insert into auth.identities(user_id,provider,identity_data) values($1,'google',jsonb_build_object('email',$2::text,'email_verified',true))",[id(n),`team${n}@example.invalid`]);
-  const role=n===5||n===6||n===9?'jefe':'supervisor',department=n>=9?autoDept:dept;
+  const role=[5,6,9,11].includes(n)?'jefe':'supervisor',department=[9,10].includes(n)?autoDept:dept;
   await owner(db,'update public.profiles set active=true,role=$2,department_id=$3,full_name=$4 where id=$1',[id(n),role,department,'Persona Sintética']);
  }
  await owner(db,"update public.profiles set full_name='Persona Sintética' where id=$1",[supA]);
@@ -24,7 +24,7 @@ before(async()=>{
   records[key]=(await user(db,who,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'tareo','2026-11-12','Dato sintético') returning id",[who,dept])).rows[0].id;
  }
  legacy=(await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data;
- for(const [n,who,role,department] of [[3,supA,'supervisor',dept],[5,chiefA,'jefe',dept],[6,chiefB,'jefe',dept],[7,supB,'supervisor',dept],[8,peer,'supervisor',dept],[9,chiefC,'jefe',autoDept],[10,supC,'supervisor',autoDept]]){
+ for(const [n,who,role,department] of [[3,supA,'supervisor',dept],[5,chiefA,'jefe',dept],[6,chiefB,'jefe',dept],[7,supB,'supervisor',dept],[8,peer,'supervisor',dept],[9,chiefC,'jefe',autoDept],[10,supC,'supervisor',autoDept],[11,chiefD,'jefe',dept],[12,supD,'supervisor',dept]]){
   await owner(db,`insert into public.personnel_directory(personnel_code,given_names,paternal_surname,job_title,authorized_role,department_id,employment_status,link_status,auth_user_id)
    values($1,'Persona','Sintética','Prueba',$2,$3,'active','linked',$4)`,[`TEST-${n}`,role,department,who]);
  }
@@ -38,11 +38,12 @@ before(async()=>{
  await db.exec(await fs.readFile(path('20261206024522_allow_department_scoped_section_reads.sql'),'utf8'));
  const sectionA=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN A') returning id",[dept])).rows[0].id;
  const sectionB=(await owner(db,"insert into public.organizational_sections(department_id,name) values($1,'SECCIÓN B') returning id",[dept])).rows[0].id;
- for(const [who,section] of [[supA,sectionA],[chiefA,sectionA],[supB,sectionB],[chiefB,sectionB],[peer,sectionB]]){
+ for(const [who,section] of [[supA,sectionA],[chiefA,sectionA],[supB,sectionB],[chiefB,sectionB],[peer,sectionB],[supD,sectionA],[chiefD,sectionA]]){
   await owner(db,'update public.personnel_directory set section_id=$2 where auth_user_id=$1',[who,section]);
   await owner(db,'update public.profiles set section_id=$2 where id=$1',[who,section]);
  }
  await db.exec(await fs.readFile(path('20261210155426_section_head_read_scope.sql'),'utf8'));
+ await db.exec(await fs.readFile(path('20261214190000_team_section_membership_independent.sql'),'utf8'));
 });
 after(async()=>{await db?.close()});
 
@@ -91,6 +92,28 @@ test('vigencias, revisión obsoleta y auditoría preservan historia',async()=>{
  assert.equal((await user(db,admin,'select * from public.admin_list_team_assignment_audit() where assignment_id=$1',[assignment.id])).rows.length,2);
  assert.deepEqual((await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data,legacy);
 });
+test('cambiar el jefe responsable no cambia la sección directa del supervisor',async()=>{
+ const first=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supD,chiefA,'2025-01-01','Primera asignación sintética verificada'])).rows[0];
+ assert.equal(first.section_id,(await owner(db,"select id from public.organizational_sections where department_id=$1 and name='SECCIÓN A'",[dept])).rows[0].id);
+ await user(db,admin,'select public.admin_close_team_assignment($1,$2,$3,$4)',[first.id,first.revision,'2026-01-01','Cambio de responsable de sección verificado']);
+ const next=(await user(db,admin,'select * from public.admin_create_team_assignment($1,$2,$3,$4)',[supD,chiefD,'2026-01-01','Nuevo responsable de revisión verificado'])).rows[0];
+ const section=(await owner(db,"select id from public.organizational_sections where department_id=$1 and name='SECCIÓN A'",[dept])).rows[0].id;
+ assert.equal(next.section_id,section);
+ assert.equal((await owner(db,'select section_id from public.profiles where id=$1',[supD])).rows[0].section_id,section);
+ assert.equal((await owner(db,'select section_id from public.personnel_directory where auth_user_id=$1',[supD])).rows[0].section_id,section);
+});
+
+test('un vínculo de revisión no hereda una sección cuando el supervisor no la tiene',async()=>{
+ await owner(db,'update public.profiles set section_id=null where id=$1',[supB]);
+ await owner(db,'update public.personnel_directory set section_id=null where auth_user_id=$1',[supB]);
+ await assert.rejects(
+  user(db,admin,'select public.admin_create_team_assignment($1,$2,$3,$4)',[supB,chiefB,'2026-01-01','No debe heredar sección']),
+  {code:'23514'}
+ );
+ assert.equal((await owner(db,'select section_id from public.profiles where id=$1',[supB])).rows[0].section_id,null);
+ assert.equal((await owner(db,'select section_id from public.personnel_directory where auth_user_id=$1',[supB])).rows[0].section_id,null);
+});
+
 test('ejecución productiva exige equipos y conserva históricos',async()=>{
  const before=(await owner(db,'select to_jsonb(r) data from public.work_records r where id=$1',[records.a])).rows[0].data;
  await db.exec(await fs.readFile(path('20261114163908_tareo_execution_production.sql'),'utf8'));
@@ -118,17 +141,25 @@ test('RPC productiva guarda jornada nocturna y solo el jefe asignado la revisa',
 });
 
 
-test('la autoasignación distribuye solo el departamento con un jefe y una sección únicos',async()=>{
- const result=(await user(db,admin,'select public.admin_auto_assign_unambiguous_teams() result')).rows[0].result;
- assert.equal(result.assigned_count,1);
- assert.equal(result.sectioned_chiefs,1);
- assert.equal(result.sectioned_supervisors,1);
+test('la autoasignación crea vínculos por sección sin modificar la membresía de nadie',async()=>{
  const section=(await owner(db,'select id from public.organizational_sections where department_id=$1 and active',[autoDept])).rows[0].id;
- const assignment=(await owner(db,'select section_id from public.team_assignments where supervisor_id=$1 and chief_id=$2',[supC,chiefC])).rows[0];
+ for(const who of [chiefC,supC]){
+  await owner(db,'update public.profiles set section_id=$2 where id=$1',[who,section]);
+  await owner(db,'update public.personnel_directory set section_id=$2 where auth_user_id=$1',[who,section]);
+ }
+ const beforeChief=(await owner(db,'select section_id from public.profiles where id=$1',[chiefC])).rows[0].section_id;
+ const beforeSupervisor=(await owner(db,'select section_id from public.profiles where id=$1',[supC])).rows[0].section_id;
+ const result=(await user(db,admin,'select public.admin_auto_assign_unambiguous_teams() result')).rows[0].result;
+ assert.ok(result.assigned_count>=1);
+ assert.equal(result.sectioned_chiefs,0);
+ assert.equal(result.sectioned_supervisors,0);
+ const assignment=(await owner(db,'select section_id from public.team_assignments where supervisor_id=$1 and chief_id=$2 and valid_until is null',[supC,chiefC])).rows[0];
  assert.equal(assignment.section_id,section);
- assert.equal((await owner(db,'select section_id from public.profiles where id=$1',[chiefC])).rows[0].section_id,section);
- assert.equal((await owner(db,'select section_id from public.personnel_directory where auth_user_id=$1',[supC])).rows[0].section_id,section);
- const record=(await user(db,supC,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'tareo','2099-01-01','Sección automática') returning id",[supC,autoDept])).rows[0].id;
+ assert.equal((await owner(db,'select section_id from public.profiles where id=$1',[chiefC])).rows[0].section_id,beforeChief);
+ assert.equal((await owner(db,'select section_id from public.personnel_directory where auth_user_id=$1',[chiefC])).rows[0].section_id,beforeChief);
+ assert.equal((await owner(db,'select section_id from public.profiles where id=$1',[supC])).rows[0].section_id,beforeSupervisor);
+ assert.equal((await owner(db,'select section_id from public.personnel_directory where auth_user_id=$1',[supC])).rows[0].section_id,beforeSupervisor);
+ const record=(await user(db,supC,"insert into public.work_records(owner_id,department_id,kind,work_date,task_detail) values($1,$2,'tareo','2099-01-01','Sección asignada directamente') returning id",[supC,autoDept])).rows[0].id;
  assert.equal((await user(db,chiefC,'select id from public.work_records where id=$1',[record])).rows.length,1);
  assert.equal((await user(db,chiefA,'select id from public.work_records where id=$1',[record])).rows.length,0);
 });
