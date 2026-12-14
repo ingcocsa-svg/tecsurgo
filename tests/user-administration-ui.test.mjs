@@ -40,10 +40,16 @@ async function setup(role='admin',status='approved',development=false,authentica
    signOut:async()=>({error:null})
   },
   from(table){
-   calls.push(table);let own=false,target=null,start=0,end=49,mutation=null,match=[];
-   const q={select(){return q},eq(column,value){filters.push({table,column,value});match.push([column,value]);if(table==='profiles'&&column==='id')own=true;if(table==='user_approval_audit'&&column==='target_id')target=value;return q},order(){return q},limit(){return q},range(a,b){start=a;end=b;return q},maybeSingle:async()=>profileFailure?{data:null,error:{message:'Perfil temporalmente no disponible'}}:{data:table==='user_registration_requests'?structuredClone(registrationRequests.find(r=>r.auth_user_id===current.id)||null):{...current},error:null},then(resolve,reject){
+   calls.push(table);let own=false,target=null,start=0,end=49,mutation=null,match=[],maximum=Infinity,cursor=null,orders=[],countRequested=false;
+   const q={select(_columns,opts){countRequested=opts?.count==='exact';return q},eq(column,value){filters.push({table,column,value});match.push([column,value]);if(table==='profiles'&&column==='id')own=true;if(table==='user_approval_audit'&&column==='target_id')target=value;return q},order(column,opts){orders.push([column,opts?.ascending!==false]);return q},limit(n){maximum=n;return q},abortSignal(){return q},or(expression){const match=expression.match(/^created_at\.lt\.(.*),and\(created_at\.eq\.(.*),id\.lt\.(.*)\)$/);assert.ok(match,'Unexpected cursor: '+expression);assert.equal(match[1],match[2]);cursor={created_at:match[1],id:match[3]};return q},range(a,b){start=a;end=b;return q},maybeSingle:async()=>profileFailure?{data:null,error:{message:'Perfil temporalmente no disponible'}}:{data:table==='user_registration_requests'?structuredClone(registrationRequests.find(r=>r.auth_user_id===current.id)||null):{...current},error:null},then(resolve,reject){
      const rows=table==='profiles'?(own?[current]:people):table==='departments'?departments:table==='organizational_sections'?sections:table==='work_records'?(options.records||[]):table==='catalog_items'?(options.catalog||[]):table==='user_approval_audit'?events.filter(e=>e.target_id===target).slice(start,end+1):table==='personnel_directory'?personnelRoster:table==='personnel_link_requests'?personnelRequests:table==='user_registration_requests'?registrationRequests:[];
-    return Promise.resolve({data:structuredClone(rows),error:null}).then(resolve,reject);
+    let selected=rows;
+     if(table==='work_records'){
+      selected=rows.filter(row=>match.every(([k,v])=>row[k]===v));
+      if(cursor)selected=selected.filter(row=>row.created_at<cursor.created_at||(row.created_at===cursor.created_at&&row.id<cursor.id));
+      selected=[...selected].sort((a,b)=>{for(const [k,asc] of orders){const cmp=String(a[k]??'').localeCompare(String(b[k]??''));if(cmp)return asc?cmp:-cmp}return 0});
+     }
+     return Promise.resolve({data:structuredClone(table==='work_records'?selected.slice(0,maximum):selected),error:null,count:countRequested?selected.length:null}).then(resolve,reject);
    },insert(value){assert.equal(table,'departments');mutation={action:'insert',value};return q},update(value){assert.equal(table,'departments','Direct profile update must not be used');mutation={action:'update',value};return q},async single(){assert.equal(table,'departments');departmentWrites.push(structuredClone(mutation));if(departmentError)return {data:null,error:departmentError};assert.equal(current.role,'admin');let saved;if(mutation.action==='insert'){saved={id:id(200+departments.length),...mutation.value};departments.push(saved)}else{const index=departments.findIndex(d=>match.every(([k,v])=>d[k]===v));assert.ok(index>=0);saved={...departments[index],...mutation.value};departments[index]=saved}return {data:structuredClone(saved),error:null}}};return q;
   },
   rpc(name,args){
@@ -722,6 +728,28 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
  }finally{assistant.close()}
  const supervisor=await setup('supervisor','approved');
  try{assert.equal(supervisor.w.document.querySelector('[aria-label="Seguimiento por supervisor"]'),null);assert.equal(supervisor.w.document.querySelector('.workspace.tracking-dashboard'),null)}finally{supervisor.close()}
+});
+
+test('Inicio conserva registros antiguos tras superar 1000 filas y refleja una aprobación remota',async()=>{
+ const older={...activityRecord('old-salida',id(3),department.id,'Salida antigua visible'),created_at:'2026-11-01T09:00:00Z',updated_at:'2026-11-01T09:00:00Z',status:'observado'};
+ const records=[older,...Array.from({length:1001},(_,i)=>({...activityRecord(id(5000+i),id(1),department.id,'Actividad reciente de otro usuario'),kind:'tareo'}))];
+ const ui=await setup('admin','approved',false,true,{records});
+ try{
+  await ui.fill('Periodo','todo');
+  await ui.fill('Supervisor',id(3));
+  const row=()=>[...ui.w.document.querySelectorAll('.tracking-table tbody tr')].find(r=>r.textContent.includes('Usuario sintético 3'));
+  const metric=label=>row()?.querySelector('[data-label="'+label+'"]')?.textContent;
+  assert.equal(metric('Salidas'),'1');assert.equal(metric('Observados'),'1');
+  assert.ok(ui.body().includes('Salida antigua visible'));
+  const previousReads=ui.calls.filter(table=>table==='work_records').length;
+  assert.ok(previousReads>=4,'Debe completar todas las páginas');
+  ui.advanceTime(30000);ui.w.dispatchEvent(new ui.w.Event('focus'));await pause();
+  assert.equal(ui.calls.filter(table=>table==='work_records').length,previousReads,'No debe consultar registros cada 30 segundos');
+  older.status='aprobado';older.updated_at='2026-12-14T16:00:00Z';
+  ui.advanceTime(90000);ui.w.dispatchEvent(new ui.w.Event('focus'));
+  await until(()=>metric('Aprobados')==='1','aprobación remota');
+  assert.equal(metric('Observados'),'0');assert.equal(metric('Salidas'),'1');assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
 });
 
 test('Inicio conserva secciones y filtros después de actualizar usuarios desde Administración',async()=>{
