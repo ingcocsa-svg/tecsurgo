@@ -87,16 +87,16 @@ test('administra y recupera una cuenta rechazada creando su ficha desde una sola
 
 test('asigna Administrador desde Revisar usuario y conserva el rol operativo del Padrón',async()=>{
  const active=await addGoogleUser(22);
- await reviewOwner(db,"update public.profiles set full_name='Usuario de prueba',role='supervisor',active=true,approval_status='approved',department_id=$2 where id=$1",[active.id,department]);
+ await reviewOwner(db,"update public.profiles set full_name='Usuario de prueba',role='supervisor',active=false,approval_status='rejected' where id=$1",[active.id]);
  const official={personnel_code:'SUP-ADMIN-22',given_names:'USUARIO',paternal_surname:'PRUEBA',maternal_surname:null,
   job_title:'Supervisor',authorized_role:'supervisor',department_id:department,authorized_email:active.email,employment_status:'active'};
- await reviewUser(db,admin,'select public.admin_import_personnel($1::jsonb)',[JSON.stringify([official])]);
- const unlinked=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-ADMIN-22'")).rows[0];
- await reviewUser(db,admin,'select public.admin_attach_existing_personnel($1,$2,$3,$4)',[
-  unlinked.id,active.id,'Identidad verificada mediante Recursos Humanos',true
+ let profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
+ await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
+  active.id,profile.revision,null,null,JSON.stringify({...official,account_role:'supervisor'}),
+  null,'Identidad verificada mediante Recursos Humanos',true,'approve'
  ]);
- const linked=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[unlinked.id])).rows[0];
- const profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
+ let linked=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-ADMIN-22'")).rows[0];
+ profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
  await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
   active.id,profile.revision,linked.id,linked.revision,JSON.stringify({...official,account_role:'admin'}),
   null,'Asignación de Administrador autorizada por gerencia',false,'save'
@@ -114,17 +114,17 @@ test('asigna Administrador desde Revisar usuario y conserva el rol operativo del
 
 test('recupera una cuenta rechazada con el rol Administrador seleccionado',async()=>{
  const rejected=await addGoogleUser(23);
- await reviewOwner(db,"update public.profiles set full_name='Usuario rechazado',role='supervisor',active=true,approval_status='approved',department_id=$2 where id=$1",[rejected.id,department]);
+ await reviewOwner(db,"update public.profiles set full_name='Usuario rechazado',role='supervisor',active=false,approval_status='rejected' where id=$1",[rejected.id]);
  const official={personnel_code:'SUP-ADMIN-23',given_names:'USUARIO',paternal_surname:'RECHAZADO',maternal_surname:null,
   job_title:'Supervisor',authorized_role:'supervisor',department_id:department,authorized_email:rejected.email,employment_status:'active'};
- await reviewUser(db,admin,'select public.admin_import_personnel($1::jsonb)',[JSON.stringify([official])]);
- const unlinked=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-ADMIN-23'")).rows[0];
- await reviewUser(db,admin,'select public.admin_attach_existing_personnel($1,$2,$3,$4)',[
-  unlinked.id,rejected.id,'Identidad verificada mediante Recursos Humanos',true
+ let profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[rejected.id])).rows[0];
+ await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
+  rejected.id,profile.revision,null,null,JSON.stringify({...official,account_role:'supervisor'}),
+  null,'Identidad verificada mediante Recursos Humanos',true,'approve'
  ]);
  await reviewOwner(db,"update public.profiles set active=false,approval_status='rejected' where id=$1",[rejected.id]);
- const linked=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[unlinked.id])).rows[0];
- const profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[rejected.id])).rows[0];
+ const linked=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-ADMIN-23'")).rows[0];
+ profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[rejected.id])).rows[0];
  await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
   rejected.id,profile.revision,linked.id,linked.revision,JSON.stringify({...official,account_role:'admin'}),
   null,'Recuperación y asignación autorizadas por gerencia',true,'approve'
