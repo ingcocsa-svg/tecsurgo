@@ -12,6 +12,9 @@ begin
     or to_regclass('public.user_approval_audit') is null then
   raise exception 'Requiere administración de usuarios, Padrón, equipos e historial de aprobaciones';
  end if;
+ if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='section_id') then
+  raise exception 'La migración de secciones debe estar instalada antes de asignar Administradores';
+ end if;
  if not exists(
   select 1 from pg_constraint c
   where c.conrelid='public.profiles'::regclass and c.contype='c'
