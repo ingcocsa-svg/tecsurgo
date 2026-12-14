@@ -43,7 +43,7 @@ before(async()=>{
   await owner(db,'update public.profiles set section_id=$2 where id=$1',[who,section]);
  }
  await db.exec(await fs.readFile(path('20261210155426_section_head_read_scope.sql'),'utf8'));
- await db.exec(await fs.readFile(path('20261214190000_team_section_membership_independent.sql'),'utf8'));
+ await db.exec(await fs.readFile(path('20261214203453_team_section_membership_independent.sql'),'utf8'));
 });
 after(async()=>{await db?.close()});
 
