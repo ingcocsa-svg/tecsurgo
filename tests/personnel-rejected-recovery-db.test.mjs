@@ -27,7 +27,7 @@ before(async()=>{
  await db.exec(recovery);
  const unified=await fs.readFile(new URL('../supabase/migrations/20261206213000_unify_user_personnel_management.sql',import.meta.url),'utf8');
  await db.exec(unified);
- const adminRole=await fs.readFile(new URL('../supabase/migrations/20261214133000_allow_admin_role_from_user_review.sql',import.meta.url),'utf8');
+ const adminRole=await fs.readFile(new URL('../supabase/migrations/20261214174047_allow_admin_role_from_user_review.sql',import.meta.url),'utf8');
  await db.exec(adminRole);
 });
 after(async()=>{if(db)await db.close()});
