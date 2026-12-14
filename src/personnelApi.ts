@@ -1,5 +1,6 @@
 import {supabase} from './supabase';
 import type {PersonnelInput} from './personnelImport';
+import type {Role} from './types';
 
 export type Personnel={id:string;section_id?:string|null;personnel_code:string;given_names:string;paternal_surname:string;maternal_surname:string|null;job_title:string;authorized_role:'jefe'|'supervisor'|'asistente_operativo';department_id:string;authorized_email:string|null;employment_status:'active'|'inactive';link_status:'unlinked'|'pending'|'linked';auth_user_id:string|null;revision:number;created_at:string;updated_at:string};
 export type PersonnelRequest={id:string;auth_user_id:string;candidate_personnel_id:string|null;claimed_code:string|null;google_email:string;match_method:'email'|'code'|'manual';status:'pending'|'approved'|'rejected';created_at:string;reviewed_at:string|null;reviewed_by:string|null;review_reason:string|null};
@@ -25,11 +26,11 @@ export async function correctPersonnel(person:Personnel,changes:PersonnelInput,r
 
 export async function saveUserPersonnelAtomic(args:{
  userId:string;profileRevision:number;personnelId:string|null;personnelRevision:number|null;personnelData:PersonnelInput;
- dni:string;reason:string;identityVerified:boolean;action:'save'|'approve';
+ accountRole:Role;dni:string;reason:string;identityVerified:boolean;action:'save'|'approve';
 }):Promise<{profile:import('./types').Profile;personnel:Personnel;recovered:boolean;createdPersonnel:boolean}>{
  const {data,error}=await client().rpc('admin_save_user_personnel_atomic',{
   p_auth_user_id:args.userId,p_expected_profile_revision:args.profileRevision,p_personnel_id:args.personnelId,
-  p_expected_personnel_revision:args.personnelRevision,p_personnel_data:args.personnelData,p_dni:args.dni.trim()||null,p_reason:args.reason.trim(),
+  p_expected_personnel_revision:args.personnelRevision,p_personnel_data:{...args.personnelData,account_role:args.accountRole},p_dni:args.dni.trim()||null,p_reason:args.reason.trim(),
   p_identity_verified:args.identityVerified,p_action:args.action
  });
  if(error)throw new Error(message(error));
