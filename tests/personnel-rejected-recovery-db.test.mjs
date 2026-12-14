@@ -27,6 +27,8 @@ before(async()=>{
  await db.exec(recovery);
  const unified=await fs.readFile(new URL('../supabase/migrations/20261206213000_unify_user_personnel_management.sql',import.meta.url),'utf8');
  await db.exec(unified);
+ const adminRole=await fs.readFile(new URL('../supabase/migrations/20261214133000_allow_admin_role_from_user_review.sql',import.meta.url),'utf8');
+ await db.exec(adminRole);
 });
 after(async()=>{if(db)await db.close()});
 
@@ -81,6 +83,33 @@ test('administra y recupera una cuenta rechazada creando su ficha desde una sola
  assert.equal(profile.department_id,department);assert.equal(linked.auth_user_id,rejected.id);assert.equal(linked.link_status,'linked');
  assert.equal((await reviewOwner(db,"select count(*)::int n from public.personnel_link_audit where auth_user_id=$1 and action='attach'",[rejected.id])).rows[0].n,1);
  assert.equal((await reviewOwner(db,"select count(*)::int n from public.user_approval_audit where target_id=$1 and action='approve'",[rejected.id])).rows[0].n,1);
+});
+
+test('asigna Administrador desde Revisar usuario y conserva el rol operativo del Padrón',async()=>{
+ const active=await addGoogleUser(22);
+ await reviewOwner(db,"update public.profiles set full_name='Usuario de prueba',role='supervisor',active=true,approval_status='approved',department_id=$2 where id=$1",[active.id,department]);
+ const official={personnel_code:'SUP-ADMIN-22',given_names:'USUARIO',paternal_surname:'PRUEBA',maternal_surname:null,
+  job_title:'Supervisor',authorized_role:'supervisor',department_id:department,authorized_email:active.email,employment_status:'active'};
+ await reviewUser(db,admin,'select public.admin_import_personnel($1::jsonb)',[JSON.stringify([official])]);
+ const unlinked=(await reviewOwner(db,"select * from public.personnel_directory where personnel_code='SUP-ADMIN-22'")).rows[0];
+ await reviewUser(db,admin,'select public.admin_attach_existing_personnel($1,$2,$3,$4)',[
+  unlinked.id,active.id,'Identidad verificada mediante Recursos Humanos',true
+ ]);
+ const linked=(await reviewOwner(db,'select * from public.personnel_directory where id=$1',[unlinked.id])).rows[0];
+ const profile=(await reviewOwner(db,'select * from public.profiles where id=$1',[active.id])).rows[0];
+ await reviewUser(db,admin,'select public.admin_save_user_personnel_atomic($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)',[
+  active.id,profile.revision,linked.id,linked.revision,JSON.stringify({...official,account_role:'admin'}),
+  null,'Asignación de Administrador autorizada por gerencia',false,'save'
+ ]);
+ const promoted=(await reviewOwner(db,'select role,active,approval_status,department_id from public.profiles where id=$1',[active.id])).rows[0];
+ const preserved=(await reviewOwner(db,'select authorized_role,department_id,auth_user_id,link_status from public.personnel_directory where id=$1',[linked.id])).rows[0];
+ assert.equal(promoted.role,'admin');assert.equal(promoted.active,true);assert.equal(promoted.approval_status,'approved');
+ assert.equal(promoted.department_id,department);
+ assert.equal(preserved.authorized_role,'supervisor');assert.equal(preserved.department_id,department);
+ assert.equal(preserved.auth_user_id,active.id);assert.equal(preserved.link_status,'linked');
+ const audit=(await reviewOwner(db,"select action,reason,previous_data->>'role' as old_role,new_data->>'role' as new_role from public.user_approval_audit where target_id=$1 order by id desc limit 1",[active.id])).rows[0];
+ assert.equal(audit.action,'update');assert.equal(audit.reason,'Asignación de Administrador autorizada por gerencia');
+ assert.equal(audit.old_role,'supervisor');assert.equal(audit.new_role,'admin');
 });
 
 test('edita ficha vinculada y DNI de una cuenta activa de forma atómica',async()=>{
