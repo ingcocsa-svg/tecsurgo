@@ -93,6 +93,14 @@ begin$new$);
  definition:=patched;
 
  patched:=replace(definition,
+  $old$perform tareo360_user_admin.manage_user(target.id,'approve',person.authorized_role,person.department_id,
+    p_reason,target.revision,official_name,nullif(btrim(p_dni),''));$old$,
+  $new$perform tareo360_user_admin.manage_user(target.id,'approve',account_role,person.department_id,
+    p_reason,target.revision,official_name,nullif(btrim(p_dni),''));$new$);
+ if patched=definition then raise exception 'No se encontró la asignación de rol durante la recuperación de usuarios';end if;
+ definition:=patched;
+
+ patched:=replace(definition,
   $old$official_name:=btrim(person.given_names||' '||person.paternal_surname||' '||coalesce(person.maternal_surname,''));
  if person.auth_user_id is null then$old$,
   $new$official_name:=btrim(person.given_names||' '||person.paternal_surname||' '||coalesce(person.maternal_surname,''));
