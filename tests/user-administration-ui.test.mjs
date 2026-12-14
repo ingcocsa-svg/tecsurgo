@@ -102,7 +102,7 @@ async function setup(role='admin',status='approved',development=false,authentica
      if(selected&&args.p_expected_personnel_revision!==selected.revision)return Promise.resolve({data:null,error:{code:'40001',message:'La ficha cambió durante la revisión'}});
      if(!selected&&personnelRoster.some(p=>p.personnel_code===args.p_personnel_data.personnel_code))return Promise.resolve({data:null,error:{code:'23505',message:'El código ya existe'}});
      if(args.p_action==='approve'&&!args.p_identity_verified)return Promise.resolve({data:null,error:{code:'22023',message:'Confirma la identidad'}});
-     const official=args.p_personnel_data;
+     const {account_role:accountRole,...official}=args.p_personnel_data;
      if(!official.personnel_code||!official.given_names||!official.paternal_surname||!official.job_title)return Promise.resolve({data:null,error:{code:'22023',message:'Ficha incompleta'}});
      const previous={...target};
      const person=selected?{...selected,...official,link_status:'linked',auth_user_id:target.id,revision:(selected.revision||0)+1}:
@@ -110,7 +110,7 @@ async function setup(role='admin',status='approved',development=false,authentica
      if(selected)personnelRoster=personnelRoster.map(p=>p.id===selected.id?person:p);else personnelRoster.push(person);
      const inactive=official.employment_status==='inactive';
      Object.assign(target,{full_name:[official.given_names,official.paternal_surname,official.maternal_surname].filter(Boolean).join(' '),
-      dni:args.p_dni,role:official.authorized_role,department_id:official.department_id,section_id:official.section_id||null,
+      dni:args.p_dni,role:accountRole||official.authorized_role,department_id:official.department_id,section_id:official.section_id||null,
       active:!inactive,approval_status:inactive?'disabled':'approved',approved_at:args.p_action==='approve'?'2026-11-15T15:00:00Z':target.approved_at,
       approved_by:args.p_action==='approve'?current.id:target.approved_by,revision:target.revision+1});
      events.unshift({id:events.length+1,target_id:target.id,actor_id:current.id,actor_name:current.full_name,actor_email:current.email,
@@ -142,7 +142,7 @@ async function setup(role='admin',status='approved',development=false,authentica
  const fill=async(label,value)=>{const aliases={'Inicio':'Inicio actividad 1','Fin':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea'},candidates=[aliases[label],label].filter(Boolean);const input=[...w.document.querySelectorAll('input,select,textarea')].find(x=>candidates.includes(x.getAttribute('aria-label')))||[...w.document.querySelectorAll('label')].find(x=>candidates.includes(x.querySelector('span')?.textContent))?.querySelector('input,select,textarea');assert.ok(input,'No existe campo '+candidates.join(' / '));const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  const openAdmin=async()=>{await click('Administración de usuarios');await until(()=>body().includes('1 solicitudes pendientes'))};
  const review=async(email)=>{const row=[...w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes(email));assert.ok(row,email);row.querySelector('button').click();await until(()=>w.document.querySelector('[aria-labelledby="user-review-title"]'));};
- return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,oauthCalls,advanceTime:ms=>{clock+=ms},getPersonnelRoster:()=>personnelRoster,getRegistrationRequests:()=>registrationRequests,registrationSectionCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
+ return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,oauthCalls,advanceTime:ms=>{clock+=ms},getUserProfile:userId=>people.find(p=>p.id===userId),getPersonnelRoster:()=>personnelRoster,getRegistrationRequests:()=>registrationRequests,registrationSectionCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
 }
 
 test('una falla temporal al verificar la sesión conserva el formulario abierto',async()=>{
@@ -559,6 +559,30 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
   assert.ok(call);assert.equal(call.args.p_auth_user_id,id(3));assert.equal(call.args.p_personnel_id,id(402));assert.equal(call.args.p_expected_personnel_revision,2);
   assert.equal(call.args.p_action,'save');assert.equal(call.args.p_dni,'87654321');
   assert.equal(call.args.p_personnel_data.given_names,'NOMBRE CORREGIDO');assert.equal(ui.rpcCalls.length,0);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('Revisar usuario permite seleccionar Administrador sin cambiar el rol operativo del Padrón',async()=>{
+ const person={id:id(402),personnel_code:'SUP-003',given_names:'USUARIO',paternal_surname:'SINTETICO',maternal_surname:'3',
+  job_title:'Supervisor',authorized_role:'supervisor',department_id:department.id,authorized_email:'usuario3@example.invalid',
+  employment_status:'active',link_status:'linked',auth_user_id:id(3),revision:2};
+ const ui=await setup('admin','approved',false,true,{personnelFeature:true,personnelRoster:[person]});try{
+  await ui.openAdmin();await ui.click('Activo 2');await ui.review('usuario3@example.invalid');
+  await until(()=>ui.body().includes('Datos del usuario y ficha oficial'));
+  await ui.fill('Justificación de los cambios','Asignación de Administrador autorizada por gerencia');
+  await ui.fill('Rol oficial del usuario','admin');
+  const role=ui.w.document.querySelector('[aria-label="Rol oficial del usuario"]');
+  assert.ok(role.querySelector('option[value="admin"]'),'el selector muestra Administrador');
+  assert.equal(role.value,'admin');
+  await ui.click('Guardar cambios');
+  await until(()=>ui.getUserProfile(id(3))?.role==='admin');
+  const call=ui.personnelRpcCalls.find(x=>x.name==='admin_save_user_personnel_atomic');
+  assert.ok(call);assert.equal(call.args.p_personnel_data.account_role,'admin');
+  assert.equal(call.args.p_personnel_data.authorized_role,'supervisor');
+  assert.equal(ui.getUserProfile(id(3)).role,'admin');
+  assert.equal(ui.getPersonnelRoster()[0].authorized_role,'supervisor');
+  assert.equal(ui.getPersonnelRoster()[0].auth_user_id,id(3));
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });

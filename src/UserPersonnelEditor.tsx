@@ -36,6 +36,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
  const [sections,setSections]=useState<OrganizationalSection[]>([]);
  const [personId,setPersonId]=useState('');
  const [form,setForm]=useState<PersonnelInput>(()=>fromUser(user));
+ const [accountRole,setAccountRole]=useState<Profile['role']>(user.role);
  const [dni,setDni]=useState(user.dni||'');
  const [reason,setReason]=useState('');
  const [identityVerified,setIdentityVerified]=useState(false);
@@ -60,8 +61,8 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    setRoster(people);setSections(sectionRows);setLoaded(true);
    const linked=people.find(person=>person.auth_user_id===user.id);
    const match=linked||people.find(person=>person.link_status==='unlinked'&&person.employment_status==='active'&&person.authorized_email?.toLowerCase()===user.email?.toLowerCase());
-   if(match){setPersonId(match.id);setForm(fromPersonnel(match))}
-   else{setPersonId('');setForm(fromUser(user))}
+   if(match){setPersonId(match.id);setForm(fromPersonnel(match));setAccountRole(match.auth_user_id===user.id?user.role:match.authorized_role)}
+   else{setPersonId('');setForm(fromUser(user));setAccountRole(user.role)}
   }).catch(e=>{if(live)setError(e instanceof Error?e.message:'No se pudo cargar el Padrón maestro.')})
   .finally(()=>{if(live)setLoading(false)});
   return()=>{live=false};
@@ -70,10 +71,16 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
   setForm(old=>({...old,[key]:value,...(key==='department_id'?{section_id:null}:{}),...(key==='authorized_role'&&value==='asistente_operativo'?{section_id:null}:{})}));
   setIdentityVerified(false);setError('');if(!refreshFailed)setBlockedByConflict(false);
  }
+ function changeAccountRole(value:Profile['role']){
+  setAccountRole(value);
+  if(value!=='admin')setForm(old=>({...old,authorized_role:value as PersonnelInput['authorized_role'],...(value==='asistente_operativo'?{section_id:null}:{})}));
+  setIdentityVerified(false);setError('');if(!refreshFailed)setBlockedByConflict(false);
+ }
  function selectPerson(value:string){
   setPersonId(value);
   const person=roster.find(row=>row.id===value);
   setForm(person?fromPersonnel(person):fromUser(user));
+  setAccountRole(person?.authorized_role??user.role);
   setIdentityVerified(false);setError('');if(!refreshFailed)setBlockedByConflict(false);
  }
  function validate(){
@@ -81,7 +88,8 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
   if(!/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(value.personnel_code))return 'Indica el código oficial (2 a 32 caracteres).';
   if(!value.given_names||value.given_names.length>120||!value.paternal_surname||value.paternal_surname.length>80||(value.maternal_surname||'').length>80)return 'Completa nombres y apellidos oficiales.';
   if(!value.job_title||value.job_title.length>150)return 'Indica el cargo oficial.';
-  if(!['jefe','supervisor','asistente_operativo'].includes(value.authorized_role))return 'Selecciona un rol válido.';
+  if(!['admin','jefe','supervisor','asistente_operativo'].includes(accountRole))return 'Selecciona un rol válido.';
+  if(!['jefe','supervisor','asistente_operativo'].includes(value.authorized_role))return 'Selecciona un rol operativo válido.';
   if(!availableDepartments.some(department=>department.id===value.department_id))return 'Selecciona un departamento activo.';
   if(value.section_id&&!sections.some(section=>section.id===value.section_id&&section.active&&section.department_id===value.department_id))return 'La sección debe estar activa y pertenecer al departamento.';
   if(value.authorized_role==='asistente_operativo'&&value.section_id)return 'El asistente operativo no utiliza una sección.';
@@ -100,8 +108,9 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    const action=rejected?'approve':'save';
    const result=await saveUserPersonnelAtomic({
     userId:user.id,profileRevision,personnelId:personId||null,personnelRevision:selected?.revision??null,personnelData:normalize(form),
-    dni,reason,identityVerified,action
+    accountRole,dni,reason,identityVerified,action
    });
+   setAccountRole(result.profile.role);
    setProfileRevision(result.profile.revision??profileRevision);
    await onProfileUpdated(result.profile);
    onAccessCheck();
@@ -109,7 +118,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    setNotice(result.recovered?'Cuenta recuperada y aprobada. La identidad y el historial se conservaron.':'Cambios del usuario y del Padrón guardados correctamente.');
    const refreshed=await listPersonnel();setRoster(refreshed);
    const linked=refreshed.find(person=>person.auth_user_id===user.id);
-   if(linked){setPersonId(linked.id);setForm(fromPersonnel(linked))}
+   if(linked){setPersonId(linked.id);setForm(fromPersonnel(linked));setAccountRole(result.profile.role)}
   }catch(e){
    const message=e instanceof Error?e.message:'No se pudieron guardar los datos del usuario.';
    if(/(?:usuario|ficha) cambi[oó].*(?:revisi[oó]n|actualiza la lista)|actualiza la lista/i.test(message)){
@@ -120,8 +129,8 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
      const freshLinked=freshPeople.find(person=>person.auth_user_id===user.id);
      const freshSelected=freshLinked||freshPeople.find(person=>person.id===personId)||null;
      setRoster(freshPeople);setLoaded(true);setProfileRevision(freshUser.revision??0);
-     if(freshSelected){setPersonId(freshSelected.id);setForm(fromPersonnel(freshSelected))}
-     else{setPersonId('');setForm(fromUser(freshUser))}
+     if(freshSelected){setPersonId(freshSelected.id);setForm(fromPersonnel(freshSelected));setAccountRole(freshSelected.auth_user_id===freshUser.id?freshUser.role:freshSelected.authorized_role)}
+     else{setPersonId('');setForm(fromUser(freshUser));setAccountRole(freshUser.role)}
      await onProfileUpdated(freshUser);
      setBlockedByConflict(true);setRefreshFailed(false);setError('');
      setNotice('Los datos habían cambiado en el servidor. Actualizamos la cuenta y la ficha oficial. Revisa los valores; si aún necesitas corregir algo, modifica el campo correspondiente antes de guardar nuevamente.');
@@ -148,7 +157,7 @@ export default function UserPersonnelEditor({user,departments,onProfileUpdated,o
    <label>Correo autorizado<input aria-label="Correo autorizado del usuario" type="email" value={form.authorized_email||''} onChange={e=>change('authorized_email',e.target.value)} disabled={saving}/></label>
    <h3>Organización y cargo</h3>
    <label>Cargo<input aria-label="Cargo oficial del usuario" value={form.job_title} onChange={e=>change('job_title',e.target.value)} disabled={saving}/></label>
-   <label>Rol<select aria-label="Rol oficial del usuario" value={form.authorized_role} onChange={e=>change('authorized_role',e.target.value as PersonnelInput['authorized_role'])} disabled={saving}><option value="supervisor">Supervisor</option><option value="jefe">Jefe de sección</option><option value="asistente_operativo">Asistente operativo</option></select></label>
+   <label>Rol<select aria-label="Rol oficial del usuario" value={accountRole} onChange={e=>changeAccountRole(e.target.value as Profile['role'])} disabled={saving}><option value="supervisor">Supervisor</option><option value="jefe">Jefe de sección</option><option value="asistente_operativo">Asistente operativo</option><option value="admin">Administrador</option></select></label>
    <label>Departamento<select aria-label="Departamento oficial del usuario" value={form.department_id} onChange={e=>change('department_id',e.target.value)} disabled={saving}><option value="">Seleccionar departamento</option>{departments.map(department=><option key={department.id} value={department.id} disabled={department.active===false}>{department.name}{department.active===false?' (inactivo)':''}</option>)}</select></label>
    {form.authorized_role!=='asistente_operativo'&&<label>Sección<select aria-label="Sección oficial del usuario" value={form.section_id||''} onChange={e=>change('section_id',e.target.value||null)} disabled={saving||!availableSections.length}><option value="">Sin sección</option>{availableSections.map(section=><option key={section.id} value={section.id}>{section.name}</option>)}{form.section_id&&!availableSections.some(section=>section.id===form.section_id)&&<option value={form.section_id} disabled>Sección actual no disponible</option>}</select></label>}
    <label>Estado laboral<select aria-label="Estado laboral oficial del usuario" value={form.employment_status} onChange={e=>change('employment_status',e.target.value as PersonnelInput['employment_status'])} disabled={saving}><option value="active">Activo</option><option value="inactive">Inactivo (desactiva el acceso)</option></select></label>

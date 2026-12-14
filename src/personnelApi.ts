@@ -25,11 +25,11 @@ export async function correctPersonnel(person:Personnel,changes:PersonnelInput,r
 
 export async function saveUserPersonnelAtomic(args:{
  userId:string;profileRevision:number;personnelId:string|null;personnelRevision:number|null;personnelData:PersonnelInput;
- dni:string;reason:string;identityVerified:boolean;action:'save'|'approve';
+ accountRole:import('./types').Role;dni:string;reason:string;identityVerified:boolean;action:'save'|'approve';
 }):Promise<{profile:import('./types').Profile;personnel:Personnel;recovered:boolean;createdPersonnel:boolean}>{
  const {data,error}=await client().rpc('admin_save_user_personnel_atomic',{
   p_auth_user_id:args.userId,p_expected_profile_revision:args.profileRevision,p_personnel_id:args.personnelId,
-  p_expected_personnel_revision:args.personnelRevision,p_personnel_data:args.personnelData,p_dni:args.dni.trim()||null,p_reason:args.reason.trim(),
+  p_expected_personnel_revision:args.personnelRevision,p_personnel_data:{...args.personnelData,account_role:args.accountRole},p_dni:args.dni.trim()||null,p_reason:args.reason.trim(),
   p_identity_verified:args.identityVerified,p_action:args.action
  });
  if(error)throw new Error(message(error));
