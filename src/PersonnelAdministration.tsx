@@ -8,7 +8,6 @@ import './personnel-administration.css';
 
 type Props={departments:Department[];profiles:Profile[];demo:boolean;onEnabledChange:(enabled:boolean)=>void;onAccessCheck:()=>void};
 const officialName=(p:Personnel)=>[p.given_names,p.paternal_surname,p.maternal_surname].filter(Boolean).join(' ');
-const editable=(p:Personnel):PersonnelInput=>({personnel_code:p.personnel_code,given_names:p.given_names,paternal_surname:p.paternal_surname,maternal_surname:p.maternal_surname,job_title:p.job_title,authorized_role:p.authorized_role,department_id:p.department_id,section_id:p.section_id??null,authorized_email:p.authorized_email,employment_status:p.employment_status});
 
 export default function PersonnelAdministration({departments,demo,onEnabledChange,onAccessCheck}:Props){
  const [enabled,setEnabled]=useState<boolean|null>(null),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false);
