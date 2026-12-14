@@ -525,7 +525,7 @@ test('Revisar usuario permite corregir y recuperar una cuenta rechazada sin sali
   await ui.fill('Apellido paterno oficial del usuario','GARCIA');
   await ui.fill('Cargo oficial del usuario','Jefe de sección');
   await ui.fill('DNI oficial del usuario','12345678');
-  await ui.fill('Rol oficial del usuario','jefe');
+  await ui.fill('Rol de acceso del usuario','jefe');
   await ui.fill('Departamento oficial del usuario',department.id);
   await ui.fill('Justificación de los cambios','Identidad y cargo confirmados con Recursos Humanos');
   const verified=ui.w.document.querySelector('[aria-label="Confirmo identidad independiente"]');assert.ok(verified);verified.click();await pause();
@@ -551,7 +551,7 @@ test('Revisar usuario permite corregir nombre, DNI, cargo y área de una cuenta 
   await ui.fill('Apellido paterno oficial del usuario','APELLIDO');
   await ui.fill('Cargo oficial del usuario','Jefe de sección');
   await ui.fill('DNI oficial del usuario','87654321');
-  await ui.fill('Rol oficial del usuario','jefe');
+  await ui.fill('Rol de acceso del usuario','jefe');
   await ui.fill('Justificación de los cambios','Corrección autorizada y cotejada con el padrón');
   await ui.click('Guardar cambios');
   await until(()=>ui.body().includes('Cambios del usuario y del Padrón guardados correctamente.'));
@@ -569,8 +569,8 @@ test('Revisar usuario permite asignar el rol Administrador a una cuenta activa',
   await ui.openAdmin();await ui.click('Activo 2');await ui.review('usuario3@example.invalid');
   await until(()=>ui.body().includes('Datos del usuario y ficha oficial'));
   await ui.fill('Justificación de los cambios','Promoción autorizada y verificada por la gerencia.');
-  await ui.fill('Rol oficial del usuario','admin');
-  assert.equal(ui.w.document.querySelector('[aria-label="Rol oficial del usuario"]').value,'admin');
+  await ui.fill('Rol de acceso del usuario','admin');
+  assert.equal(ui.w.document.querySelector('[aria-label="Rol de acceso del usuario"]').value,'admin');
   assert.ok(ui.body().includes('acceso global'));
   await ui.click('Asignar rol Administrador');
   await until(()=>!ui.w.document.querySelector('.user-personnel-editor')&&ui.body().includes('Rol asignado'));
