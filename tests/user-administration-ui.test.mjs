@@ -19,7 +19,7 @@ before(async()=>{
 const pause=()=>new Promise(resolve=>setTimeout(resolve,10));
 async function until(check,message='estado esperado'){for(let i=0;i<250;i++){if(check())return;await pause()}throw new Error('No llegó: '+message)}
 async function setup(role='admin',status='approved',development=false,authenticated=true,options={}){
-  const errors=[],calls=[],rpcCalls=[],recordDeletionRpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[],registrationSectionCalls=[];let workRecords=structuredClone(options.records||[]);let departments=options.emptyDepartments?[]:structuredClone(options.departments||[{...department}]),sections=structuredClone(options.sections||[section]),departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
+  const errors=[],calls=[],rpcCalls=[],recordDeletionRpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[],registrationSectionCalls=[];let workRecords=options.records||[];let departments=options.emptyDepartments?[]:structuredClone(options.departments||[{...department}]),sections=structuredClone(options.sections||[section]),departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
  let registrationRequests=structuredClone(options.registrationRequests||(options.personnelFeature&&role==='admin'?[{auth_user_id:id(2),given_names:'MARÍA',paternal_surname:'QUISPE',maternal_surname:null,dni:null,requested_department_id:department.id,requested_section_id:section.id,job_title:'Supervisora',claimed_code:'SUP-TEST',requested_role:'supervisor',comments:'Expediente sintético',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:0,submitted_at:'2026-11-15T12:00:00Z'}]:[]));
  if(options.legacy){delete current.approval_status;delete current.revision;delete current.approved_at;delete current.approved_by;}
  let people=[current,{...createProfile(2,'supervisor','pending'),...(options.pendingProfile||{})},createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected'),...(options.extraProfiles||[])];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
@@ -62,7 +62,7 @@ async function setup(role='admin',status='approved',development=false,authentica
     if(target.kind==='tareo')deleted=workRecords.filter(row=>row.kind==='tareo'&&row.owner_id===target.owner_id&&(row.jornada_date||row.work_date)===(target.jornada_date||target.work_date));
     else if(target.kind==='salida')deleted=workRecords.filter(row=>row.kind==='salida'&&row.owner_id===target.owner_id&&row.department_id===target.department_id&&row.work_date===target.work_date);
     else deleted=workRecords.filter(row=>row.id===target.id);
-    const deletedIds=new Set(deleted.map(row=>row.id));workRecords=workRecords.filter(row=>!deletedIds.has(row.id));
+    const deletedIds=new Set(deleted.map(row=>row.id));for(let i=workRecords.length-1;i>=0;i--)if(deletedIds.has(workRecords[i].id))workRecords.splice(i,1);
     return Promise.resolve({data:deleted.length,error:null});
    }
    if(options.personnelFeature){
