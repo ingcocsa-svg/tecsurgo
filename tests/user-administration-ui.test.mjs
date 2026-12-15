@@ -181,6 +181,7 @@ test('solo el administrador puede eliminar jornadas y cada borrado exige confirm
    const row=ui.w.document.querySelector('.rows-desktop tbody tr');assert.ok(row,'Debe aparecer la fila de '+module);row.click();
    await until(()=>ui.w.document.querySelector('[aria-label="Editar registro"]'));
    assert.ok(ui.findButton(deleteButton),'El administrador debe ver la opción de eliminación en '+module);
+   const beforeCancel=ui.getWorkRecords().length;
    await ui.click(deleteButton);
    await until(()=>ui.w.document.querySelector('.delete-confirm-dialog'));
    const dialog=ui.w.document.querySelector('.delete-confirm-dialog');
@@ -188,7 +189,7 @@ test('solo el administrador puede eliminar jornadas y cada borrado exige confirm
    assert.ok(dialog.textContent.includes('La auditoría conservará los datos anteriores'));
    await ui.click('Conservar registro');
    assert.equal(ui.recordDeletionRpcCalls.length,index,'Cancelar no debe llamar a la RPC');
-   assert.equal(ui.getWorkRecords().length,records.length,'Cancelar no debe borrar información');
+   assert.equal(ui.getWorkRecords().length,beforeCancel,'Cancelar no debe borrar información');
    await ui.click(deleteButton);
    await ui.click('Sí, eliminar definitivamente');
    await until(()=>!ui.w.document.querySelector('[aria-label="Editar registro"]'));
