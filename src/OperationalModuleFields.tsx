@@ -1,4 +1,4 @@
-import {AlertTriangle, Clock3, MapPin, Plus, ShieldCheck, Trash2, Truck, Users} from 'lucide-react';
+import {AlertTriangle, Clock3, MapPin, Plus, Trash2, Truck, Users} from 'lucide-react';
 import type {AccompanimentData,AccompanimentInterval,Catalog,Report} from './types';
 import {parameters} from './types';
 import {duration,emptyCrew,emptyDisplacement,formatDuration,minutes,salidaDisplacements} from './utils';
@@ -107,7 +107,7 @@ export default function OperationalModuleFields(props:Props){
     <small className="acomp-v9-note">El total de personas se calcula automáticamente. La cantidad de capataces está pendiente de aprobación (PEND-09).</small>
    </section>
    <section className="operational-section wide acomp-v9">
-    <div className="operational-section-head"><div className="operational-icon green"><ShieldCheck/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Agrega un intervalo por cada actividad observada. La actividad principal se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>intervalos</span></div></div>
+    <div className="operational-section-head"><div className="operational-icon green"><Clock3/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Agrega un intervalo por cada actividad observada. La actividad principal se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>intervalos</span></div></div>
     <div className="acomp-v9-details">{data.details.map((item,index)=>{
      const elapsed=acompIntervalMinutes(item);
      return <article className="journey-card acomp-v9-detail" key={index}>
