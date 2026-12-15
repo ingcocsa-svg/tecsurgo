@@ -264,7 +264,7 @@ export default function App(){
  useEffect(()=>{if(sectionFilter&&!sectionOptions.some(section=>section.id===sectionFilter))setSectionFilter('')},[sectionFilter,sectionOptions]);
  const showTracking=view==='inicio'&&(isAdmin||isJefe||isAssistant);
  const showModuleStatus=view==='tareo'||view==='salida'||view==='acompanamiento';
- const showStatusFilter=showTracking||showModuleStatus;
+ const showStatusFilter=showTracking||showModuleStatus||view==='inicio';
  const activeStatusFilter=showStatusFilter?statusFilter:'';
  const visible=useMemo(()=>{
   const filtered=allowed.filter(r=>
@@ -289,7 +289,7 @@ export default function App(){
   if(view==='inicio'||view==='reportes'){
    const tareoRecords=filtered.filter(r=>r.kind==='tareo');
    // Keep complete journeys in tracking, including when a search matches only one activity.
-   const tareo=showTracking?completeTareo(tareoRecords):groupTareoJourneys(tareoRecords.filter(matchesRecord));
+   const tareo=view==='inicio'?completeTareo(tareoRecords):groupTareoJourneys(tareoRecords.filter(matchesRecord));
    const salidas=groupSalidaJourneys(filtered.filter(r=>r.kind==='salida')).filter(matchesSalida);
    const other=filtered.filter(r=>r.kind!=='tareo'&&r.kind!=='salida'&&matchesRecord(r));
    return [...tareo,...salidas,...other].filter(matchesStatus).sort((a,b)=>b.created_at.localeCompare(a.created_at));

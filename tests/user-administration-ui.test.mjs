@@ -730,6 +730,43 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
  try{assert.equal(supervisor.w.document.querySelector('[aria-label="Seguimiento por supervisor"]'),null);assert.equal(supervisor.w.document.querySelector('.workspace.tracking-dashboard'),null)}finally{supervisor.close()}
 });
 
+test('supervisor puede filtrar por estado en Inicio sin ampliar sus registros autorizados',async()=>{
+ const rows=[
+  {...activityRecord('supervisor-draft',id(1),department.id,'Tareo borrador'),kind:'tareo',status:'borrador',work_date:'2026-11-10',jornada_date:'2026-11-10'},
+  {...activityRecord('supervisor-sent',id(1),department.id,'Salida enviada'),kind:'salida',status:'enviado',work_date:'2026-11-11'},
+  {...activityRecord('supervisor-observed',id(1),department.id,'Acompañamiento observado'),kind:'acompanamiento',status:'observado',work_date:'2026-11-12'},
+  {...activityRecord('supervisor-approved',id(1),department.id,'Tareo aprobado'),kind:'tareo',status:'aprobado',work_date:'2026-11-13',jornada_date:'2026-11-13'},
+  {...activityRecord('supervisor-mixed-a',id(1),department.id,'Actividad mixta buscable'),kind:'tareo',status:'borrador',work_date:'2026-11-14',jornada_date:'2026-11-14'},
+  {...activityRecord('supervisor-mixed-b',id(1),department.id,'Otra actividad de jornada'),kind:'tareo',status:'enviado',work_date:'2026-11-14',jornada_date:'2026-11-14'},
+  {...activityRecord('outside-department',id(1),departmentTwo.id,'Registro de otra área'),kind:'acompanamiento',status:'aprobado',work_date:'2026-11-15'}
+ ];
+ const ui=await setup('supervisor','approved',false,true,{records:rows});
+ try{
+  await ui.fill('Periodo','todo');
+  const tableRows=()=>[...ui.w.document.querySelectorAll('.rows-desktop tbody tr')];
+  const state=()=>tableRows().map(row=>row.querySelector('.status').textContent);
+  const statusSelect=ui.w.document.querySelector('select[aria-label="Estado"]');
+  assert.ok(statusSelect,'El supervisor debe ver el filtro Estado en Inicio');
+  assert.equal(statusSelect.value,'');
+  assert.equal(tableRows().length,5);
+  assert.ok(!ui.body().includes('Registro de otra área'));
+  assert.equal(ui.w.document.querySelector('select[aria-label="Supervisor"]'),null);
+  assert.equal(ui.w.document.querySelector('.supervisor-tracking'),null);
+  for(const [value,label] of [['borrador','Borrador'],['enviado','Enviado'],['observado','Observado'],['aprobado','Aprobado'],['mixed','Estados mixtos']]){
+   await ui.fill('Estado',value);
+   assert.deepEqual(state(),[label]);
+  }
+  await ui.fill('Buscar','Actividad mixta buscable');
+  assert.deepEqual(state(),['Estados mixtos']);
+  await ui.fill('Estado','borrador');
+  assert.equal(tableRows().length,0);
+  assert.ok(ui.body().includes('Sin registros para el estado seleccionado'));
+  await ui.fill('Buscar','');await ui.fill('Estado','');
+  assert.equal(tableRows().length,5);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
 test('Inicio filtra estados después de agrupar jornadas y conserva los filtros combinados',async()=>{
  const extraProfiles=[{...createProfile(6),department_id:departmentTwo.id,section_id:sectionTwo.id},createProfile(7)];
  const rows=[
