@@ -284,7 +284,7 @@
  .tracking-dashboard .tracking-home .table-head{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:22px 25px 21px;background:linear-gradient(180deg,#fff 0%,#fbfdff 100%);border-bottom:1px solid #e6edf3}
  .tracking-dashboard .tracking-home .table-head h2{color:#1b3c55;font-size:19px;letter-spacing:-.25px}
  .tracking-dashboard .tracking-home .table-head small{margin-top:5px;color:#778b9b;font-size:12px}
- .tracking-dashboard .tracking-home .filters{display:grid;grid-template-columns:minmax(220px,1.35fr) repeat(3,minmax(150px,1fr)) minmax(120px,.7fr);justify-content:stretch;gap:12px}
+ .tracking-dashboard .tracking-home .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-content:stretch;gap:12px}
  .tracking-dashboard .tracking-home .filters input{width:100%;min-width:0;min-height:44px;padding:10px 13px;border-color:#dbe5ed;border-radius:10px;background:#fff;font-size:13px}
  .tracking-dashboard .tracking-home .tracking-filter{display:flex;flex-direction:column;gap:6px;min-width:0}
  .tracking-dashboard .tracking-home .tracking-filter>span{display:block;padding-left:2px;color:#536e82;font-size:11px;font-weight:750;letter-spacing:.01em}
@@ -323,6 +323,6 @@
 }
 @media(min-width:1450px){
  .workspace.tracking-dashboard{padding-right:48px;padding-left:48px}
- .tracking-dashboard .tracking-home .filters{grid-template-columns:minmax(260px,1.5fr) repeat(3,minmax(170px,1fr)) minmax(135px,.7fr)}
+ .tracking-dashboard .tracking-home .filters{grid-template-columns:minmax(0,1.4fr) repeat(5,minmax(0,1fr))}
  .tracking-dashboard .tracking-table th,.tracking-dashboard .tracking-table td{padding-right:14px;padding-left:14px}
 }
