@@ -769,6 +769,57 @@ test('Inicio filtra estados después de agrupar jornadas y conserva los filtros 
  }finally{ui.close()}
 });
 
+test('Tareo, Salidas y Acompañamiento filtran estados sin alterar jornadas ni permisos',async()=>{
+ const modules=[['Tareo diario','tareo'],['Salidas','salida'],['Acompañamiento','acompanamiento']];
+ const statuses=[['borrador','Borrador'],['enviado','Enviado'],['observado','Observado'],['aprobado','Aprobado']];
+ const records=modules.flatMap(([,kind])=>[
+  ...statuses.map(([status],i)=>({...activityRecord(kind+'-'+status,id(3),department.id,kind+' '+status),kind,status,work_date:'2026-11-'+(10+i)})),
+  {...activityRecord(kind+'-externo',id(6),departmentTwo.id,'Registro de otra área'),kind,status:'aprobado'},
+  ...(kind==='acompanamiento'?[]:['borrador','enviado'].map((status,i)=>({...activityRecord(kind+'-mixto-'+i,id(3),department.id,i?'Otra actividad':'Actividad mixta buscable'),kind,status,work_date:'2026-11-14'})))
+ ]);
+ const extraProfiles=[{...createProfile(6),department_id:departmentTwo.id,section_id:sectionTwo.id}];
+ const options={departments:[department,departmentTwo],sections:[section,sectionTwo],extraProfiles,records};
+ const ui=await setup('admin','approved',false,true,options);
+ try{
+  const rows=()=>[...ui.w.document.querySelectorAll('.rows-desktop tbody tr')];
+  const state=()=>rows().map(r=>r.querySelector('.status').textContent);
+  const select=()=>ui.w.document.querySelector('.filters select[aria-label="Estado"]');
+  await ui.fill('Periodo','todo');
+  for(const [name,kind] of modules){
+   await ui.click(name);
+   assert.equal(select().value,'');
+   assert.equal(rows().length,kind==='acompanamiento'?5:6);
+   await ui.fill('Departamento',department.id);
+   for(const [value,label] of statuses){
+    await ui.fill('Estado',value);assert.deepEqual(state(),[label]);
+    assert.deepEqual([...ui.w.document.querySelectorAll('.rows-mobile .status')].map(x=>x.textContent),[label]);
+   }
+   assert.equal([...select().options].some(o=>o.value==='mixed'),kind!=='acompanamiento');
+   if(kind!=='acompanamiento'){
+    await ui.fill('Estado','mixed');assert.deepEqual(state(),['Estados mixtos']);
+    await ui.fill('Buscar','Actividad mixta buscable');assert.deepEqual(state(),['Estados mixtos']);
+    await ui.fill('Estado','borrador');assert.equal(rows().length,0);
+    assert.ok(ui.body().includes('Sin registros para el estado seleccionado'));
+    await ui.fill('Buscar','');
+   }
+   await ui.fill('Estado','');assert.equal(rows().length,kind==='acompanamiento'?4:5);
+   await ui.fill('Departamento','');await ui.fill('Estado','observado');
+  }
+  await ui.click('Reportes');assert.equal(select(),null);assert.equal(rows().length,17);
+  await ui.click('Inicio');assert.equal(select().value,'');
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+ const supervisor=await setup('supervisor','approved',false,true,options);
+ try{
+  for(const [name] of modules){
+   await supervisor.click(name);await supervisor.fill('Periodo','todo');await supervisor.fill('Estado','aprobado');
+   const rows=[...supervisor.w.document.querySelectorAll('.rows-desktop tbody tr')];
+   assert.equal(rows.length,1);assert.ok(!rows[0].textContent.includes('Registro de otra área'));
+  }
+  assert.deepEqual(supervisor.errors,[]);
+ }finally{supervisor.close()}
+});
+
 test('Inicio conserva registros antiguos tras superar 1000 filas y refleja una aprobación remota',async()=>{
  const older={...activityRecord('old-salida',id(3),department.id,'Salida antigua visible'),created_at:'2026-11-01T09:00:00Z',updated_at:'2026-11-01T09:00:00Z',status:'observado'};
  const records=[older,...Array.from({length:1001},(_,i)=>({...activityRecord(id(5000+i),id(1),department.id,'Actividad reciente de otro usuario'),kind:'tareo'}))];
