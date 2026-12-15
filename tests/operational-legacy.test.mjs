@@ -8,7 +8,7 @@ import {reviewId as id,reviewUser as user,reviewOwner as owner} from './fixtures
 
 const module={exports:{}};
 new Function('exports','module',ts.transpileModule(fs.readFileSync(new URL('../src/operationalRecords.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText)(module.exports,module);
-const {saveOperationalRecord,validateOperationalRecord}=module.exports;
+const {saveOperationalRecord,validateOperationalRecord,operationalDetailsEditable,operationalReviewAllowed}=module.exports;
 const admin=id(1),supervisor=id(2),other=id(3),pending=id(4),A=id(101),B=id(102);
 const db=new PGlite();let historical,teamRecord,authorizationSourceBefore;
 const actor=(who,role='supervisor',department=A)=>({id:who,role,department_id:department,active:true});
@@ -284,4 +284,39 @@ test('salida guarda, recupera, edita y elimina desplazamientos sin permitir que 
  await owner(db,"update public.profiles set role='jefe',department_id=$1,active=true where id=$2",[B,supervisor]);
  await assert.rejects(user(db,supervisor,"update public.work_records set displacements='[]'::jsonb where id=$1",[saved.id]),/solo puede revisar el estado/i);
  assert.deepEqual((await owner(db,'select displacements from public.work_records where id=$1',[saved.id])).rows[0].displacements,edited);
+});
+
+test('Salidas y Acompañamiento: solo el propietario edita borradores u observados; los revisores no se autoaprueban',()=>{
+ for(const kind of ['salida','acompanamiento']){
+  for(const role of ['supervisor','admin','jefe']){
+   const me=actor(supervisor,role);
+   const own={...draft(supervisor),kind,id:id(999)};
+   assert.equal(operationalDetailsEditable(own,me),true);
+   assert.equal(operationalDetailsEditable({...own,status:'observado'},me),true);
+   assert.equal(operationalDetailsEditable({...own,status:'enviado'},me),false);
+   assert.equal(operationalDetailsEditable({...own,status:'aprobado'},me),false);
+   assert.equal(operationalDetailsEditable({...own,owner_id:other},me),false);
+   assert.equal(operationalDetailsEditable({...own,journey_status_mixed:true},me),false);
+   assert.equal(operationalDetailsEditable({...own,department_id:B},me),false);
+   assert.equal(operationalReviewAllowed({...own,status:'enviado'},me),false);
+  }
+  const sent={...draft(supervisor),kind,id:id(999),status:'enviado'};
+  assert.equal(operationalReviewAllowed(sent,actor(admin,'admin',null)),true);
+  assert.equal(operationalReviewAllowed(sent,actor(other,'jefe')),true);
+  assert.equal(operationalReviewAllowed(sent,actor(other,'jefe',B)),false);
+  assert.equal(operationalReviewAllowed(sent,actor(other)),false);
+  assert.equal(operationalReviewAllowed({...sent,status:'borrador'},actor(admin,'admin',null)),false);
+  assert.equal(operationalReviewAllowed({...sent,status:'aprobado'},actor(admin,'admin',null)),false);
+  assert.equal(operationalReviewAllowed({...sent,status:'observado'},actor(admin,'admin',null)),true);
+  assert.equal(operationalDetailsEditable({...sent,status:'borrador'},actor(supervisor,'asistente_operativo')),false);
+ }
+});
+test('El servicio rechaza guardados ajenos de Salidas y Acompañamiento antes de llamar a Supabase',async()=>{
+ for(const kind of ['salida','acompanamiento']){
+  const record={...draft(supervisor),kind,id:id(998)};
+  for(const me of [actor(admin,'admin',null),actor(other,'jefe'),actor(other)]){
+   const client={from(){throw new Error('No se debe llamar a Supabase');}};
+   await assert.rejects(saveOperationalRecord(client,record,me),/Solo el propietario/);
+  }
+ }
 });
