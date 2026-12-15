@@ -92,8 +92,7 @@ begin
 
  select * into actor
  from public.profiles
- where id=(select auth.uid())
- for share;
+ where id=(select auth.uid());
 
  if actor.id is null or actor.role<>'admin' or not actor.active or actor.approval_status<>'approved' then
   raise exception 'Solo un administrador activo y aprobado puede eliminar registros' using errcode='42501';
