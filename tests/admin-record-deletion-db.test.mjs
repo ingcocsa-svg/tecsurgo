@@ -147,7 +147,7 @@ before(async()=>{
   ($1,$2),($3,$2),($4,$2),($5,$2),($6,$2)`,
  [id(101),supervisor,id(102),id(111),id(112),id(121)]);
 
- await owner(db,await apply());
+ await db.exec(await apply());
 });
 after(async()=>{await db.close()});
 
