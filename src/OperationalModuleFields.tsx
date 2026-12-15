@@ -159,7 +159,7 @@ export default function OperationalModuleFields(props:Props){
  };
  const normalize=(text:string)=>text.trim().toLocaleLowerCase('es');
  return <>
-  <section className="operational-section wide salida-v9" aria-labelledby="salida-context-title">
+  <section className="operational-section wide salida-v9" aria-label="Desplazamientos de cuadrillas">
 
    <datalist id="salida-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <datalist id="salida-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
