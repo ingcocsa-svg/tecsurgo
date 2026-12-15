@@ -494,3 +494,5 @@
 }
 
 .acomp-v9-interval-head>div:first-child>strong{align-self:flex-start;padding:5px 10px;border:1px solid #dce8f6;border-radius:7px;background:#edf4ff;color:#173d70;font-size:10px;font-weight:800;letter-spacing:.02em}
+
+@media(max-width:760px){.salida-v9 .salida-time-grid.is-realizada,.salida-v9 .salida-time-grid.is-other{grid-template-columns:minmax(0,1fr)}}
