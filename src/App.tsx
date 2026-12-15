@@ -139,7 +139,7 @@ export default function App(){
   if(value.kind==='tareo'){
    const ids=groupJourneyActivities(records,value as Report).map(row=>row.id).filter((id):id is string=>Boolean(id));
    const recordIds=[...new Set(ids.length?ids:[value.id].filter((id):id is string=>Boolean(id)))];
-   return {recordIds,label:'jornada de Tareo',buttonLabel:'Eliminar jornada',count:recordIds.length,countLabel:'actividad(es)',dateLabel,extra:''};
+   return {recordIds,label:'jornada de Tareo',buttonLabel:'Eliminar jornada',count:recordIds.length,countLabel:recordIds.length===1?'actividad':'actividades',dateLabel,extra:''};
   }
   if(value.kind==='salida'){
    const ids=value.salida_record_ids?.length?value.salida_record_ids:[value.id].filter((id):id is string=>Boolean(id));
@@ -147,7 +147,7 @@ export default function App(){
    const sourceIds=sourceRows.map(row=>row.id);
    const recordIds=[...new Set(sourceIds.length?sourceIds:ids)];
    const displacementCount=value.journey_activity_count||value.displacements?.length||0;
-   return {recordIds,label:'jornada de Salidas',buttonLabel:'Eliminar jornada',count:recordIds.length,countLabel:'registro(s) de origen',dateLabel,extra:displacementCount?'Incluye '+displacementCount+' desplazamiento(s).':''};
+   return {recordIds,label:'jornada de Salidas',buttonLabel:'Eliminar jornada',count:recordIds.length,countLabel:recordIds.length===1?'registro de origen':'registros de origen',dateLabel,extra:displacementCount?'Incluye '+displacementCount+' desplazamiento(s).':''};
   }
   const recordIds=value.id?[value.id]:[];
   return {recordIds,label:'registro de Acompañamiento',buttonLabel:'Eliminar registro',count:recordIds.length,countLabel:'registro',dateLabel,extra:''};
@@ -170,7 +170,7 @@ export default function App(){
     setRecords(previous=>previous.filter(row=>!info.recordIds.includes(row.id)));
    }
    setDeleteConfirmation(false);
-   setNotice('Se eliminó '+info.label+' ('+deletedCount+' registro(s)). El historial de auditoría se conservó.');
+   setNotice('Se eliminó '+info.label+' ('+deletedCount+' '+(deletedCount===1?'registro':'registros')+'). El historial de auditoría se conservó.');
    clearEditor();
    if(!demoMode)void load();
   }catch(reason){
