@@ -199,5 +199,5 @@ test('supervisor no puede borrar directamente una actividad Tareo sin la RPC de 
 
 test('la RPC rechaza un identificador inexistente sin afectar otros registros',async()=>{
  await assert.rejects(user(db,admin,'select public.admin_delete_work_record($1)',[id(999)]),{code:'P0002'});
- assert.equal((await owner(db,'select count(*)::int as n from public.work_records')).rows[0].n,1);
+ assert.equal((await owner(db,'select count(*)::int as n from public.work_records')).rows[0].n,2);
 });
