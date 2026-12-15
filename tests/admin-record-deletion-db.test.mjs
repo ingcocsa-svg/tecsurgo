@@ -6,7 +6,7 @@ import {reviewId as id,reviewUser as user,reviewOwner as owner} from './fixtures
 
 const db=new PGlite();
 const admin=id(1),pendingAdmin=id(2),supervisor=id(3),deptA=id(101),deptB=id(102);
-const apply=()=>fs.readFile(new URL('./fixtures/admin-delete-work-records.sql',import.meta.url),'utf8');
+const apply=()=>fs.readFile(new URL('../supabase/migrations/20261215172740_admin_delete_work_record.sql',import.meta.url),'utf8');
 
 before(async()=>{
  await db.exec(`
