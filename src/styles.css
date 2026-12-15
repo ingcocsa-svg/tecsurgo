@@ -498,3 +498,10 @@
 @media(max-width:760px){.salida-v9 .salida-time-grid.is-realizada,.salida-v9 .salida-time-grid.is-other{grid-template-columns:minmax(0,1fr)}}
 
 .acomp-v9-crew .field>span{text-transform:uppercase;letter-spacing:.025em;font-weight:800}
+
+/* Salidas: prevent Grid from stretching fields with stacked next-day controls. */
+.salida-v9 .salida-time-grid{align-items:start}
+.salida-v9 .salida-time-grid>.field{align-self:start;align-content:start;min-width:0}
+.salida-v9 .salida-time-grid>.field>input,
+.salida-v9 .salida-time-grid>.field>select,
+.salida-v9 .salida-time-grid .salida-time-control>input{height:44px;min-height:44px;box-sizing:border-box}
