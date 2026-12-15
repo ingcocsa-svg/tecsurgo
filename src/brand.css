@@ -420,6 +420,7 @@ input, select, textarea { outline-color: var(--blue); }
 .delete-confirm-summary strong{color:#203b51;font-size:13px}
 .delete-confirm-summary span{color:#50677b;font-size:12px}
 .delete-confirm-summary small{color:#6a7c8d;font-size:11px;line-height:1.5}
+.delete-confirm-summary span,.delete-confirm-summary small{overflow-wrap:anywhere}
 .delete-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
 .delete-confirm-actions button{min-height:44px;padding:0 17px;border:1px solid #d8e3eb;border-radius:11px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .delete-confirm-cancel{background:#fff;color:#365267}
