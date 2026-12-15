@@ -465,7 +465,7 @@
  .drawer-operational-v9 .editor-save-actions{width:100%;flex-direction:column}
  .record-header-card.record-header-salida,.record-header-card.record-header-acomp{padding:13px}
  .record-header-salida .record-header-title h3{font-size:17px}
- .record-header-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .record-header-salida .record-header-grid,.record-header-acomp .record-header-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .record-header-salida .header-data,.record-header-acomp .header-data{min-height:66px;padding:10px}
  .record-header-salida .header-data strong,.record-header-acomp .header-data strong{font-size:12px}
  .salida-v9-card{padding:0 12px 14px}
