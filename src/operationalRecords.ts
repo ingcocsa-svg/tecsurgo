@@ -27,6 +27,20 @@ const futureLocalTime=(date:string,time:string,nextDay:boolean)=>{
  return Date.parse(`${actualDate}T${time.slice(0,5)}:00-05:00`)>Date.now();
 };
 
+// Salidas and Acompañamiento: ownership and lifecycle are independent of review privileges.
+export function operationalDetailsEditable(record:Partial<Report>,actor:Profile|null|undefined):boolean{
+ return Boolean(actor?.active&&(!actor.approval_status||actor.approval_status==='approved')&&
+  ['supervisor','admin','jefe'].includes(actor.role)&&record.owner_id===actor.id&&
+  (record.department_id??null)===(actor.department_id??null)&&!record.journey_status_mixed&&
+  ['borrador','observado'].includes(record.status||'borrador'));
+}
+export function operationalReviewAllowed(record:Partial<Report>,actor:Profile|null|undefined):boolean{
+ return Boolean(actor?.active&&(!actor.approval_status||actor.approval_status==='approved')&&
+  record.id&&record.owner_id!==actor.id&&!record.journey_status_mixed&&
+  ['enviado','observado'].includes(record.status||'')&&
+  (actor.role==='admin'||(actor.role==='jefe'&&Boolean(actor.department_id)&&actor.department_id===record.department_id)));
+}
+
 export function validateOperationalRecord(record:Report,actor:Profile,catalog?:Catalog[]){
  if(!actor.active||(actor.approval_status&&actor.approval_status!=='approved'))return 'Tu cuenta no tiene acceso operativo.';
  if(!record.owner_id||(!record.id&&record.owner_id!==actor.id))return 'Solo puedes crear registros de tu propia cuenta.';
@@ -134,6 +148,10 @@ function stableJson(value:unknown):string{
  return JSON.stringify(value)??'undefined';
 }
 export async function saveOperationalRecord(client:SupabaseClient,record:Report,actor:Profile,catalog?:Catalog[]):Promise<Report>{
+ if(record.kind==='salida'||record.kind==='acompanamiento'){
+  if(!actor.active||(actor.approval_status&&actor.approval_status!=='approved')||!['supervisor','admin','jefe'].includes(actor.role)||record.owner_id!==actor.id||(record.department_id??null)!==(actor.department_id??null)||record.journey_status_mixed)throw new Error('Solo el propietario puede guardar su propio reporte.');
+  if(!['borrador','enviado','observado'].includes(record.status)||(!record.id&&record.status==='observado'))throw new Error('Estado no permitido para guardar el reporte.');
+ }
  if(record.kind==='salida'){
   const displacements=persistedDisplacements(record),first=displacements[0],primary=displacements.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=displacements.find(item=>item.activity?.trim())||first,contractor=displacements.find(item=>item.contractor?.trim())?.contractor||record.contractor||null,sst=displacements.find(item=>item.sst?.trim())?.sst||record.sst||null;
   record={...record,displacements,contractor,foreman:first?.foreman||displacements.find(item=>item.foreman?.trim())?.foreman||record.foreman||null,sst,task_detail:activity?.activity?.trim()||record.task_detail||null,start_time:primary?.start_time||null,end_time:primary?.end_time||null,duration_minutes:primary?displacementDuration(primary):null,comments:record.journey_comment?.trim()||record.comments||null,journey_comment:null};
