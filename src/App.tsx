@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,RefreshCw,Settings2,ShieldCheck,Truck,Users,X} from 'lucide-react';
+import {Activity,BarChart3,CalendarDays,Check,ChevronRight,ClipboardList,Clock3,Cloud,Database,Download,FileSpreadsheet,LayoutDashboard,LogOut,Menu,Plus,RefreshCw,Settings2,ShieldCheck,Trash2,Truck,Users,X} from 'lucide-react';
 import {buildReportWorkbook} from './reportExport';
 import type {ReportExportMetadata,ReportExportSelection} from './reportExport';
 import ReportExportCenter from './ReportExportCenter';
@@ -66,12 +66,12 @@ export default function App(){
  const [executionEnabled,setExecutionEnabled]=useState(false),[planningTasks,setPlanningTasks]=useState<string[]>([]);
  const [journeyActivities,setJourneyActivities]=useState<Partial<Report>[]>([]),[reviewComment,setReviewComment]=useState('');
  const editorBaseline=useRef<string|null>(null),formHistoryGuard=useRef(false),allowUnload=useRef(false);
- const [pendingLeave,setPendingLeave]=useState<(()=>void)|null>(null),[submitConfirmation,setSubmitConfirmation]=useState(false);
+ const [pendingLeave,setPendingLeave]=useState<(()=>void)|null>(null),[submitConfirmation,setSubmitConfirmation]=useState(false),[deleteConfirmation,setDeleteConfirmation]=useState(false);
  const editorDirty=Boolean(editor&&editorBaseline.current!==operationalFormSnapshot(editor,journeyActivities,planningTasks,reviewComment));
  const originalJourneyActivities=useRef<Partial<Report>[]>([]);
  const [reservationRecords,setReservationRecords]=useState<Report[]>([]),[reservationState,setReservationState]=useState<'loading'|'ready'|'error'>('loading'),[reservationError,setReservationError]=useState(''),[reservationOwner,setReservationOwner]=useState('');
  const [executionConflict,setExecutionConflict]=useState<{ownerId:string;latest:Report[]}|null>(null);
- const planningKeys=useRef(new Map<string,string>());const savingActivity=useRef(false),submitConfirmationLock=useRef(false);
+ const planningKeys=useRef(new Map<string,string>());const savingActivity=useRef(false),submitConfirmationLock=useRef(false),deleteConfirmationLock=useRef(false);
  const executionReady=demoMode||executionEnabled;
  useEffect(()=>{
   if(!editor||editor.kind!=='tareo'||!executionReady||!profile)return;
@@ -127,13 +127,59 @@ export default function App(){
  useEffect(()=>{if(!mobileMenu)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[mobileMenu]);
  function openMobileMenu(){if(mobileMenu)return;window.history.pushState({tareo360Menu:true},'');menuHistory.current=true;setMobileMenu(true)}
  function closeMobileMenu(){setMobileMenu(false);if(menuHistory.current){menuHistory.current=false;if(window.history.state?.tareo360Menu)window.history.back()}}
- function clearEditor(){editorBaseline.current=null;setEditor(null);setJourneyActivities([]);setPlanningTasks([]);setExecutionConflict(null);setReviewComment('');setSubmitConfirmation(false);setError('');discardDraft()}
+ function clearEditor(){editorBaseline.current=null;setEditor(null);setJourneyActivities([]);setPlanningTasks([]);setExecutionConflict(null);setReviewComment('');setSubmitConfirmation(false);setDeleteConfirmation(false);setError('');discardDraft()}
  function requestLeave(action:()=>void){if(editor&&editorDirty){setPendingLeave(()=>action);return}if(editor)clearEditor();action()}
  function requestView(nextView:View,after?:()=>void){if(nextView===view&&!after){closeMobileMenu();return}requestLeave(()=>{setView(nextView);setQuery('');setSupervisorFilter('');if(nextView!==view)setStatusFilter('');closeMobileMenu();after?.()})}
  function requestCloseEditor(){requestLeave(()=>{})}
  function requestSubmitReview(){if(!editor||busy||executionConflict||savingActivity.current||submitConfirmationLock.current)return;setSubmitConfirmation(true)}
  function cancelSubmitReview(){if(busy||submitConfirmationLock.current)return;setSubmitConfirmation(false)}
  async function confirmSubmitReview(){if(!submitConfirmation||!editor||busy||submitConfirmationLock.current)return;submitConfirmationLock.current=true;try{await saveReport('enviado')}finally{submitConfirmationLock.current=false;setSubmitConfirmation(false)}}
+ function getEditorDeleteInfo(value:Partial<Report>){
+  const dateLabel=value.kind==='tareo'?(value.jornada_date||value.work_date||date):(value.work_date||date);
+  if(value.kind==='tareo'){
+   const ids=groupJourneyActivities(records,value as Report).map(row=>row.id).filter((id):id is string=>Boolean(id));
+   const recordIds=[...new Set(ids.length?ids:[value.id].filter((id):id is string=>Boolean(id)))];
+   return {recordIds,label:'jornada de Tareo',buttonLabel:'Eliminar jornada',count:recordIds.length,countLabel:'actividad(es)',dateLabel,extra:''};
+  }
+  if(value.kind==='salida'){
+   const ids=value.salida_record_ids?.length?value.salida_record_ids:[value.id].filter((id):id is string=>Boolean(id));
+   const sourceRows=records.filter(row=>row.kind==='salida'&&ids.includes(row.id));
+   const sourceIds=sourceRows.map(row=>row.id);
+   const recordIds=[...new Set(sourceIds.length?sourceIds:ids)];
+   const displacementCount=value.journey_activity_count||value.displacements?.length||0;
+   return {recordIds,label:'jornada de Salidas',buttonLabel:'Eliminar jornada',count:recordIds.length,countLabel:'registro(s) de origen',dateLabel,extra:displacementCount?'Incluye '+displacementCount+' desplazamiento(s).':''};
+  }
+  const recordIds=value.id?[value.id]:[];
+  return {recordIds,label:'registro de Acompañamiento',buttonLabel:'Eliminar registro',count:recordIds.length,countLabel:'registro',dateLabel,extra:''};
+ }
+ async function confirmDeleteEditorRecord(){
+  if(!deleteConfirmation||!editor?.id||!isAdmin||!profile||busy||deleteConfirmationLock.current)return;
+  const info=getEditorDeleteInfo(editor);
+  if(!info.recordIds.length){setDeleteConfirmation(false);setError('No se encontraron los registros que componen esta jornada. Actualiza la lista y vuelve a intentarlo.');return}
+  deleteConfirmationLock.current=true;setBusy(true);setError('');
+  try{
+   let deletedCount=info.count;
+   if(demoMode){
+    setRecords(previous=>previous.filter(row=>!info.recordIds.includes(row.id)));
+   }else{
+    if(!supabase)throw new Error('No se pudo conectar con Supabase.');
+    const {data,error:deleteError}=await supabase.rpc('admin_delete_work_record',{p_record_id:editor.id});
+    if(deleteError)throw deleteError;
+    deletedCount=Number(data);
+    if(!Number.isInteger(deletedCount)||deletedCount<1)throw new Error('El servidor no confirmó la eliminación. Actualiza los datos antes de volver a intentarlo.');
+    setRecords(previous=>previous.filter(row=>!info.recordIds.includes(row.id)));
+   }
+   setDeleteConfirmation(false);
+   setNotice('Se eliminó '+info.label+' ('+deletedCount+' registro(s)). El historial de auditoría se conservó.');
+   clearEditor();
+   if(!demoMode)void load();
+  }catch(reason){
+   setDeleteConfirmation(false);
+   setError(reason instanceof Error?reason.message:'No se pudo eliminar el registro.');
+  }finally{
+   setBusy(false);deleteConfirmationLock.current=false;
+  }
+ }
  function continueWithoutSaving(){const action=pendingLeave;setPendingLeave(null);clearEditor();action?.()}
  function requestSignOut(){requestLeave(()=>{closeMobileMenu();if(demoMode){setDemo(false);setProfile(null)}else void supabase?.auth.signOut();setView('inicio')})}
  useEffect(()=>{
@@ -308,6 +354,7 @@ export default function App(){
   return trackingPeople.filter(person=>(!supervisorFilter||person.id===supervisorFilter)&&(!activeStatusFilter||totals.has(person.id))&&(!query||person.full_name.toLocaleLowerCase('es').includes(query.toLocaleLowerCase('es'))||totals.has(person.id))).map(person=>({person,counts:totals.get(person.id)||{tareo:0,salida:0,acompanamiento:0,borrador:0,enviado:0,observado:0,aprobado:0,mixed:0}})).sort((a,b)=>a.person.full_name.localeCompare(b.person.full_name,'es'));
  },[visible,trackingPeople,supervisorFilter,query,showTracking,activeStatusFilter]);
  const editorDetailsReadOnly=Boolean(editor?.id&&(isAssistant||(editor.kind==='tareo'&&executionReady?(editor.owner_id!==profile?.id||editor.department_id!==profile?.department_id||editor.journey_status_mixed||!['borrador','observado'].includes(editor.status||'borrador')):!isAdmin&&(editor.owner_id!==profile?.id||editor.department_id!==profile?.department_id||editor.status==='aprobado'||(role==='supervisor'&&editor.status==='enviado')))));
+ const deleteInfo=editor?.id?getEditorDeleteInfo(editor):null;
  const editorOwner=editor?.owner_id||profile?.id||'';
  const reservationReady=reservationState==='ready'&&reservationOwner===editorOwner;
  const activityCheck=editor?.kind==='tareo'&&executionReady?assessActivity(reservationReady?reservationRecords:[],{...editor,owner_id:editorOwner,kind:'tareo'}):null;
@@ -737,7 +784,8 @@ export default function App(){
  {editor.kind==='tareo'&&executionReady
   ?<TareoJourneyFields header={editor} activities={journeyActivities} records={reservationReady?reservationRecords:records} catalog={catalog} onChange={setJourneyActivities} reservationReady={reservationReady} departmentName={deps.find(item=>item.id===(editor.id?editor.department_id:profile.department_id))?.name||''}/>
   :<OperationalModuleFields value={editor} records={records} catalog={catalog} onChange={setEditor} executionReady={executionReady} reservationRecords={reservationReady?reservationRecords:[]} planningTasks={planningTasks} onPlanningChange={setPlanningTasks} validation={activityCheck} reservationState={reservationReady?'ready':reservationState} reservationError={reservationError}/>}
- </fieldset>{authWarning&&<div className="validation" role="status">{authWarning}<button className="btn light" onClick={()=>void load()}>Reintentar</button><button aria-label="Cerrar aviso" onClick={()=>setAuthWarning('')}><X size={16}/></button></div>}{error&&<div className="validation">{error}{executionConflict&&<button className="btn light" disabled={!executionConflict.latest.length} onClick={discardConflictedChanges}>Descartar mis cambios y cargar versión actualizada</button>}</div>}{editor.id&&canReview&&((editor.kind==='tareo'&&executionReady)?editor.status==='enviado'&&!editor.journey_status_mixed:['enviado','observado'].includes(editor.status||''))&&<div className="review-comment-field"><label>Motivo de observación <span>(obligatorio al observar)</span><textarea rows={3} value={reviewComment} onChange={e=>setReviewComment(e.target.value)} placeholder="Indica qué debe corregir el supervisor..."/></label></div>}{editor.id&&canReview&&((editor.kind==='tareo'&&executionReady)?editor.status==='enviado'&&!editor.journey_status_mixed:['enviado','observado'].includes(editor.status||''))&&<div className="review-actions">{canApprove&&<button className="btn good" disabled={busy||Boolean(executionConflict)} onClick={()=>void approve(editor as Report,'aprobado')}>{editor.kind==='tareo'&&executionReady?'Aprobar jornada':'Aprobar'}</button>}<button className="btn light" disabled={busy||Boolean(executionConflict)||reviewComment.trim().length<10} onClick={()=>void approve(editor as Report,'observado')}>{editor.kind==='tareo'&&executionReady?'Observar jornada':'Observar'}</button></div>}</div><div className="drawer-footer"><button className="btn subtle" onClick={requestCloseEditor}>Cancelar</button>{!editorDetailsReadOnly&&<div className="editor-save-actions"><button className="btn light" disabled={busy||Boolean(executionConflict)} onClick={()=>void saveReport('borrador')}>Guardar borrador</button><button type="button" className="btn primary" disabled={busy||Boolean(executionConflict)||(editor.kind==='tareo'&&executionReady&&!reservationReady)} onClick={requestSubmitReview}><Check size={17}/> Enviar a revisión</button></div>}</div></section></div>}
+ </fieldset>{authWarning&&<div className="validation" role="status">{authWarning}<button className="btn light" onClick={()=>void load()}>Reintentar</button><button aria-label="Cerrar aviso" onClick={()=>setAuthWarning('')}><X size={16}/></button></div>}{error&&<div className="validation">{error}{executionConflict&&<button className="btn light" disabled={!executionConflict.latest.length} onClick={discardConflictedChanges}>Descartar mis cambios y cargar versión actualizada</button>}</div>}{editor.id&&canReview&&((editor.kind==='tareo'&&executionReady)?editor.status==='enviado'&&!editor.journey_status_mixed:['enviado','observado'].includes(editor.status||''))&&<div className="review-comment-field"><label>Motivo de observación <span>(obligatorio al observar)</span><textarea rows={3} value={reviewComment} onChange={e=>setReviewComment(e.target.value)} placeholder="Indica qué debe corregir el supervisor..."/></label></div>}{editor.id&&canReview&&((editor.kind==='tareo'&&executionReady)?editor.status==='enviado'&&!editor.journey_status_mixed:['enviado','observado'].includes(editor.status||''))&&<div className="review-actions">{canApprove&&<button className="btn good" disabled={busy||Boolean(executionConflict)} onClick={()=>void approve(editor as Report,'aprobado')}>{editor.kind==='tareo'&&executionReady?'Aprobar jornada':'Aprobar'}</button>}<button className="btn light" disabled={busy||Boolean(executionConflict)||reviewComment.trim().length<10} onClick={()=>void approve(editor as Report,'observado')}>{editor.kind==='tareo'&&executionReady?'Observar jornada':'Observar'}</button></div>}</div><div className="drawer-footer"><button className="btn subtle" onClick={requestCloseEditor}>Cancelar</button>{editor.id&&isAdmin&&<button type="button" className="btn danger delete-record-button" disabled={busy} onClick={()=>setDeleteConfirmation(true)}><Trash2 size={16}/>{deleteInfo?.buttonLabel||'Eliminar registro'}</button>}{!editorDetailsReadOnly&&<div className="editor-save-actions"><button className="btn light" disabled={busy||Boolean(executionConflict)} onClick={()=>void saveReport('borrador')}>Guardar borrador</button><button type="button" className="btn primary" disabled={busy||Boolean(executionConflict)||(editor.kind==='tareo'&&executionReady&&!reservationReady)} onClick={requestSubmitReview}><Check size={17}/> Enviar a revisión</button></div>}</div></section></div>}
+ {deleteConfirmation&&editor&&isAdmin&&deleteInfo&&<div className="delete-confirm-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setDeleteConfirmation(false)}} onKeyDown={event=>{if(event.key==='Escape'&&!busy)setDeleteConfirmation(false)}}><section className="delete-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-message"><span className="delete-confirm-icon"><Trash2 size={23}/></span><h2 id="delete-confirm-title">Confirmar eliminación</h2><p id="delete-confirm-message">¿Estás seguro de eliminar esta {deleteInfo.label}? Se eliminarán {deleteInfo.count} {deleteInfo.countLabel} de la jornada seleccionada. {deleteInfo.extra} Los cambios que no hayas guardado se descartarán.</p><div className="delete-confirm-summary"><strong>{deleteInfo.label.charAt(0).toUpperCase()+deleteInfo.label.slice(1)}</strong><span>Fecha: {deleteInfo.dateLabel}</span><small>La auditoría conservará los datos anteriores y quién realizó la eliminación.</small></div><div className="delete-confirm-actions"><button type="button" className="delete-confirm-cancel" autoFocus disabled={busy} onClick={()=>setDeleteConfirmation(false)}>Conservar registro</button><button type="button" className="delete-confirm-accept" disabled={busy||deleteConfirmationLock.current} onClick={()=>void confirmDeleteEditorRecord()}>{busy?'Eliminando...':'Sí, eliminar definitivamente'}</button></div></section></div>}
  {submitConfirmation&&editor&&<div className="submit-confirm-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)cancelSubmitReview()}} onKeyDown={event=>{if(event.key==='Escape')cancelSubmitReview()}}><section className="submit-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="submit-confirm-title" aria-describedby="submit-confirm-message"><span className="submit-confirm-icon"><ShieldCheck size={23}/></span><h2 id="submit-confirm-title">Confirmar envío a revisión</h2><p id="submit-confirm-message">¿Estás seguro de enviar {editor.kind==='tareo'?(executionReady?'esta jornada de Tareo':'este registro de Tareo'):editor.kind==='salida'?'este reporte de Salidas':'este registro de Acompañamiento'} a revisión? Después de enviarlo, quedará bloqueado y ya no podrás editarlo. Solo podrás corregirlo si el revisor te lo devuelve con observaciones.</p><div className="submit-confirm-actions"><button type="button" className="submit-confirm-cancel" autoFocus disabled={busy} onClick={cancelSubmitReview}>Cancelar</button><button type="button" className="submit-confirm-accept" disabled={busy||submitConfirmationLock.current} onClick={()=>void confirmSubmitReview()}>{busy?'Enviando...':'Sí, enviar a revisión'}</button></div></section></div>}
  {pendingLeave&&<div className="unsaved-changes-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setPendingLeave(null)}}><section className="unsaved-changes-dialog" role="alertdialog" aria-modal="true" aria-labelledby="unsaved-changes-title" aria-describedby="unsaved-changes-message"><button className="unsaved-changes-close" aria-label="Seguir editando" onClick={()=>setPendingLeave(null)}><X size={20}/></button><h2 id="unsaved-changes-title">Tienes cambios sin guardar</h2><p id="unsaved-changes-message">Si sales de este formulario, perderás la información que todavía no has guardado. Puedes seguir editando o descartar los cambios para continuar.</p><div className="unsaved-changes-actions"><button className="unsaved-changes-keep" autoFocus onClick={()=>setPendingLeave(null)}>Seguir editando</button><button className="unsaved-changes-discard" onClick={continueWithoutSaving}>Descartar y continuar</button></div></section></div>}
  <ReportExportCenter open={exportOpen} busy={exportBusy} error={exportError} departments={departmentOptions} profiles={profiles} supervisors={role==='supervisor'?[profile]:profiles.filter(person=>person.role==='supervisor'&&person.active&&approvalStatus(person)==='approved'&&(isAdmin||person.department_id===profile.department_id)&&(!isJefe||!profile.section_id||person.section_id===profile.section_id))} initial={{period:scope as ReportExportSelection['period'],date,month:selectedMonth,departmentId:departmentFilter,sectionId:sectionFilter,supervisorId:supervisorFilter,status:'todos'}} onClose={()=>{if(!exportBusy)setExportOpen(false)}} onExport={selection=>void exportSelected(selection)}/>
