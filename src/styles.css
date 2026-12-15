@@ -356,15 +356,15 @@
 .drawer-operational-v9 .editor-save-actions .btn.primary{background:#0757a4;border-color:#0757a4;box-shadow:0 4px 12px rgba(7,87,164,.16)}
 .record-header-card.record-header-salida{background:linear-gradient(115deg,#eaf4ff 0%,#f4f8ff 100%);border-color:#d7e7f8;border-radius:15px;padding:17px 19px}
 .record-header-card.record-header-acomp{background:#f6f8fa;border-color:#e5ebf0;border-radius:13px;padding:13px 16px}
-.record-header-title{align-items:center;margin-bottom:13px}
-.record-header-title h3{margin:0;color:#12345a;font-size:20px;font-weight:800;letter-spacing:-.3px}
-.record-header-title .status{padding:7px 12px;border:1px solid #e0e8f2;border-radius:999px;background:#fff;color:#53677d;font-size:10px;font-weight:750}
-.record-header-title .status.borrador{background:#fff;border-color:#e4eaf2;color:#52677d}
-.record-header-grid{gap:12px}
-.header-data{min-height:78px;padding:12px 14px;border-color:#dce5ef;border-radius:11px;gap:7px}
-.header-data>span{font-size:10px;color:#66778a}
-.header-data strong{font-size:13px;color:#1c3554}
-.header-data.editable input{font-size:16px;color:#16365c}
+.record-header-salida .record-header-title{align-items:center;margin-bottom:13px}
+.record-header-salida .record-header-title h3{margin:0;color:#12345a;font-size:20px;font-weight:800;letter-spacing:-.3px}
+.record-header-salida .record-header-title .status{padding:7px 12px;border:1px solid #e0e8f2;border-radius:999px;background:#fff;color:#53677d;font-size:10px;font-weight:750}
+.record-header-salida .record-header-title .status.borrador{background:#fff;border-color:#e4eaf2;color:#52677d}
+.record-header-salida .record-header-grid,.record-header-acomp .record-header-grid{gap:12px}
+.record-header-salida .header-data,.record-header-acomp .header-data{min-height:78px;padding:12px 14px;border-color:#dce5ef;border-radius:11px;gap:7px}
+.record-header-salida .header-data>span,.record-header-acomp .header-data>span{font-size:10px;color:#66778a}
+.record-header-salida .header-data strong,.record-header-acomp .header-data strong{font-size:13px;color:#1c3554}
+.record-header-salida .header-data.editable input,.record-header-acomp .header-data.editable input{font-size:16px;color:#16365c}
 .record-header-acomp .header-data{min-height:68px}
 .record-header-acomp .header-data.editable input{font-size:15px}
 .record-header-salida .record-header-warning,.record-header-acomp .record-header-warning{grid-column:1/-1}
@@ -464,10 +464,10 @@
  .drawer-operational-v9 .drawer-footer>.btn,.drawer-operational-v9 .editor-save-actions .btn{width:100%;min-height:44px}
  .drawer-operational-v9 .editor-save-actions{width:100%;flex-direction:column}
  .record-header-card.record-header-salida,.record-header-card.record-header-acomp{padding:13px}
- .record-header-title h3{font-size:17px}
+ .record-header-salida .record-header-title h3{font-size:17px}
  .record-header-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- .header-data{min-height:66px;padding:10px}
- .header-data strong{font-size:12px}
+ .record-header-salida .header-data,.record-header-acomp .header-data{min-height:66px;padding:10px}
+ .record-header-salida .header-data strong,.record-header-acomp .header-data strong{font-size:12px}
  .salida-v9-card{padding:0 12px 14px}
  .salida-v9-card>header.salida-v9-card-head{min-height:74px;margin:0 -12px 13px;padding:10px 12px}
  .salida-v9-card-head>div:first-child>strong{font-size:15px}
