@@ -535,3 +535,156 @@ input, select, textarea { outline-color: var(--blue); }
  .drawer-salida-v9 .salida-v9-card .field input,.drawer-salida-v9 .salida-v9-card .field select{padding-inline:7px}
  .drawer-salida-v9 .drawer-footer .btn{font-size:10px}
 }
+
+
+/* Ajustes de composición móvil para Salidas: campos compactos y horarios alineados. */
+@media(max-width:700px){
+ .drawer-salida-v9 .salida-v9-note{
+  margin:0 0 12px;
+  padding:8px 10px;
+  border-color:#e1e9f3;
+  border-radius:10px;
+  background:#f7faff;
+  color:#4d6682;
+  font-size:10px;
+  line-height:1.4;
+ }
+ .drawer-salida-v9 .salida-primary-grid,
+ .drawer-salida-v9 .salida-activity-grid{
+  gap:10px;
+ }
+ .drawer-salida-v9 .salida-v9-card .field>span{
+  color:#304b68;
+  font-size:11px;
+  line-height:1.25;
+ }
+ .drawer-salida-v9 .salida-v9-card .field input,
+ .drawer-salida-v9 .salida-v9-card .field select,
+ .drawer-salida-v9 .salida-v9-card .field textarea{
+  min-height:43px;
+  padding:8px 10px;
+  border-color:#d8e1eb;
+  border-radius:9px;
+  background:#fff;
+  color:#203b59;
+  font-size:16px;
+ }
+ .drawer-salida-v9 .salida-v9-card .field input::placeholder,
+ .drawer-salida-v9 .salida-v9-card .field textarea::placeholder{
+  color:#8a98a9;
+  font-size:14px;
+  opacity:1;
+ }
+ .drawer-salida-v9 .salida-primary-grid>.field:nth-child(2)>small{
+  font-size:9px;
+  line-height:1.25;
+ }
+ .drawer-salida-v9 .salida-time-heading{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin:13px 0 8px;
+  padding:0 0 8px;
+  border-bottom:1px solid #e5ebf2;
+  border-radius:0;
+  background:transparent;
+  color:#173b63;
+ }
+ .drawer-salida-v9 .salida-time-heading svg{color:#28649b}
+ .drawer-salida-v9 .salida-time-heading strong{font-size:12px;font-weight:800}
+ .drawer-salida-v9 .salida-time-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:12px 10px;
+  margin-top:0;
+  padding:10px;
+  border:1px solid #e2e9f1;
+  border-radius:11px;
+  background:#fbfcfe;
+ }
+ .drawer-salida-v9 .salida-time-grid.is-realizada,
+ .drawer-salida-v9 .salida-time-grid.is-other{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .drawer-salida-v9 .salida-time-grid>.field{
+  min-width:0;
+  align-self:start;
+  gap:6px;
+ }
+ .drawer-salida-v9 .salida-time-grid .field>span{
+  display:flex;
+  align-items:flex-end;
+  min-height:27px;
+  color:#405a75;
+  font-size:10px;
+  line-height:1.2;
+ }
+ .drawer-salida-v9 .salida-time-control{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 72px;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+ }
+ .drawer-salida-v9 .salida-time-control>input{
+  width:100%;
+  min-width:0;
+  min-height:43px;
+  padding:8px 6px;
+  text-align:center;
+  letter-spacing:.02em;
+ }
+ .drawer-salida-v9 .salida-time-control .salida-next-day{
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:4px;
+  min-width:0;
+  min-height:43px;
+  padding:2px 0;
+  color:#5e7085;
+  font-size:9px;
+  font-weight:650;
+  line-height:1.15;
+  white-space:normal;
+ }
+ .drawer-salida-v9 .salida-time-control .salida-next-day input{
+  flex:none;
+  width:15px;
+  height:15px;
+  min-height:15px;
+  margin:0;
+ }
+ .drawer-salida-v9 .salida-time-grid .salida-status-select{
+  min-height:43px;
+  padding:8px 7px;
+  font-size:13px;
+  font-weight:700;
+ }
+ .drawer-salida-v9 .salida-metrics{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  margin-top:10px;
+  padding:9px 10px;
+  border:1px solid #e7edf4;
+  border-radius:10px;
+  background:#f7f9fc;
+  color:#62748a;
+  font-size:9px;
+  line-height:1.3;
+ }
+ .drawer-salida-v9 .salida-metrics>span{min-width:0}
+ .drawer-salida-v9 .salida-metrics b{
+  display:block;
+  margin-top:3px;
+  color:#1d3c5d;
+  font-size:11px;
+ }
+}
+@media(max-width:380px){
+ .drawer-salida-v9 .salida-time-grid{gap:10px 7px;padding:8px}
+ .drawer-salida-v9 .salida-time-control{grid-template-columns:minmax(0,1fr) 66px;gap:4px}
+ .drawer-salida-v9 .salida-time-control .salida-next-day{font-size:8px}
+ .drawer-salida-v9 .salida-v9-card .field input::placeholder{font-size:13px}
+}
