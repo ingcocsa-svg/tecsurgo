@@ -704,7 +704,7 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
   assert.deepEqual([...findRow(3).querySelectorAll('.tracking-metric')].map(t=>t.dataset.label),['Tareo','Salidas','Acomp.','Borradores','Por revisar','Observados','Aprobados']);
   assert.ok(findRow(3).querySelector('.tracking-borrador.has-value'));
   assert.ok(findRow(3).querySelector('.tracking-person small'));
-  assert.equal(ui.w.document.querySelectorAll('.tracking-home .tracking-filter select').length,4);
+  assert.equal(ui.w.document.querySelectorAll('.tracking-home .tracking-filter select').length,5);
   assert.deepEqual([...findRow(7).querySelectorAll('td')].slice(1,8).map(t=>t.textContent),['0','0','0','0','0','0','0']);
   assert.equal(findRow(2),undefined);
   await ui.fill('Departamento',departmentTwo.id);
@@ -728,6 +728,45 @@ test('Inicio resume jornadas, registros y borradores por supervisor con filtros 
  }finally{assistant.close()}
  const supervisor=await setup('supervisor','approved');
  try{assert.equal(supervisor.w.document.querySelector('[aria-label="Seguimiento por supervisor"]'),null);assert.equal(supervisor.w.document.querySelector('.workspace.tracking-dashboard'),null)}finally{supervisor.close()}
+});
+
+test('Inicio filtra estados después de agrupar jornadas y conserva los filtros combinados',async()=>{
+ const extraProfiles=[{...createProfile(6),department_id:departmentTwo.id,section_id:sectionTwo.id},createProfile(7)];
+ const rows=[
+  {...activityRecord('mixed-a',id(3),department.id,'Actividad mixta buscable'),kind:'tareo',status:'borrador'},
+  {...activityRecord('mixed-b',id(3),department.id,'Otra actividad'),kind:'tareo',status:'enviado'},
+  {...activityRecord('draft',id(3),department.id,'Borrador individual'),kind:'acompanamiento',status:'borrador'},
+  {...activityRecord('sent',id(3),department.id,'Salida enviada'),status:'enviado'},
+  {...activityRecord('observed',id(6),departmentTwo.id,'Salida observada'),status:'observado'},
+  {...activityRecord('approved',id(6),departmentTwo.id,'Tareo aprobado'),kind:'tareo',status:'aprobado'}
+ ];
+ const ui=await setup('admin','approved',false,true,{departments:[department,departmentTwo],sections:[section,sectionTwo],extraProfiles,records:rows});
+ try{
+  await ui.fill('Periodo','todo');
+  const tableRows=()=>[...ui.w.document.querySelectorAll('.rows-desktop tbody tr')];
+  const supervisors=()=>[...ui.w.document.querySelectorAll('.tracking-table tbody tr')];
+  const state=()=>tableRows().map(row=>row.querySelector('.status').textContent);
+  const stats=()=>[...ui.w.document.querySelectorAll('.stats .stat strong')].map(e=>e.textContent);
+  assert.equal(tableRows().length,5);
+  assert.ok(supervisors().some(r=>r.textContent.includes('Usuario sintético 7')));
+  for(const [value,label,owner] of [['borrador','Borrador',3],['enviado','Enviado',3],['observado','Observado',6],['aprobado','Aprobado',6],['mixed','Estados mixtos',3]]){
+   await ui.fill('Estado',value);
+   assert.deepEqual(state(),[label]);
+   assert.equal(stats()[0],'1');
+   assert.equal(supervisors().length,1);
+   assert.ok(supervisors()[0].textContent.includes('Usuario sintético '+owner));
+   if(value==='mixed')assert.equal(stats()[4],'0');
+  }
+  await ui.fill('Buscar','Actividad mixta buscable');assert.deepEqual(state(),['Estados mixtos']);
+  await ui.fill('Estado','borrador');assert.equal(tableRows().length,0);assert.equal(supervisors().length,0);
+  await ui.fill('Buscar','');await ui.fill('Departamento',departmentTwo.id);
+  assert.equal(tableRows().length,0);
+  await ui.fill('Estado','aprobado');assert.deepEqual(state(),['Aprobado']);
+  await ui.fill('Departamento','');await ui.fill('Estado','');
+  assert.equal(tableRows().length,5);
+  assert.ok(supervisors().some(r=>r.textContent.includes('Usuario sintético 7')));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
 });
 
 test('Inicio conserva registros antiguos tras superar 1000 filas y refleja una aprobación remota',async()=>{
