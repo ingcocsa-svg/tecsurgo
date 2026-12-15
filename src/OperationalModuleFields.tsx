@@ -111,11 +111,14 @@ export default function OperationalModuleFields(props:Props){
     <div className="acomp-v9-details">{data.details.map((item,index)=>{
      const elapsed=acompIntervalMinutes(item);
      return <article className="journey-card acomp-v9-detail" key={index}>
-      <header><div><span>INTERVALO {String(index+1).padStart(2,'0')}</span><strong>{item.type||'Actividad de campo'}</strong></div><div className="journey-card-tools"><b>{formatDuration(elapsed)}</b><button type="button" aria-label={`Eliminar intervalo ${index+1}`} disabled={data.details.length===1} onClick={()=>setData({details:data.details.filter((_,i)=>i!==index)})}><Trash2 size={16}/></button></div></header>
+      <header className="acomp-v9-interval-head"><div><span>INTERVALO {String(index+1).padStart(2,'0')}</span><strong>{item.type||'TRABAJO OPERATIVO'}</strong></div><div className="journey-card-tools"><button type="button" aria-label={`Eliminar intervalo ${index+1}`} disabled={data.details.length===1} onClick={()=>setData({details:data.details.filter((_,i)=>i!==index)})}><Trash2 size={16}/></button></div></header>
       <div className="module-grid acomp-v9-detail-grid">
        <Field title="Tipo de registro *"><select value={item.type} onChange={e=>changeDetail(index,{type:e.target.value})}>{ACOMP_TYPE_OPTIONS.map(type=><option key={type} value={type}>{type}</option>)}</select></Field>
-       <Field title="Hora de inicio *"><div className="acomp-v9-time"><Time24Input label={`Inicio intervalo ${index+1}`} value={item.start_time||''} onChange={start_time=>changeDetail(index,{start_time})}/><label className="next-day-toggle"><input type="checkbox" checked={Boolean(item.start_next_day)} onChange={e=>changeDetail(index,{start_next_day:e.target.checked})}/>Día siguiente</label></div></Field>
-       <Field title="Hora de fin *"><div className="acomp-v9-time"><Time24Input label={`Fin intervalo ${index+1}`} value={item.end_time||''} onChange={end_time=>changeDetail(index,{end_time})}/><label className="next-day-toggle"><input type="checkbox" checked={Boolean(item.end_next_day)} onChange={e=>changeDetail(index,{end_next_day:e.target.checked})}/>Día siguiente</label></div></Field>
+       <Field title="Hora de inicio *"><Time24Input label={`Inicio intervalo ${index+1}`} value={item.start_time||''} onChange={start_time=>changeDetail(index,{start_time})}/></Field>
+       <label className="next-day-toggle acomp-v9-next-day"><input type="checkbox" checked={Boolean(item.start_next_day)} onChange={e=>changeDetail(index,{start_next_day:e.target.checked})}/>Día siguiente</label>
+       <Field title="Hora de fin *"><Time24Input label={`Fin intervalo ${index+1}`} value={item.end_time||''} onChange={end_time=>changeDetail(index,{end_time})}/></Field>
+       <label className="next-day-toggle acomp-v9-next-day"><input type="checkbox" checked={Boolean(item.end_next_day)} onChange={e=>changeDetail(index,{end_next_day:e.target.checked})}/>Día siguiente</label>
+       <Field title="Duración calculada"><input value={formatDuration(elapsed)} readOnly aria-label={`Duración del intervalo ${index+1}`}/></Field>
       </div>
       <div className="module-grid acomp-v9-description-grid">
        <Field title="Descripción de la actividad observada *"><textarea rows={3} value={item.description} onChange={e=>changeDetail(index,{description:e.target.value})} placeholder="Describe el trabajo realizado, avances o verificaciones."/></Field>
@@ -157,8 +160,7 @@ export default function OperationalModuleFields(props:Props){
  const normalize=(text:string)=>text.trim().toLocaleLowerCase('es');
  return <>
   <section className="operational-section wide salida-v9" aria-labelledby="salida-context-title">
-   <div className="operational-section-head"><div className="operational-icon orange"><Truck/></div><div><h3 id="salida-context-title">Desplazamientos de cuadrillas</h3><p>Una sola cabecera para todos los desplazamientos del día.</p></div><div className="metric-chip"><b>{displacements.length}</b><span>desplazamientos</span></div></div>
-   <div className="salida-v9-note"><Truck size={16}/><span>El estado operativo de cada desplazamiento es independiente del estado de revisión del reporte. Puedes guardar un borrador incompleto; para enviarlo se requiere contratista y responsable por desplazamiento, además de al menos un SST en el reporte.</span></div>
+
    <datalist id="salida-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <datalist id="salida-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <datalist id="salida-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
@@ -167,15 +169,15 @@ export default function OperationalModuleFields(props:Props){
     const showDelay=status==='REALIZADA'&&delay!==null&&delay>0;
     const activityMatch=activities.find(option=>normalize(option.name)===normalize(item.activity||''));
     return <article className="journey-card salida-v9-card" key={index}>
-     <header><div><span>DESPLAZAMIENTO {String(index+1).padStart(2,'0')}</span><strong>Detalle de salida</strong></div><div className="journey-card-tools"><b className={'salida-status-badge '+status.toLowerCase().replaceAll(' ','-')}>{status}</b><button type="button" aria-label={`Eliminar desplazamiento ${index+1}`} disabled={displacements.length===1} onClick={()=>updateDisplacements(displacements.filter((_,i)=>i!==index))}><Trash2 size={16}/></button></div></header>
+     <header className="salida-v9-card-head"><div><span>DESPLAZAMIENTO {String(index+1).padStart(2,'0')}</span><strong><Truck size={20}/> Desplazamiento de cuadrillas</strong></div><div className="journey-card-tools">{index===0&&<div className="salida-v9-count"><b>{displacements.length}</b><span>DESPLAZAMIENTOS</span></div>}<button type="button" aria-label={`Eliminar desplazamiento ${index+1}`} disabled={displacements.length===1} onClick={()=>updateDisplacements(displacements.filter((_,i)=>i!==index))}><Trash2 size={16}/></button></div></header>
+     {index===0&&<div className="salida-v9-note"><Truck size={16}/><span>El estado operativo de cada desplazamiento es independiente del estado de revisión del reporte. Puedes guardar un borrador incompleto; para enviarlo se requiere contratista y responsable por desplazamiento, además de al menos un SST en el reporte.</span></div>}
      <div className="salida-primary-grid">
       <Field title="Contratista *" hint="Obligatorio al enviar el reporte."><input list="salida-contractors" required value={item.contractor||''} onChange={e=>changeDisplacement(index,{contractor:e.target.value})} placeholder="Buscar contratista"/></Field>
       <Field title="Capataz / responsable *" hint="Obligatorio al enviar; si no corresponde, indica SIN CAPATAZ."><input list="salida-foremen" required value={item.foreman||''} onChange={e=>changeDisplacement(index,{foreman:e.target.value})} placeholder="Nombre o SIN CAPATAZ"/></Field>
-      <Field title="SST asociado" hint="Al menos un desplazamiento debe incluir SST para enviar el reporte."><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="Número SST (opcional)"/></Field>
      </div>
      <div className="salida-activity-grid">
-      <Field title="Actividad operativa"><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Seleccionar o escribir actividad (opcional)"/></Field>
-      <p className="salida-field-hint">Opcional. Selecciona una actividad del catálogo de tu departamento o escríbela manualmente.</p>
+      <Field title="SST asociado" hint="Al menos un desplazamiento debe incluir SST para enviar el reporte."><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="Número SST (opcional)"/></Field>
+      <Field title="Actividad operativa" hint="Opcional. Selecciona una actividad del catálogo de tu departamento o escríbela manualmente."><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Seleccionar o escribir actividad (opcional)"/></Field>
      </div>
      <div className={'salida-time-grid '+(status==='REALIZADA'?'is-realizada':'is-other')}>
       <Field title="Hora programada"><Time24Input label={`Hora programada ${index+1}`} value={item.scheduled_time||''} onChange={scheduled_time=>changeDisplacement(index,{scheduled_time})}/></Field>
