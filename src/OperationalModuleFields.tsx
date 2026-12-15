@@ -102,12 +102,12 @@ export default function OperationalModuleFields(props:Props){
     {value.id&&(!value.accompaniment_data||!Array.isArray(value.accompaniment_data.details))&&<div className="inline-warning"><AlertTriangle size={16}/><span>Este registro fue creado con el formato anterior. Su información histórica se conserva; completa la actividad operativa y revisa los intervalos antes de reenviarlo.</span></div>}
    </section>
    <section className="operational-section wide acomp-v9">
-    <div className="operational-section-head"><div className="operational-icon blue"><Users/></div><div><h3>Composición de la cuadrilla</h3><p>Indica una sola vez la cantidad de personas por cargo.</p></div><div className="metric-chip"><b>{total}</b><span>total cuadrilla</span></div></div>
+    <div className="operational-section-head"><div className="operational-icon blue"><Users/></div><div><h3>Composición de la cuadrilla</h3><p>Indica una sola vez cuántas personas de cada rol acompañaste.</p></div><div className="metric-chip"><b>{total}</b><span>total cuadrilla</span></div></div>
     <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>
     <small className="acomp-v9-note">El total de personas se calcula automáticamente. La cantidad de capataces está pendiente de aprobación (PEND-09).</small>
    </section>
    <section className="operational-section wide acomp-v9">
-    <div className="operational-section-head"><div className="operational-icon green"><Clock3/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Agrega un intervalo por cada actividad observada. La actividad principal se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>intervalos</span></div></div>
+    <div className="operational-section-head"><div className="operational-icon green"><Clock3/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Una tarjeta por intervalo o hito observado durante el día. La actividad operativa se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>{data.details.length===1?'intervalo':'intervalos'}</span></div></div>
     <div className="acomp-v9-details">{data.details.map((item,index)=>{
      const elapsed=acompIntervalMinutes(item);
      return <article className="journey-card acomp-v9-detail" key={index}>
