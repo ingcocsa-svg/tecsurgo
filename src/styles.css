@@ -492,3 +492,5 @@
  .salida-v9-count{min-width:65px}
  .salida-v9-card-head>div:first-child>strong{font-size:13px}
 }
+
+.acomp-v9-interval-head>div:first-child>strong{align-self:flex-start;padding:5px 10px;border:1px solid #dce8f6;border-radius:7px;background:#edf4ff;color:#173d70;font-size:10px;font-weight:800;letter-spacing:.02em}
