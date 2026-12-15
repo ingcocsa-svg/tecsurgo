@@ -19,7 +19,7 @@ before(async()=>{
 const pause=()=>new Promise(resolve=>setTimeout(resolve,10));
 async function until(check,message='estado esperado'){for(let i=0;i<250;i++){if(check())return;await pause()}throw new Error('No llegó: '+message)}
 async function setup(role='admin',status='approved',development=false,authenticated=true,options={}){
-  const errors=[],calls=[],rpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[],registrationSectionCalls=[];let departments=options.emptyDepartments?[]:structuredClone(options.departments||[{...department}]),sections=structuredClone(options.sections||[section]),departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
+  const errors=[],calls=[],rpcCalls=[],recordDeletionRpcCalls=[],personnelRpcCalls=[],departmentWrites=[],filters=[],oauthCalls=[],registrationSectionCalls=[];let workRecords=options.records||[];let departments=options.emptyDepartments?[]:structuredClone(options.departments||[{...department}]),sections=structuredClone(options.sections||[section]),departmentError=null;let current=createProfile(1,role,status);let profileFailure=Boolean(options.profileFailure),identityError=null,getSessionCalls=0,authCallback,personnelStatus='none';let personnelRequests=structuredClone(options.personnelRequests||[]),personnelRoster=structuredClone(options.personnelRoster||[]);
  let registrationRequests=structuredClone(options.registrationRequests||(options.personnelFeature&&role==='admin'?[{auth_user_id:id(2),given_names:'MARÍA',paternal_surname:'QUISPE',maternal_surname:null,dni:null,requested_department_id:department.id,requested_section_id:section.id,job_title:'Supervisora',claimed_code:'SUP-TEST',requested_role:'supervisor',comments:'Expediente sintético',status:'submitted',observation:null,verified_by:null,verified_at:null,revision:0,submitted_at:'2026-11-15T12:00:00Z'}]:[]));
  if(options.legacy){delete current.approval_status;delete current.revision;delete current.approved_at;delete current.approved_by;}
  let people=[current,{...createProfile(2,'supervisor','pending'),...(options.pendingProfile||{})},createProfile(3,'supervisor'),createProfile(4,'jefe','disabled'),createProfile(5,'supervisor','rejected'),...(options.extraProfiles||[])];let events=[];let writeError=null;let listError=null;let rejectNextWrites=false;
@@ -42,7 +42,7 @@ async function setup(role='admin',status='approved',development=false,authentica
   from(table){
    calls.push(table);let own=false,target=null,start=0,end=49,mutation=null,match=[],maximum=Infinity,cursor=null,orders=[],countRequested=false;
    const q={select(_columns,opts){countRequested=opts?.count==='exact';return q},eq(column,value){filters.push({table,column,value});match.push([column,value]);if(table==='profiles'&&column==='id')own=true;if(table==='user_approval_audit'&&column==='target_id')target=value;return q},order(column,opts){orders.push([column,opts?.ascending!==false]);return q},limit(n){maximum=n;return q},abortSignal(){return q},or(expression){const match=expression.match(/^created_at\.lt\.(.*),and\(created_at\.eq\.(.*),id\.lt\.(.*)\)$/);assert.ok(match,'Unexpected cursor: '+expression);assert.equal(match[1],match[2]);cursor={created_at:match[1],id:match[3]};return q},range(a,b){start=a;end=b;return q},maybeSingle:async()=>profileFailure?{data:null,error:{message:'Perfil temporalmente no disponible'}}:{data:table==='user_registration_requests'?structuredClone(registrationRequests.find(r=>r.auth_user_id===current.id)||null):{...current},error:null},then(resolve,reject){
-     const rows=table==='profiles'?(own?[current]:people):table==='departments'?departments:table==='organizational_sections'?sections:table==='work_records'?(options.records||[]):table==='catalog_items'?(options.catalog||[]):table==='user_approval_audit'?events.filter(e=>e.target_id===target).slice(start,end+1):table==='personnel_directory'?personnelRoster:table==='personnel_link_requests'?personnelRequests:table==='user_registration_requests'?registrationRequests:[];
+     const rows=table==='profiles'?(own?[current]:people):table==='departments'?departments:table==='organizational_sections'?sections:table==='work_records'?workRecords:table==='catalog_items'?(options.catalog||[]):table==='user_approval_audit'?events.filter(e=>e.target_id===target).slice(start,end+1):table==='personnel_directory'?personnelRoster:table==='personnel_link_requests'?personnelRequests:table==='user_registration_requests'?registrationRequests:[];
     let selected=rows;
      if(table==='work_records'){
       selected=rows.filter(row=>match.every(([k,v])=>row[k]===v));
@@ -53,6 +53,18 @@ async function setup(role='admin',status='approved',development=false,authentica
    },insert(value){assert.equal(table,'departments');mutation={action:'insert',value};return q},update(value){assert.equal(table,'departments','Direct profile update must not be used');mutation={action:'update',value};return q},async single(){assert.equal(table,'departments');departmentWrites.push(structuredClone(mutation));if(departmentError)return {data:null,error:departmentError};assert.equal(current.role,'admin');let saved;if(mutation.action==='insert'){saved={id:id(200+departments.length),...mutation.value};departments.push(saved)}else{const index=departments.findIndex(d=>match.every(([k,v])=>d[k]===v));assert.ok(index>=0);saved={...departments[index],...mutation.value};departments[index]=saved}return {data:structuredClone(saved),error:null}}};return q;
   },
   rpc(name,args){
+   if(name==='admin_delete_work_record'){
+    recordDeletionRpcCalls.push(structuredClone(args));
+    if(current.role!=='admin'||!current.active||current.approval_status!=='approved')return Promise.resolve({data:null,error:{code:'42501',message:'Solo un administrador activo y aprobado puede eliminar registros'}});
+    const target=workRecords.find(row=>row.id===args.p_record_id);
+    if(!target)return Promise.resolve({data:null,error:{code:'P0002',message:'El registro ya no existe o no está disponible'}});
+    let deleted;
+    if(target.kind==='tareo')deleted=workRecords.filter(row=>row.kind==='tareo'&&row.owner_id===target.owner_id&&(row.jornada_date||row.work_date)===(target.jornada_date||target.work_date));
+    else if(target.kind==='salida')deleted=workRecords.filter(row=>row.kind==='salida'&&row.owner_id===target.owner_id&&row.department_id===target.department_id&&row.work_date===target.work_date);
+    else deleted=workRecords.filter(row=>row.id===target.id);
+    const deletedIds=new Set(deleted.map(row=>row.id));for(let i=workRecords.length-1;i>=0;i--)if(deletedIds.has(workRecords[i].id))workRecords.splice(i,1);
+    return Promise.resolve({data:deleted.length,error:null});
+   }
    if(options.personnelFeature){
     if(name==='personnel_feature_status')return Promise.resolve({data:true,error:null});
     if(name==='registration_active_departments')return Promise.resolve({data:structuredClone(departments.filter(d=>d.active!==false)),error:null});
@@ -148,8 +160,62 @@ async function setup(role='admin',status='approved',development=false,authentica
  const fill=async(label,value)=>{const aliases={'Inicio':'Inicio actividad 1','Fin':'Fin actividad 1','Detalle de la tarea *':'Detalle de la tarea'},candidates=[aliases[label],label].filter(Boolean);const input=[...w.document.querySelectorAll('input,select,textarea')].find(x=>candidates.includes(x.getAttribute('aria-label')))||[...w.document.querySelectorAll('label')].find(x=>candidates.includes(x.querySelector('span')?.textContent))?.querySelector('input,select,textarea');assert.ok(input,'No existe campo '+candidates.join(' / '));const proto=input.tagName==='SELECT'?w.HTMLSelectElement.prototype:input.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(input,value);input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await pause()};
  const openAdmin=async()=>{await click('Administración de usuarios');await until(()=>body().includes('1 solicitudes pendientes'))};
  const review=async(email)=>{const row=[...w.document.querySelectorAll('.user-admin-table tbody tr')].find(x=>x.textContent.includes(email));assert.ok(row,email);row.querySelector('button').click();await until(()=>w.document.querySelector('[aria-labelledby="user-review-title"]'));};
- return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,personnelRpcCalls,oauthCalls,advanceTime:ms=>{clock+=ms},getUserProfile:userId=>people.find(p=>p.id===userId),getPersonnelRoster:()=>personnelRoster,getRegistrationRequests:()=>registrationRequests,registrationSectionCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
+ return {w,body,initialBody,click,fill,openAdmin,review,findButton,calls,rpcCalls,recordDeletionRpcCalls,getWorkRecords:()=>workRecords,personnelRpcCalls,oauthCalls,advanceTime:ms=>{clock+=ms},getUserProfile:userId=>people.find(p=>p.id===userId),getPersonnelRoster:()=>personnelRoster,getRegistrationRequests:()=>registrationRequests,registrationSectionCalls,departmentWrites,filters,errors,getSessionCalls:()=>getSessionCalls,emitAuth:(event,s)=>authCallback(event,s),setIdentityError:value=>{identityError=value},setProfileFailure:value=>{profileFailure=value},setDepartmentError:value=>{departmentError=value},close:()=>dom.window.close(),setError:value=>{writeError=value},setListError:value=>{listError=value},suspend:()=>{current={...current,active:false,approval_status:'disabled'};rejectNextWrites=true},setEvents:value=>{events=value}};
 }
+
+test('solo el administrador puede eliminar jornadas y cada borrado exige confirmación',async()=>{
+ const records=[
+  {...activityRecord('tareo-delete-1',id(3),department.id,'Tareo de prueba 1'),kind:'tareo',status:'aprobado',work_date:'2026-11-10',jornada_date:'2026-11-10'},
+  {...activityRecord('tareo-delete-2',id(3),department.id,'Tareo de prueba 2'),kind:'tareo',status:'enviado',work_date:'2026-11-10',jornada_date:'2026-11-10'},
+  {...activityRecord('salida-delete-1',id(3),department.id,'Salida de prueba 1'),kind:'salida',status:'enviado',work_date:'2026-11-11'},
+  {...activityRecord('salida-delete-2',id(3),department.id,'Salida de prueba 2'),kind:'salida',status:'aprobado',work_date:'2026-11-11'},
+  {...activityRecord('acom-delete-1',id(3),department.id,'Acompañamiento de prueba'),kind:'acompanamiento',status:'observado',work_date:'2026-11-12'}
+ ];
+ const ui=await setup('admin','approved',false,true,{records});
+ try{
+  await ui.fill('Periodo','todo');
+  const modules=[['Tareo diario','Eliminar jornada','2 actividades'],['Salidas','Eliminar jornada','2 registros de origen'],['Acompañamiento','Eliminar registro','1 registro']];
+  for(let index=0;index<modules.length;index++){
+   const [module,deleteButton,expectedCount]=modules[index];
+   await ui.click(module);
+   const row=ui.w.document.querySelector('.rows-desktop tbody tr');assert.ok(row,'Debe aparecer la fila de '+module);row.click();
+   await until(()=>ui.w.document.querySelector('[aria-label="Editar registro"]'));
+   assert.ok(ui.findButton(deleteButton),'El administrador debe ver la opción de eliminación en '+module);
+   const beforeCancel=ui.getWorkRecords().length;
+   await ui.click(deleteButton);
+   await until(()=>ui.w.document.querySelector('.delete-confirm-dialog'));
+   const dialog=ui.w.document.querySelector('.delete-confirm-dialog');
+   assert.ok(dialog.textContent.includes(expectedCount),dialog.textContent);
+   assert.ok(dialog.textContent.includes('La auditoría conservará los datos anteriores'));
+   await ui.click('Conservar registro');
+   assert.equal(ui.recordDeletionRpcCalls.length,index,'Cancelar no debe llamar a la RPC');
+   assert.equal(ui.getWorkRecords().length,beforeCancel,'Cancelar no debe borrar información');
+   await ui.click(deleteButton);
+   await ui.click('Sí, eliminar definitivamente');
+   await until(()=>!ui.w.document.querySelector('[aria-label="Editar registro"]'));
+   assert.equal(ui.recordDeletionRpcCalls.length,index+1);
+   assert.ok(ui.body().includes('El historial de auditoría se conservó'));
+  }
+  assert.equal(ui.getWorkRecords().length,0);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('supervisor, jefe y asistente operativo no ven la opción de eliminar',async()=>{
+ for(const role of ['supervisor','jefe','asistente_operativo']){
+  const ownerId=role==='supervisor'?id(1):id(3);
+  const rows=[{...activityRecord('protected-'+role,ownerId,department.id,'Registro protegido'),kind:'acompanamiento',status:'borrador'}];
+  const ui=await setup(role,'approved',false,true,{records:rows});
+  try{
+   await ui.click('Acompañamiento');await ui.fill('Periodo','todo');
+   const row=ui.w.document.querySelector('.rows-desktop tbody tr');assert.ok(row);row.click();
+   await until(()=>ui.w.document.querySelector('[aria-label="Editar registro"]'));
+   assert.equal(ui.findButton('Eliminar registro'),undefined,role+' no debe ver el botón');
+   assert.equal(ui.recordDeletionRpcCalls.length,0);
+   assert.deepEqual(ui.errors,[]);
+  }finally{ui.close()}
+ }
+});
 
 test('una falla temporal al verificar la sesión conserva el formulario abierto',async()=>{
  const ui=await setup('supervisor','approved');try{
