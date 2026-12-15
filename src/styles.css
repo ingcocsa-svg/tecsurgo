@@ -326,3 +326,15 @@
  .tracking-dashboard .tracking-home .filters{grid-template-columns:minmax(0,1.4fr) repeat(5,minmax(0,1fr))}
  .tracking-dashboard .tracking-table th,.tracking-dashboard .tracking-table td{padding-right:14px;padding-left:14px}
 }
+
+/* Operational listings: status joins the existing filters without squeezing the table. */
+.module-status-home .table-head{align-items:flex-start;flex-wrap:wrap}
+.module-status-home .filters{flex:1 1 680px;min-width:0;justify-content:flex-end}
+.module-status-home .filters input,.module-status-home .filters select{min-width:0;max-width:100%}
+.module-status-home .filters input{flex:1 1 160px}
+.module-status-home .filters select{flex:1 1 145px}
+@media(max-width:760px){
+ .module-status-home .filters{flex:0 1 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .module-status-home .filters input{grid-column:1/-1;width:100%}
+ .module-status-home .filters select{width:100%;min-height:42px}
+}
