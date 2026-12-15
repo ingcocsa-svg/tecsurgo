@@ -14,7 +14,7 @@ export default function OperationalRecordHeader({value,owner,department,onDateCh
  const isSalida=value.kind==='salida';
  const isAcompanamiento=value.kind==='acompanamiento';
  return <section className={'record-header-card wide '+(isSalida?'record-header-salida':isAcompanamiento?'record-header-acomp':'')} aria-label={isAcompanamiento?"Datos de fecha y asignación de la visita":isSalida?"Datos del reporte":"Datos del registro"}>
-  {!isAcompanamiento&&<div className="record-header-title"><h3 id="record-header-title">{isSalida?'Datos del reporte':'Datos del registro'}</h3><span className={'status '+(value.status||'borrador')}>{value.status||'borrador'}</span></div>}
+  {!isAcompanamiento&&<div className="record-header-title"><div>{!isSalida&&<span className="eyebrow">CABECERA GENERAL</span>}<h3 id="record-header-title">{isSalida?'Datos del reporte':'Datos del registro'}</h3></div><span className={'status '+(value.status||'borrador')}>{value.status||'borrador'}</span></div>}
   <div className="record-header-grid">
    <label className="header-data editable"><span><CalendarDays size={16}/> {isAcompanamiento?'Fecha del acompañamiento':'Fecha'}</span><input type="date" aria-label="Fecha" value={value.work_date||''} max={value.kind==='tareo'||isAcompanamiento?peruNow().date:undefined} disabled={value.kind==='tareo'&&Boolean(value.id)&&value.execution_version===1} onChange={event=>onDateChange(event.target.value)}/></label>
    <div className="header-data"><span><UserRound size={16}/> Supervisor</span><strong>{owner?.full_name||'Perfil no disponible'}</strong></div>
