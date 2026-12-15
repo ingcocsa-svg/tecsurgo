@@ -264,7 +264,7 @@ export default function App(){
  useEffect(()=>{if(sectionFilter&&!sectionOptions.some(section=>section.id===sectionFilter))setSectionFilter('')},[sectionFilter,sectionOptions]);
  const showTracking=view==='inicio'&&(isAdmin||isJefe||isAssistant);
  const showModuleStatus=view==='tareo'||view==='salida'||view==='acompanamiento';
- const showStatusFilter=showTracking||showModuleStatus;
+ const showStatusFilter=showTracking||showModuleStatus||view==='inicio';
  const activeStatusFilter=showStatusFilter?statusFilter:'';
  const visible=useMemo(()=>{
   const filtered=allowed.filter(r=>
