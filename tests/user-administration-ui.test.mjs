@@ -174,7 +174,7 @@ test('solo el administrador puede eliminar jornadas y cada borrado exige confirm
  const ui=await setup('admin','approved',false,true,{records});
  try{
   await ui.fill('Periodo','todo');
-  const modules=[['Tareo diario','Eliminar jornada','2 actividad(es)'],['Salidas','Eliminar jornada','2 registro(s) de origen'],['Acompañamiento','Eliminar registro','1 registro']];
+  const modules=[['Tareo diario','Eliminar jornada','2 actividades'],['Salidas','Eliminar jornada','2 registros de origen'],['Acompañamiento','Eliminar registro','1 registro']];
   for(let index=0;index<modules.length;index++){
    const [module,deleteButton,expectedCount]=modules[index];
    await ui.click(module);
