@@ -441,3 +441,97 @@ input, select, textarea { outline-color: var(--blue); }
  .delete-confirm-actions{display:grid;grid-template-columns:1fr;margin-top:20px}
  .delete-confirm-actions button{width:100%;min-height:46px}
 }
+
+ 
+/* Salidas móvil: misma jerarquía visual de Tareo, con dos columnas y acciones fijas. */
+.salida-time-heading{display:none}
+@media(max-width:700px){
+ .drawer.drawer-salida-v9{width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+ .drawer-salida-v9 .drawer-header{flex:none;padding:10px 13px;border-bottom:1px solid #e5edf7}
+ .drawer-salida-v9 .drawer-header small{color:#71849a;font-size:10px;letter-spacing:.1em}
+ .drawer-salida-v9 .drawer-header h2{margin-top:4px;color:#102f5e;font-size:18px;letter-spacing:-.3px}
+ .drawer-salida-v9 .drawer-content{min-height:0;padding:10px 10px 14px;background:#fff}
+ .drawer-salida-v9 .operational-account-banner{display:none}
+ .drawer-salida-v9 .record-fields{gap:10px}
+ .drawer-salida-v9 .record-header-card{padding:10px;border:0;border-radius:14px;background:#eff6ff}
+ .drawer-salida-v9 .record-header-title{margin:0 0 8px}
+ .drawer-salida-v9 .record-header-title h3{margin:0;color:#102f5e;font-size:15px;font-weight:800}
+ .drawer-salida-v9 .record-header-title .status{padding:5px 10px;border:0;border-radius:999px;background:#fff;color:#61768b;font-size:10px;font-weight:800}
+ .drawer-salida-v9 .record-header-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .drawer-salida-v9 .header-data{min-width:0;min-height:58px;padding:8px;gap:4px;border-color:#dbe6f4;border-radius:11px;box-shadow:0 2px 7px rgba(27,65,106,.035)}
+ .drawer-salida-v9 .header-data>span{gap:4px;color:#536b85;font-size:9px;line-height:1.2}
+ .drawer-salida-v9 .header-data>span svg{width:14px;height:14px}
+ .drawer-salida-v9 .header-data strong{color:#17365d;font-size:11px;line-height:1.25;overflow-wrap:anywhere}
+ .drawer-salida-v9 .header-data.editable input{min-height:23px;padding:0;font-size:16px}
+ .drawer-salida-v9 .record-header-warning{margin-top:7px;padding:7px 8px;font-size:9px}
+ .drawer-salida-v9 .salida-v9{padding:0;border-radius:13px}
+ .drawer-salida-v9 .salida-v9-card{min-width:0;padding:0 10px 11px;border-radius:0}
+ .drawer-salida-v9 .salida-v9-card>header.salida-v9-card-head{min-height:61px;margin:0 -10px 10px;padding:8px 10px;gap:7px}
+ .drawer-salida-v9 .salida-v9-card-head>div:first-child{gap:4px}
+ .drawer-salida-v9 .salida-v9-card-head>div:first-child>span{min-height:25px;padding:4px 8px;border-radius:8px;font-size:9px}
+ .drawer-salida-v9 .salida-v9-card-head>div:first-child>strong{gap:6px;font-size:14px;line-height:1.15}
+ .drawer-salida-v9 .salida-v9-card-head>div:first-child>strong svg{width:17px;height:17px}
+ .drawer-salida-v9 .salida-v9-card-head .journey-card-tools{gap:5px}
+ .drawer-salida-v9 .salida-v9-count{min-width:62px;min-height:39px;padding:4px 6px;border-radius:9px}
+ .drawer-salida-v9 .salida-v9-count b{font-size:14px}
+ .drawer-salida-v9 .salida-v9-count span{margin-top:2px;font-size:7px}
+ .drawer-salida-v9 .salida-v9-card-head .journey-card-tools>button{width:30px;height:30px}
+ .drawer-salida-v9 .salida-v9-note{align-items:flex-start;gap:7px;margin:0 0 9px;padding:8px 9px;border-radius:9px;font-size:9px;line-height:1.35}
+ .drawer-salida-v9 .salida-v9-note svg{width:14px;height:14px}
+ .drawer-salida-v9 .salida-primary-grid,.drawer-salida-v9 .salida-activity-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:9px 10px}
+ .drawer-salida-v9 .salida-activity-grid{margin-top:9px}
+ .drawer-salida-v9 .salida-v9-card .field{min-width:0;gap:4px}
+ .drawer-salida-v9 .salida-v9-card .field>span{font-size:11px;line-height:1.25}
+ .drawer-salida-v9 .salida-v9-card .field input,.drawer-salida-v9 .salida-v9-card .field select,.drawer-salida-v9 .salida-v9-card .field textarea{width:100%;min-width:0;min-height:42px;padding:8px 9px;border-radius:9px;font-size:16px}
+ .drawer-salida-v9 .salida-v9-card .field>small{font-size:9px;line-height:1.25}
+ .drawer-salida-v9 .salida-primary-grid>.field:first-child>small,.drawer-salida-v9 .salida-activity-grid>.field>small{display:none}
+ .drawer-salida-v9 .salida-primary-grid>.field:nth-child(2)>small{font-size:8px;line-height:1.2}
+ .drawer-salida-v9 .salida-time-heading{display:flex;align-items:center;gap:7px;margin:10px 0 6px;padding:7px 9px;border-radius:9px;background:#edf5ff;color:#17365d}
+ .drawer-salida-v9 .salida-time-heading svg{flex:none;color:#155b9d}
+ .drawer-salida-v9 .salida-time-heading strong{font-size:12px;font-weight:800}
+ .drawer-salida-v9 .salida-time-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:9px 10px;margin-top:0;padding:9px;border:1px solid #e3edf8;border-radius:10px;background:#f8fbff}
+ .drawer-salida-v9 .salida-time-grid.is-realizada,.drawer-salida-v9 .salida-time-grid.is-other{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .drawer-salida-v9 .salida-time-grid>.field{align-self:start;align-content:start;min-width:0}
+ .drawer-salida-v9 .salida-time-grid .field>span{font-size:10px;line-height:1.25}
+ .drawer-salida-v9 .salida-time-control{align-items:stretch;gap:4px}
+ .drawer-salida-v9 .salida-time-control>label{min-width:0}
+ .drawer-salida-v9 .salida-next-day{min-height:24px;padding:2px 3px;border:0;background:transparent;font-size:9px}
+ .drawer-salida-v9 .salida-next-day input{width:15px;height:15px;min-height:15px}
+ .drawer-salida-v9 .salida-v9-card .salida-status-select{font-size:14px}
+ .drawer-salida-v9 .salida-conditional-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+ .drawer-salida-v9 .salida-v9-card .field textarea{min-height:62px;line-height:1.35}
+ .drawer-salida-v9 .salida-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;border-radius:9px;font-size:9px;line-height:1.3}
+ .drawer-salida-v9 .salida-metrics>span{min-width:0}
+ .drawer-salida-v9 .salida-metrics b{display:block;margin-top:2px;font-size:10px}
+ .drawer-salida-v9 .salida-v9 .journey-add{width:calc(100% - 20px);min-height:43px;margin:10px 10px 0;padding:8px;border-radius:10px;font-size:12px;justify-content:center}
+ .drawer-salida-v9 .salida-v9 .salida-catalog-note{margin:8px 10px 10px;padding:7px 8px;font-size:8px;line-height:1.3}
+ .drawer-salida-v9 .salida-general-section{padding:10px;border-radius:12px}
+ .drawer-salida-v9 .salida-general-section .operational-section-head{align-items:center;gap:7px;margin-bottom:7px}
+ .drawer-salida-v9 .salida-general-section .operational-icon{width:28px;height:28px}
+ .drawer-salida-v9 .salida-general-section .operational-section-head h3{font-size:12px;line-height:1.25}
+ .drawer-salida-v9 .salida-general-section .operational-section-head p{font-size:9px;line-height:1.25}
+ .drawer-salida-v9 .salida-general-section .field{gap:4px}
+ .drawer-salida-v9 .salida-general-section .field>span{font-size:10px}
+ .drawer-salida-v9 .salida-general-section .field textarea{min-height:58px;padding:8px 9px;font-size:16px}
+ .drawer-salida-v9 .salida-review-comment{margin:8px 0;padding:9px;font-size:10px}
+ .drawer-salida-v9 .review-comment-field{margin:8px 0}
+ .drawer-salida-v9 .review-comment-field textarea{min-height:60px}
+ .drawer-salida-v9 .drawer-footer{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid #e1eaf5;background:#fff;box-shadow:0 -5px 16px rgba(20,54,91,.045)}
+ .drawer-salida-v9 .drawer-footer>.btn.subtle{grid-column:1;grid-row:1}
+ .drawer-salida-v9 .editor-save-actions{display:contents}
+ .drawer-salida-v9 .editor-save-actions .btn.light{grid-column:2;grid-row:1}
+ .drawer-salida-v9 .drawer-footer .btn.primary{grid-column:1/-1;grid-row:2;min-height:44px}
+ .drawer-salida-v9 .drawer-footer>.delete-record-button{grid-column:1/-1;grid-row:3}
+ .drawer-salida-v9 .drawer-footer .btn{min-width:0;min-height:42px;padding:0 7px;border-radius:10px;font-size:11px;white-space:nowrap}
+ .drawer-salida-v9 .drawer-footer .btn.primary{border-color:#07539b;background:#07539b;color:#fff;font-size:12px;font-weight:800}
+}
+@media(max-width:360px){
+ .drawer-salida-v9 .drawer-content{padding-right:8px;padding-left:8px}
+ .drawer-salida-v9 .record-header-card{padding:8px}
+ .drawer-salida-v9 .header-data{padding:7px}
+ .drawer-salida-v9 .header-data strong{font-size:10px}
+ .drawer-salida-v9 .salida-primary-grid,.drawer-salida-v9 .salida-activity-grid,.drawer-salida-v9 .salida-time-grid{gap:8px}
+ .drawer-salida-v9 .salida-v9-card .field>span{font-size:10px}
+ .drawer-salida-v9 .salida-v9-card .field input,.drawer-salida-v9 .salida-v9-card .field select{padding-inline:7px}
+ .drawer-salida-v9 .drawer-footer .btn{font-size:10px}
+}
