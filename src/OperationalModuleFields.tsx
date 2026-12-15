@@ -85,7 +85,7 @@ export default function OperationalModuleFields(props:Props){
   const updateCrew=(key:string,raw:string)=>set({crew:{...crew,[key]:Math.min(99,Math.max(0,Math.trunc(Number(raw)||0))) }});
   return <>
    <section className="operational-section wide acomp-v9" aria-labelledby="acomp-v9-context-title">
-    <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Datos de la cuadrilla y visita</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div><div className="metric-chip"><b>{total}</b><span>personas</span></div></div>
+    <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Datos de la cuadrilla y visita</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div></div>
     <datalist id="acomp-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <datalist id="acomp-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <datalist id="acomp-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
@@ -127,7 +127,7 @@ export default function OperationalModuleFields(props:Props){
      </article>;
     })}</div>
     <button type="button" className="btn light journey-add acomp-v9-add" onClick={()=>setData({details:[...data.details,emptyAcompInterval()]})}><Plus size={16}/> Agregar intervalo</button>
-    <div className="journey-summary acomp-v9-summary"><Clock3 size={18}/><div><b>{data.details.length} intervalos registrados</b><span>Tiempo total documentado: {formatDuration(totalMinutes||null)} · Tramo acompañado: {coverage} · No se suman estos intervalos al módulo Tareo.</span></div></div>
+    <div className="journey-summary acomp-v9-summary"><Clock3 size={18}/><div><b>{data.details.length} {data.details.length===1?'intervalo registrado':'intervalos registrados'}</b><span>Tiempo total documentado: {formatDuration(totalMinutes||null)} · Tramo acompañado: {coverage} · No se suman estos intervalos al módulo Tareo.</span></div></div>
    </section>
    <section className="operational-section wide acomp-v9">
     <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales</h3><p>Comentarios que aplican a toda la visita, no a un intervalo específico.</p></div></div>
