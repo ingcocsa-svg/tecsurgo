@@ -112,7 +112,7 @@ begin
     length(paternal) not between 1 and 80 or length(title) not between 1 and 150 or
     (maternal is not null and length(maternal)>80) or role_name not in ('jefe','supervisor','asistente_operativo') or
     state not in ('active','inactive') or dept is null or
-    (mail is not null and (length(mail)>254 or mail !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$')) then
+    (mail is not null and (length(mail)>254 or mail !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$')) then
   raise exception 'Datos inválidos de la ficha' using errcode='22023';end if;
  if not exists(select 1 from public.departments where id=dept and active) then
   raise exception 'Departamento inexistente o inactivo' using errcode='22023';end if;
