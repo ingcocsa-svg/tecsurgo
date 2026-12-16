@@ -9,6 +9,39 @@ import UserPersonnelEditor from './UserPersonnelEditor';
 import {listRegistrations} from './registrationApi';
 import type {RegistrationRequest} from './registrationApi';
 import './user-administration.css';
+import {supabase} from './supabase';
+
+function AssistantReviews({user,departments}:{user:Profile;departments:Department[]}){
+ const [ids,setIds]=useState<string[]>([]),[busy,setBusy]=useState(true),[message,setMessage]=useState('');
+ const [ready,setReady]=useState(false);
+ useEffect(()=>{
+  let live=true;
+  if(supabase)void supabase.from('assistant_reviews').select('department_id').eq('assistant_id',user.id).then(({data,error})=>{
+   if(!live)return;
+   if(error)setMessage('No se pudieron leer los permisos. Vuelve a abrir el usuario.');
+   else{setIds((data||[]).map(r=>String(r.department_id)));setReady(true)}
+   setBusy(false);
+  });
+  return ()=>{live=false};
+ },[user.id]);
+ async function change(d:Department,remove:boolean){
+  if(!supabase||busy||!ready)return;
+  if(!window.confirm((remove?'Retirar':'Conceder')+' permiso de observación en '+d.name+' para '+user.full_name+'? El cambio se guarda de inmediato.'))return;
+  setBusy(true);
+  try{
+   const q=supabase.from('assistant_reviews');
+   const {data,error}=await (remove?q.delete().eq('assistant_id',user.id).eq('department_id',d.id):q.insert({assistant_id:user.id,department_id:d.id})).select('department_id').single();
+   if(error||!data)throw new Error();
+   setIds(prev=>remove?prev.filter(id=>id!==d.id):[...prev,d.id]);
+   setMessage('Permisos guardados. El asistente debe actualizar la página.');
+  }catch{setMessage('No se confirmó el cambio. Vuelve a abrir el usuario.');setReady(false)}
+  finally{setBusy(false)}
+ }
+ return <section className="user-approval-history"><h3>Departamentos de apoyo</h3>
+ <p>Permite ver y observar envíos de Tareo, Salidas y Acompañamiento. No permite aprobar. El departamento principal siempre conserva la consulta.</p>
+ {departments.filter(d=>d.active!==false||ids.includes(d.id)).map(d=><label key={d.id} style={{display:'flex',gap:10,padding:'7px 0',alignItems:'center'}}><input style={{width:18,height:18}} type="checkbox" checked={ids.includes(d.id)} disabled={busy||!ready} onChange={()=>void change(d,ids.includes(d.id))}/>{d.name}{d.id===user.department_id?' (principal)':''}</label>)}
+ <p role="status">{busy?'Consultando permisos…':message}</p></section>
+}
 
 type Props={currentUser:Profile;departments:Department[];demo:boolean;personnelEnabled:boolean;initialUsers:Profile[];onUsersLoaded:(users:Profile[])=>void;onAccessCheck:()=>void};
 const dateText=(value?:string|null)=>value?new Intl.DateTimeFormat('es-PE',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Lima'}).format(new Date(value)):'No disponible';
@@ -111,6 +144,7 @@ export default function UserAdministration({currentUser,departments,demo,personn
    <label className="field"><span>Departamento asignado</span><select aria-label="Departamento asignado" value={department} onChange={e=>setDepartment(e.target.value)} disabled={self||saving||(personnelEnabled&&!demo)}><option value="">Seleccionar departamento</option>{department&&!assignableDepartments.some(d=>d.id===department)&&<option value={department} disabled>{departmentName(department)} (inactivo)</option>}{assignableDepartments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
    <label className="field"><span>Motivo de la decisión</span><textarea aria-label="Motivo de la decisión" maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)} disabled={self||saving} placeholder="Obligatorio para rechazar o desactivar"/></label></>}
    {error&&<p className="validation" role="alert">{error}</p>}
+   {!demo&&selected.active&&selectedStatus==='approved'&&selected.role==='asistente_operativo'&&<AssistantReviews key={selected.id} user={selected} departments={departments}/>}
    {integratedPersonnel&&<UserPersonnelEditor key={selected.id} user={selected} departments={departments} onProfileUpdated={personnelProfileUpdated} onAccessCheck={onAccessCheck}/>}
    {personnelEnabled&&selected.role!=='admin'&&selectedStatus==='pending'&&!demo&&<PendingPersonnelReview key={selected.id} user={selected} departments={departments} registration={registrationFor(selected.id)||null} onRegistrationUpdated={registrationUpdated} onDecision={personnelDecision} onProfileUpdated={personnelProfileUpdated}/>}
 
