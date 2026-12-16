@@ -1,3 +1,4 @@
+import DepartmentActivity from './DepartmentActivity';
 import {AlertTriangle, Clock3, MapPin, Plus, Trash2, Truck, Users} from 'lucide-react';
 import type {AccompanimentData,AccompanimentInterval,Catalog,Report} from './types';
 import {parameters} from './types';
@@ -7,6 +8,7 @@ import TareoExecutionFields from './TareoExecutionFields';
 
 type Validation=ReturnType<typeof import('./tareoExecution').assessActivity>;
 type Props={
+ departmentName?:string;
  value:Partial<Report>; records:Report[]; catalog:Catalog[]; onChange:(value:Partial<Report>)=>void;
  executionReady:boolean; reservationRecords:Report[]; planningTasks:string[]; onPlanningChange:(items:string[])=>void;
  validation:Validation|null; reservationState:'loading'|'ready'|'error'; reservationError:string;
@@ -69,7 +71,7 @@ export default function OperationalModuleFields(props:Props){
   const total=Object.values(crew).reduce<number>((sum,item)=>sum+Number(item||0),0);
   const contractors=list(catalog,'contratista').filter(item=>!item.department_id||item.department_id===value.department_id);
   const foremen=list(catalog,'capataz').filter(item=>!item.department_id||item.department_id===value.department_id);
-  const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!item.department_id||item.department_id===value.department_id));
+  const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!!item.department_id&&item.department_id===value.department_id));
   const activityMatch=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(data.activity));
   const totalMinutes=data.details.reduce((sum,item)=>sum+(acompIntervalMinutes(item)||0),0);
   const timeline=data.details.map(item=>{
@@ -88,7 +90,6 @@ export default function OperationalModuleFields(props:Props){
     <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Datos de la cuadrilla y visita</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div></div>
     <datalist id="acomp-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <datalist id="acomp-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
-    <datalist id="acomp-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <div className="module-grid acomp-v9-header-grid">
      <Field title="Contratista *" hint="Selecciona una contratista existente o escribe un nombre nuevo."><input list="acomp-contractors" value={value.contractor||''} maxLength={150} onChange={e=>set({contractor:e.target.value})} placeholder="Seleccionar o escribir contratista"/></Field>
      <Field title="Capataz / responsable *"><input list="acomp-foremen" value={value.foreman||''} onChange={e=>set({foreman:e.target.value})} placeholder="Buscar responsable"/></Field>
@@ -96,7 +97,7 @@ export default function OperationalModuleFields(props:Props){
      <Field title="Zona de trabajo"><input value={data.work} onChange={e=>setData({work:e.target.value})} placeholder="Zona o sector de trabajo"/></Field>
     </div>
     <div className="module-grid acomp-v9-common-grid">
-     <Field title="Actividad operativa *" hint={activityMatch&&data.activity_catalog_id===activityMatch.id?'Actividad vinculada al catálogo autorizado.':'Selecciona una actividad de tu departamento o escríbela manualmente.'}><input list="acomp-activities" value={data.activity} onChange={e=>{const match=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(e.target.value));setData({activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Seleccionar o escribir actividad operativa"/>{data.activity.trim()&&!data.activity_catalog_id&&<small>Actividad ingresada manualmente.</small>}</Field>
+     <Field title="Actividad operativa *" hint={activityMatch&&data.activity_catalog_id===activityMatch.id?'Actividad vinculada al catálogo autorizado.':'Selecciona o escribe una actividad.'}><DepartmentActivity catalog={catalog} departmentId={value.department_id} label="Actividad operativa" department={props.departmentName||''} value={data.activity} onPick={selected=>{const match=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(selected));setData({activity:selected,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}}/></Field>
      <Field title={`SST atendidas · ${data.ssts.length} únicas`} hint="Opcional. Separa los identificadores con coma, punto y coma o salto de línea."><textarea rows={3} value={data.ssts.join('\n')} onChange={e=>setData({ssts:parseSsts(e.target.value)})} placeholder="Ej.: 5040887, 5040888, 5040889"/></Field>
     </div>
     {value.id&&(!value.accompaniment_data||!Array.isArray(value.accompaniment_data.details))&&<div className="inline-warning"><AlertTriangle size={16}/><span>Este registro fue creado con el formato anterior. Su información histórica se conserva; completa la actividad operativa y revisa los intervalos antes de reenviarlo.</span></div>}
@@ -138,7 +139,7 @@ export default function OperationalModuleFields(props:Props){
  const displacements=salidaDisplacements(value);
  const scoped=(kind:string)=>list(catalog,kind).filter(item=>!item.department_id||item.department_id===value.department_id);
  const contractors=scoped('contratista'),foremen=scoped('capataz');
- const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!item.department_id||item.department_id===value.department_id));
+ const activities=catalog.filter(item=>item.active&&['actividad','servicio'].includes(item.kind)&&(!!item.department_id&&item.department_id===value.department_id));
  const salidaElapsed=(item:typeof displacements[number])=>{
   const start=minutes(item.start_time||null),end=minutes(item.end_time||null);
   if(start===null||end===null)return null;
@@ -163,7 +164,6 @@ export default function OperationalModuleFields(props:Props){
 
    <datalist id="salida-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <datalist id="salida-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
-   <datalist id="salida-activities">{activities.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <div className="journey-cards salida-v9-cards">{displacements.map((item,index)=>{
     const status=item.status||'REALIZADA',travel=salidaElapsed(item),delay=clockDelta(item.scheduled_time||undefined,item.start_time||undefined,Boolean(item.start_next_day));
     const showDelay=status==='REALIZADA'&&delay!==null&&delay>0;
@@ -177,7 +177,7 @@ export default function OperationalModuleFields(props:Props){
      </div>
      <div className="salida-activity-grid">
       <Field title="SST asociado" hint="Al menos un desplazamiento debe incluir SST para enviar el reporte."><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="N.º SST (opcional)"/></Field>
-      <Field title="Actividad operativa" hint="Opcional. Selecciona una actividad del catálogo de tu departamento o escríbela manualmente."><input list="salida-activities" value={item.activity||''} onChange={e=>{const match=activities.find(option=>normalize(option.name)===normalize(e.target.value));changeDisplacement(index,{activity:e.target.value,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}} placeholder="Elegir actividad (opcional)"/></Field>
+      <Field title="Actividad operativa" hint="Opcional. Selecciona una actividad del catálogo de tu departamento."><DepartmentActivity catalog={catalog} departmentId={value.department_id} label="Actividad operativa" department={props.departmentName||''} value={item.activity||''} onPick={selected=>{const match=activities.find(option=>normalize(option.name)===normalize(selected));changeDisplacement(index,{activity:selected,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}}/></Field>
      </div>
      <div className="salida-time-heading"><Clock3 size={16}/><strong>Horario del desplazamiento</strong></div>
       <div className={'salida-time-grid '+(status==='REALIZADA'?'is-realizada':'is-other')}>
@@ -194,7 +194,7 @@ export default function OperationalModuleFields(props:Props){
      <Field title="Comentarios del desplazamiento" wide><textarea rows={2} value={item.comments??item.incidents??''} onChange={e=>changeDisplacement(index,{comments:e.target.value,incidents:e.target.value})} placeholder="Observaciones del desplazamiento"/></Field>
      <div className="salida-metrics"><span>Tiempo de traslado: <b>{formatDuration(travel)}</b></span><span>Retraso frente a lo programado: <b>{delay===null?'—':delay>0?`${delay} min`:'A tiempo'}</b></span></div>
      {status==='REALIZADA'&&travel===0&&<div className="inline-warning"><AlertTriangle size={16}/><span>El tiempo de traslado es cero minutos. Verifica las horas o marca Día siguiente.</span></div>}
-     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}{item.activity?.trim()&&!activityMatch&&<small className="salida-field-hint">Actividad ingresada manualmente.</small>}
+     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}
     </article>;
    })}</div>
    <button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button>
