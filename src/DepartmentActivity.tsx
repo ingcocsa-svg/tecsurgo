@@ -179,9 +179,10 @@ export function suggestions(department:string,departmentId:string|null|undefined
  return Array.from(rows.values()).sort((a,b)=>a.localeCompare(b,'es'))
 }
 
-type Props={department:string;departmentId?:string|null;catalog:Catalog[];value:string;onPick:(v:string)=>void;label:string;required?:boolean}
-export default function DepartmentActivity({department,departmentId,catalog,value,onPick,label,required=false}:Props){
- const id=useId()
+type Props={listId?:string;department:string;departmentId?:string|null;catalog:Catalog[];value:string;onPick:(v:string)=>void;label:string;required?:boolean}
+export default function DepartmentActivity({listId,department,departmentId,catalog,value,onPick,label,required=false}:Props){
+ const fallbackId=useId()
+ const id=listId||fallbackId
  const rows=suggestions(department,departmentId,catalog)
  return <>
   <input type="text" list={id} autoComplete="off" aria-label={label} required={required}
