@@ -113,8 +113,13 @@ export function nextAvailableInterval(records:Report[],draft:Report):{startDate:
 export function assessActivity(records:Report[],draft:Partial<Report>,now=Date.now()){
  try{
   const prepared=prepareActivity(draft,now);
-  const conflict=activityConflict(records,prepared);
-  const proposed=conflict?nextAvailableInterval(records,prepared):null;
+  // Editor and save checks append edited rows after persisted reservations.
+  // Keep the last version of each saved activity, preserving all unsaved rows.
+  const lastIndex=new Map<string,number>();
+  records.forEach((row,index)=>{if(row.id)lastIndex.set(row.id,index)});
+  const current=records.filter((row,index)=>!row.id||lastIndex.get(row.id)===index);
+  const conflict=activityConflict(current,prepared);
+  const proposed=conflict?nextAvailableInterval(current,prepared):null;
   const next=proposed&&peruInstant(proposed.endDate,proposed.endTime)<=now?proposed:null;
   return {prepared,problem:null as string|null,conflict,next};
  }catch(e){return {prepared:null,problem:e instanceof Error?e.message:'Horario inválido.',conflict:null,next:null}}
