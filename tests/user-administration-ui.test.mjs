@@ -417,6 +417,7 @@ test('la sesión restaurada tras F5 mantiene la carga hasta verificar perfil y e
 
 test('un refresco de token del mismo usuario no reinicia el perfil ni deja una carga permanente',async()=>{
  const ui=await setup('admin');try{
+  await until(()=>ui.calls.includes('activity_directory'),'carga inicial del catálogo');
   const calls=ui.calls.length;ui.emitAuth('TOKEN_REFRESHED',{user:{id:id(1)}});await pause();
   assert.ok(ui.body().includes('Resumen de trabajo'));
   assert.equal(ui.calls.length,calls);
@@ -484,7 +485,7 @@ for(const role of ['supervisor','jefe'])test(`${role} no tiene módulo, selector
   assert.equal(ui.w.document.querySelectorAll('.mobile-tabs button').length,6);
   await ui.click('Más');
   assert.ok(ui.w.document.querySelector('.mobile-more')?.textContent.includes('Cambiar cuenta'));
-  assert.equal(ui.w.document.querySelectorAll('.mobile-more-link').length,1);
+  assert.deepEqual([...ui.w.document.querySelectorAll('.mobile-more-link')].map(button=>button.textContent.trim()),['Metas y excepciones','Cambiar cuenta']);
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });

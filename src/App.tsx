@@ -299,7 +299,7 @@ export default function App(){
   }catch(e){if(current()){if(!invalidSession&&profile){if(checkOnly&&isAccessPoolTimeout(e)){accessFailures.current++;accessRetryAt.current=Date.now()+accessCooldown(accessFailures.current)}const previouslyApproved=profile.active&&approvalStatus(profile)==='approved';if(previouslyApproved){if(checkOnly)setAuthWarning('No se pudo actualizar la verificación de sesión. Tu acceso y tus registros no se han modificado; comprueba tu conexión e inténtalo de nuevo.');else setError(e instanceof Error?e.message:'No se pudo actualizar tu perfil.')}else{setAuthWarning('');setError('No se pudo actualizar el estado de tu solicitud. Tu registro sigue abierto; comprueba tu conexión e inténtalo de nuevo.')}}else{setProfile(null);clearAccess();setAccessState('error');setError(e instanceof Error?e.message:'No se pudo cargar tu perfil.')}}}
   finally{loadInFlight.current=false;if(current()&&!checkOnly)setBusy(false)}
  }
- const directory=useDirectory(demoMode?undefined:profile?.id)
+ const directory=useDirectory(!demoMode&&accessState==='active'&&profile?.active&&approvalStatus(profile)==='approved'?profile.id:undefined)
  const role=profile?.role||'supervisor',isAdmin=role==='admin',isJefe=role==='jefe',isAssistant=role==='asistente_operativo',canReview=isAdmin||isJefe,canApprove=isAdmin||isJefe;
  const administrationAvailable=profile?.revision!==undefined&&profile.approval_status!==undefined;
  const allowed=useMemo(()=>records.filter(r=>isAdmin||Boolean(profile?.department_id&&r.department_id===profile.department_id&&(!isJefe||!profile.section_id||profiles.some(person=>person.id===r.owner_id&&person.section_id===profile.section_id)))),[records,profile,isAdmin,isJefe,profiles]);
