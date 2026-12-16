@@ -1,0 +1,1 @@
+export const key=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^MANTENIMIENTO/,'MANTTO').replace(/^EMERGENCIAS?YALUMBRADOPUBLICO$/,'EMERGENCIAS')

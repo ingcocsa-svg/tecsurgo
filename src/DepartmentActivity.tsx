@@ -1,4 +1,5 @@
-import {useId} from 'react'
+import {Directory} from './ActivityDirectory'
+import {useContext,useId} from 'react'
 import type {Catalog} from './types'
 const options:Record<string,string[]>={
   "Emergencias": [
@@ -183,7 +184,11 @@ type Props={listId?:string;department:string;departmentId?:string|null;catalog:C
 export default function DepartmentActivity({listId,department,departmentId,catalog,value,onPick,label,required=false}:Props){
  const fallbackId=useId()
  const id=listId||fallbackId
- const rows=suggestions(department,departmentId,catalog)
+ const directory=useContext(Directory)
+ const controls=new Set(directory.filter(r=>r.active&&!r.control_id&&r.department_id===departmentId).map(r=>r.id))
+ const rows=directory.length
+  ?directory.filter(r=>r.active&&r.department_id===departmentId&&r.control_id&&controls.has(r.control_id)).map(r=>r.name)
+  :suggestions(department,departmentId,catalog)
  return <>
   <input type="text" list={id} autoComplete="off" aria-label={label} required={required}
    placeholder="Selecciona o escribe la actividad" value={value} onChange={event=>onPick(event.currentTarget.value)}/>
