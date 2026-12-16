@@ -187,6 +187,7 @@ export default function DepartmentActivity({department,departmentId,catalog,valu
   <input type="text" list={id} autoComplete="off" aria-label={label} required={required}
    placeholder="Selecciona o escribe la actividad" value={value} onChange={event=>onPick(event.currentTarget.value)}/>
   <datalist id={id}>{rows.map(name=><option key={name} value={name}/>)}</datalist>
+  {value?.trim()&&!rows.some(name=>normalizeName(name)===normalizeName(value))&&<small>Actividad ingresada manualmente.</small>}
   <small>{rows.length?'Si tu actividad no aparece, escríbela aquí.':'Sin sugerencias para tu departamento. Puedes escribir la actividad.'}</small>
  </>
 }
