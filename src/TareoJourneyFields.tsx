@@ -1,3 +1,4 @@
+import DepartmentActivity from './DepartmentActivity';
 import {ClipboardList,Clock3,Plus,Trash2} from 'lucide-react';
 import type {ReactNode} from 'react';
 import type {Catalog,Report} from './types';
@@ -21,7 +22,6 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
  const jornada=header.jornada_date||header.work_date||'';
  const rows=activities.length?activities:[header];
  const reference=tareoReferenceInfo(departmentName);
- const activityCatalog=catalog.filter(c=>c.active&&['actividad','servicio'].includes(c.kind)&&(!c.department_id||c.department_id===header.department_id));
  const canEdit=['borrador','observado'].includes(header.status||'borrador')&&!header.journey_status_mixed;
  const update=(index:number,patch:Partial<Report>)=>onChange(rows.map((row,i)=>i===index?{...row,...patch}:row));
  const add=(parameter='A')=>onChange([...rows,{kind:'tareo',owner_id:header.owner_id,department_id:header.department_id,work_date:jornada,jornada_date:jornada,end_date:jornada,status:header.status||'borrador',unit_name:header.unit_name||'',service_name:'',sst:'',parameter,task_detail:parameter==='F'?'Almuerzo':'',start_time:'',end_time:'',comments:'',journey_comment:rows[0]?.journey_comment??header.journey_comment??null,review_comment:header.review_comment||null,client_request_id:crypto.randomUUID()}]);
@@ -68,7 +68,7 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
     </div>
     <div className="module-grid journey-metadata">
      {parameter!=='F'&&<Field title={reference.label} hint={reference.hint}><div className="journey-reference-control">{reference.prefix&&<span className="journey-reference-prefix">{reference.prefix}</span>}<input aria-label={`${reference.label} actividad ${index+1}`} value={normalizeTareoReference(row.sst,reference.type)} onChange={e=>update(index,{sst:normalizeTareoReference(e.target.value,reference.type)})} placeholder={reference.placeholder} maxLength={100}/></div></Field>}
-     {parameter!=='F'&&<Field title={parameter==='A'?'Actividad operativa *':'Actividad operativa'} hint={parameter==='A'?'Obligatoria al enviar la jornada.':'Opcional según el tipo de actividad.'}><input aria-label={`Actividad operativa ${index+1}`} list="journey-services" value={row.service_name||''} onChange={e=>update(index,{service_name:e.target.value})} placeholder={parameter==='A'?'Selecciona o escribe la actividad':'Si corresponde, indica la actividad'} aria-required={parameter==='A'} required={parameter==='A'}/></Field>}
+     {parameter!=='F'&&<Field title={parameter==='A'?'Actividad operativa *':'Actividad operativa'} hint={parameter==='A'?'Obligatoria al enviar la jornada.':'Opcional según el tipo de actividad.'}><DepartmentActivity catalog={catalog} departmentId={header.department_id} label={`Actividad operativa ${index+1}`} department={departmentName||''} value={row.service_name||''} onPick={service_name=>update(index,{service_name})} required={parameter==='A'}/></Field>}
     </div>
     <div className="module-grid journey-detail">
      {parameter!=='F'?<Field title="Detalle de la tarea *" hint={detail.detail}><textarea required rows={2} value={row.task_detail||''} onChange={e=>update(index,{task_detail:e.target.value})} placeholder={detail.placeholder}/></Field>:<div className="journey-lunch-note"><b>Almuerzo</b><span>El detalle se registra automáticamente. No requiere actividad ni SST/INC.</span></div>}
@@ -78,7 +78,6 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
     </div>
    </article>;
   })}</div>
-  <datalist id="journey-services">{activityCatalog.map(c=><option key={c.id} value={c.name}/>)}</datalist>
   <button type="button" className="btn light journey-add" disabled={!canEdit} onClick={()=>add()}><Plus size={18}/> Agregar otro parámetro</button>
   <div className="journey-summary"><Clock3 size={17}/><div><b>Resumen de jornada</b><span>{rows.filter(r=>r.start_time&&r.end_time).length} parámetros con horario · {formatDuration(total)} registrados</span></div></div>
   {gapMinutes>0&&<div className="journey-gap-warning" role="status">Hay {formatDuration(gapMinutes)} entre bloques sin clasificar. Revisa si corresponde agregar un parámetro, por ejemplo almuerzo (F).</div>}
