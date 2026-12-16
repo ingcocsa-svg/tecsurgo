@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
-const { calculate, working, dates } = await import(
+const { calculate, working, dates, progressPercent } = await import(
   "data:text/javascript;base64," +
     Buffer.from(
       buildSync({
@@ -112,3 +112,12 @@ test("RR. HH. compara por código, respeta los omitidos y rechaza filas repetida
   sheet.addRow(["001", "01/12/2026", "Falta"]);
   await assert.rejects(read(), /duplicados/);
 });
+test("Los días extra suman una vez sin subir la meta ni el avance exigible",()=>{
+ const days=["05","09","13","13","25"].flatMap(day=>["tareo","salida","acompanamiento"].map(kind=>["a",kind,"2026-12-"+day,"aprobado"]))
+ days.push(["a","tareo","2026-11-01","enviado"])
+ const data={people:[{id:"a"}],entries:[],days:[days]}
+ const {metrics}=calculate(data,"2026-12-01","2026-12-16")[0]
+ assert.deepEqual(metrics.map(x=>[x.sent,x.approved,x.goal]),[[3,3,20],[3,3,20],[3,3,12]])
+ assert.equal(metrics[0].due,10)
+ assert.deepEqual([20,21,24,26].map(n=>progressPercent(n,20)),[100,105,120,120])
+})

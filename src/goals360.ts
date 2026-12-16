@@ -111,6 +111,9 @@ function baseGoal(n: number, r?: Entry) {
       return n;
   }
 }
+export function progressPercent(sent:number, goal:number) {
+  return goal ? Math.min(120, Math.round(sent * 100 / goal)) : 0;
+}
 export function calculate(data: Data, m: string, today: string) {
   const months = quarter(m),
     idx = months.indexOf(m);
@@ -118,6 +121,7 @@ export function calculate(data: Data, m: string, today: string) {
     dates(month).filter((d) => working(d, data.entries)),
   );
   const days = data.days.flat();
+  const nonWorking = new Set(months.flatMap((month,j)=>dates(month).filter(d=>!work[j].includes(d))));
   return data.people.map((p) => {
     const entries = data.entries.filter((e) => e.subject === p.id);
     const absent = new Set(
@@ -148,7 +152,9 @@ export function calculate(data: Data, m: string, today: string) {
       const eligible = quarterly ? valid.flat() : valid[idx];
       const actual = days.filter(
         ([owner, kind, d]) =>
-          owner === p.id && kind === mod && eligible.includes(d) && d <= today,
+          owner === p.id && kind === mod && d <= today &&
+          (quarterly || d.slice(0,7) === m.slice(0,7)) &&
+          (nonWorking.has(d) || !absent.has(d)),
       );
       const sent = new Set(actual.map((r) => r[2])).size;
       const approved = new Set(

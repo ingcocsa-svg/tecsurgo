@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from "react";
 import { supabase } from "./supabase";
 import {
   calculate,
+  progressPercent,
   dates,
   quarter,
   working,
@@ -308,8 +309,9 @@ function Panel({
       <div className="gstats">
         {labels.map((l, i) => {
           const total = visible.reduce((s, r) => s + r.metrics[i].goal, 0),
-            done = visible.reduce(
-              (s, r) => s + Math.min(r.metrics[i].sent, r.metrics[i].goal),
+            done = visible.reduce((s,r)=>s+(r.metrics[i].goal ? r.metrics[i].sent : 0),0),
+            credited = visible.reduce(
+              (s, r) => s + Math.min(r.metrics[i].sent, r.metrics[i].goal * 1.2),
               0,
             );
           return (
@@ -320,15 +322,15 @@ function Panel({
               <strong>
                 {done} / {total}
               </strong>
-              <progress max={total || 1} value={done} />
+              <small>{total ? progressPercent(credited,total)+" % de cumplimiento" : "No aplica"}</small>
+              <progress max={120} value={progressPercent(credited,total)} />
             </div>
           );
         })}
       </div>
       <p>
         {labor.length} días laborables · {visible.length} supervisores. Cada
-        fecha válida cuenta una vez. Incluye enviados y aprobados. El avance se
-        limita al 100 %.
+        fecha válida cuenta una vez. Incluye enviados y aprobados. Los fines de semana y feriados suman sin aumentar la meta. El porcentaje se limita al 120 % por supervisor. Se muestran los registros reales.
       </p>
       <div className="gscroll">
         <table>
@@ -376,7 +378,7 @@ function Panel({
                           " / " +
                           goal +
                           " · " +
-                          Math.min(100, Math.round((sent * 100) / goal)) +
+                          progressPercent(sent, goal) +
                           "%"
                         : "No aplica"}
                     </b>
