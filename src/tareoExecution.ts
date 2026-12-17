@@ -224,3 +224,26 @@ export function changeBlockStart(row:Partial<Report>,work_date:string){
  const end=row.end_date||start;
  return {work_date,end_date:end>work_date&&end!==start?end:work_date};
 }
+
+// Only infer a short overnight interval. Ambiguous times require the existing checkbox.
+export function updateJourneyTime(rows:Partial<Report>[],index:number,patch:Partial<Report>,jornada:string){
+ const result=rows.slice();
+ const row={...rows[index],...patch};
+ result[index]=row;
+ const date=row.work_date||jornada;
+ const {start_time:start,end_time:end}=row;
+ const valid=/^([01]\d|2[0-3]):[0-5]\d$/;
+ if(date&&('start_time' in patch||'end_time' in patch)&&start&&end&&valid.test(start)&&valid.test(end)){
+  const minutes=(v:string)=>Number(v.slice(0,2))*60+Number(v.slice(3));
+  const span=minutes(end)-minutes(start);
+  if(span<0&&1440+span<=720)row.end_date=datePlus(date);
+  else row.end_date=date;
+ }
+ // Carry a changed midnight boundary through new blocks only.
+ for(let i=index+1;i<rows.length;i++){
+  const previous=result[i-1],current=rows[i];
+  if(current.id||!previous.end_time||!previous.end_date||previous.end_date===rows[i-1].end_date)break;
+  result[i]={...current,...changeBlockStart(current,previous.end_date)};
+ }
+ return result;
+}

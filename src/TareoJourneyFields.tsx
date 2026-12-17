@@ -3,7 +3,7 @@ import {ClipboardList,Clock3,Plus,Trash2} from 'lucide-react';
 import type {ReactNode} from 'react';
 import type {Catalog,Report} from './types';
 import {parameters} from './types';
-import {assessActivity,mergeJourneyActivity,nextJourneyBlock,changeBlockStart,datePlus,normalizeTareoReference,tareoReferenceInfo} from './tareoExecution';
+import {assessActivity,mergeJourneyActivity,nextJourneyBlock,updateJourneyTime,datePlus,normalizeTareoReference,tareoReferenceInfo} from './tareoExecution';
 import {formatDuration} from './utils';
 import Time24Input from './Time24Input';
 
@@ -23,7 +23,7 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
  const rows=activities.length?activities:[header];
  const reference=tareoReferenceInfo(departmentName);
  const canEdit=['borrador','observado'].includes(header.status||'borrador')&&!header.journey_status_mixed;
- const update=(index:number,patch:Partial<Report>)=>onChange(rows.map((row,i)=>i===index?{...row,...patch}:row));
+ const update=(index:number,patch:Partial<Report>)=>onChange(updateJourneyTime(rows,index,patch,jornada));
  const add=(parameter='A')=>onChange([...rows,{kind:'tareo',owner_id:header.owner_id,department_id:header.department_id,...nextJourneyBlock(rows[rows.length-1],jornada),status:header.status||'borrador',unit_name:header.unit_name||'',service_name:'',sst:'',parameter,task_detail:parameter==='F'?'Almuerzo':'',comments:'',journey_comment:rows[0]?.journey_comment??header.journey_comment??null,review_comment:header.review_comment||null,client_request_id:crypto.randomUUID()}]);
  const changeParameter=(index:number,parameter:string)=>{
   const row=rows[index];
@@ -55,7 +55,6 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
   <div className="journey-cards">{rows.map((row,index)=>{
    const check=checks[index],parameter=row.parameter||'A',detail=guidance[parameter]||guidance.A;
    const startDate=row.work_date||jornada;
-   const nextDay=jornada?datePlus(jornada):'';
    const endOtherDate=Boolean(row.end_date&&row.end_date!==startDate);
    const endDateValue=endOtherDate?row.end_date:(startDate?datePlus(startDate):'');
    return <article className={'journey-card '+(check.problem||check.conflict?'has-error':'')} key={row.id||row.client_request_id||index}>
@@ -63,11 +62,6 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
     <div className="journey-card-body">
     <div className="module-grid journey-time">
      <Field title="Parámetro *"><select aria-label={`Parámetro actividad ${index+1}`} value={parameter} onChange={e=>changeParameter(index,e.target.value)}>{parameters.map(([code,name])=><option key={code} value={code}>{code} · {name}</option>)}</select></Field>
-     <Field title="Inicio del parámetro"><select aria-label={`Día de inicio actividad ${index+1}`} value={startDate} onChange={e=>update(index,changeBlockStart(row,e.target.value))}>
-      <option value={jornada}>Jornada · {jornada.split('-').reverse().join('/')}</option>
-      {nextDay&&<option value={nextDay}>Día siguiente · {nextDay.split('-').reverse().join('/')}</option>}
-      {startDate&&startDate!==jornada&&startDate!==nextDay&&<option value={startDate}>{startDate.split('-').reverse().join('/')}</option>}
-     </select></Field>
      <Field title="Hora de inicio *"><Time24Input label={`Inicio actividad ${index+1}`} value={row.start_time||''} onChange={start_time=>update(index,{start_time})}/></Field>
      <Field title="Hora de fin *"><Time24Input label={`Fin actividad ${index+1}`} value={row.end_time||''} onChange={end_time=>update(index,{end_time})}/></Field>
      <label className="next-day-toggle"><input type="checkbox" aria-label={`Finaliza en otra fecha actividad ${index+1}`} checked={endOtherDate} onChange={e=>update(index,{end_date:e.target.checked?endDateValue:startDate})}/><span>Finaliza en otra fecha</span></label>

@@ -312,7 +312,7 @@ input, select, textarea { outline-color: var(--blue); }
  .drawer-tareo .journey-card-tools button{width:30px;height:30px}
  .drawer-tareo .journey-card-body{padding:10px}
  .drawer-tareo .journey-time{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 10px}
- .drawer-tareo .journey-time>.field:nth-child(-n+2){grid-column:1/-1}
+ .drawer-tareo .journey-time>.field:first-child{grid-column:1/-1}
  .drawer-tareo .journey-time>.next-day-toggle{grid-column:1/-1;min-height:36px;padding:7px 9px}
  .drawer-tareo .journey-metadata{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
  .drawer-tareo .journey-detail{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px}

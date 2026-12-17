@@ -267,3 +267,17 @@ test('continuidad diurna, medianoche, cambio de año y corrección de borrador',
  assert.deepEqual(api.changeBlockStart(midnight,d),{work_date:d,end_date:d});
  assert.equal(api.rebaseJourneyEndDate(next,d,'2025-02-28'),'2025-03-01');
 });
+
+test('medianoche automática sin selector, corrección y horarios ambiguos',()=>{
+ const d='2025-03-01',next='2025-03-02';
+ const rows=[{...blank,start_time:'21:30'},{...blank,start_time:'01:00',end_time:'01:30'},blank];
+ const night=api.updateJourneyTime(rows,0,{end_time:'01:00'},d);
+ assert.deepEqual(night.map(r=>r.end_date),[next,next,next]);
+ assert.equal(night[1].work_date,next);
+ assert.equal(api.updateJourneyTime(night,0,{end_time:'22:00'},d)[2].work_date,d);
+ assert.equal(api.updateJourneyTime(rows,0,{end_time:'00:00'},d)[0].end_date,next);
+ for(const end_time of ['21:29','21:30','01:0']){
+  assert.equal(api.updateJourneyTime(rows,0,{end_time},d)[0].end_date,d);
+ }
+ assert.equal(api.updateJourneyTime([rows[0],{...blank,id:'saved'}],0,{end_time:'01:00'},d)[1].work_date,d);
+});
