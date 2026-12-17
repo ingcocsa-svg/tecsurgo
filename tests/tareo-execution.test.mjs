@@ -235,3 +235,35 @@ test('guardar y revisar una jornada usan RPC atómicas con todas las revisiones'
  assert.equal(calls[1].args.p_comment,'Corregir detalle');
  await assert.rejects(remote.reviewJourney(client,'s','2025-03-01',[row],'observado',''),/motivo/);
 });
+
+test('turno nocturno: fecha real, cruces, guardado y reapertura en una jornada',async()=>{
+ const d='2025-03-01',next='2025-03-02';
+ const prior=prepare({id:'prior',work_date:'2025-02-28',jornada_date:'2025-02-28',start_time:'22:45',end_time:'09:30'});
+ const first=prepare({start_time:'21:30',end_date:next,end_time:'01:00',parameter:'C',client_request_id:'one'});
+ const second=prepare({...api.nextJourneyBlock(first,d),end_time:'01:30',parameter:'B',client_request_id:'two'});
+ const third=prepare({...api.nextJourneyBlock(second,d),end_time:'02:00',parameter:'C',client_request_id:'three'});
+ const rows=[first,second,third];
+ assert.deepEqual(rows.map(r=>r.duration_minutes),[210,30,30]);
+ assert.equal(api.activityConflict([prior,{...first,id:'old'}],second),null);
+ assert.ok(api.activityConflict([{...second,id:'other'}],prepare({...third,start_time:'01:29'})));
+ const client={rpc:async(name,args)=>{
+  assert.equal(name,'save_tareo_journey');
+  assert.equal(args.p_jornada_date,d);
+  assert.deepEqual(args.p_records.map(r=>r.work_date),[d,next,next]);
+  assert.ok(args.p_records.every(r=>r.jornada_date===d));
+  return {data:args.p_records.map((r,i)=>({...r,id:String(i),owner_id:'s',execution_version:1})),error:null};
+ }};
+ const saved=await remote.saveJourney(client,'s',d,rows,[],'',{id:'s',department_id:'d',active:true,role:'supervisor'});
+ assert.deepEqual(saved.map(r=>api.editActivity(r).work_date),[d,next,next]);
+});
+test('continuidad diurna, medianoche, cambio de año y corrección de borrador',()=>{
+ const d='2025-12-31',next='2026-01-01';
+ const row={work_date:d,end_date:d,start_time:'08:00',end_time:'09:30'};
+ assert.equal(api.nextJourneyBlock(row,d).work_date,d);
+ assert.equal(api.nextJourneyBlock({...row,end_time:''},d).start_time,'');
+ const midnight=api.nextJourneyBlock({...row,end_date:next,end_time:'00:00'},d);
+ assert.deepEqual([midnight.work_date,midnight.end_date,midnight.start_time],[next,next,'00:00']);
+ assert.deepEqual(api.changeBlockStart({...row,end_date:next},next),{work_date:next,end_date:next});
+ assert.deepEqual(api.changeBlockStart(midnight,d),{work_date:d,end_date:d});
+ assert.equal(api.rebaseJourneyEndDate(next,d,'2025-02-28'),'2025-03-01');
+});

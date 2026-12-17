@@ -684,7 +684,7 @@ export default function App(){
    requestLeave(openExisting);return;
   }
   setEditor({...editor,work_date,jornada_date:work_date,end_date:work_date});
-  setJourneyActivities(items=>items.map(item=>({...item,work_date,jornada_date:work_date,end_date:rebaseJourneyEndDate(item.end_date||item.jornada_date||previousDate,item.jornada_date||previousDate,work_date)})));
+  setJourneyActivities(items=>items.map(item=>({...item,work_date:rebaseJourneyEndDate(item.work_date||previousDate,item.jornada_date||previousDate,work_date),jornada_date:work_date,end_date:rebaseJourneyEndDate(item.end_date||item.jornada_date||previousDate,item.jornada_date||previousDate,work_date)})));
   setError('');
  }
  function openEditor(r:Report,sourceRecords:Report[]=records){

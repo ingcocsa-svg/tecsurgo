@@ -211,3 +211,16 @@ export function mergeTareoActivities(original:Partial<Report>[],pending:Partial<
  for(const remote of latest)if(remote.id&&!known.has(remote.id)&&!baseById.has(remote.id))merged.push(remote);
  return {merged,changed,deleted,conflicts};
 }
+
+// A shift keeps its original reporting date even after midnight.
+export function nextJourneyBlock(previous:Partial<Report>,jornada:string){
+ const complete=previous.start_time&&previous.end_time&&/^([01]\d|2[0-3]):[0-5]\d$/.test(previous.end_time);
+ const work_date=(complete&&previous.end_date)||previous.work_date||jornada;
+ return {jornada_date:jornada,work_date,end_date:work_date,start_time:complete?previous.end_time!:'',end_time:''};
+}
+
+export function changeBlockStart(row:Partial<Report>,work_date:string){
+ const start=row.work_date||row.jornada_date||work_date;
+ const end=row.end_date||start;
+ return {work_date,end_date:end>work_date&&end!==start?end:work_date};
+}
