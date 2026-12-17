@@ -373,8 +373,10 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   const cards=w.document.querySelectorAll('.salida-v9-card');assert.equal(cards.length,2);
   set(cards[1].querySelector('[list="salida-contractors"]'),'Contratista de prueba');
   set(cards[1].querySelector('[list="salida-foremen"]'),'Capataz de prueba');
-  set(cards[1].querySelector('[aria-label="Salida real 2"]'),'08:00');
-  set(cards[1].querySelector('[aria-label="Llegada real 2"]'),'08:40');
+  set(cards[1].querySelector('[aria-label="Salida de base 2"]'),'08:00');
+  set(cards[1].querySelector('[aria-label="Llegada a obra (inicio) 2"]'),'08:40');
+  set(cards[1].querySelector('[aria-label="Salida de obra (fin) 2"]'),'16:30');
+  set(cards[1].querySelector('[aria-label="Llegada a base 2"]'),'17:15');
   await ui.fill('Observaciones generales','Incidencia general del reporte');
   const send=[...w.document.querySelectorAll('button')].find(button=>button.textContent.includes('Enviar a revisión'));assert.ok(send);send.click();
   await until(()=>w.document.querySelector('.submit-confirm-dialog'));
@@ -391,8 +393,10 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   assert.equal(reopened[0].querySelector('select').value,'CANCELADA');
   assert.equal(reopened[0].querySelector('[list="salida-activities"]').value,'CONEXION TIPO IV');
   assert.equal(reopened[1].querySelector('select').value,'REALIZADA');
-  assert.equal(reopened[1].querySelector('[aria-label="Salida real 2"]').value,'08:00');
-  assert.equal(reopened[1].querySelector('[aria-label="Llegada real 2"]').value,'08:40');
+  assert.equal(reopened[1].querySelector('[aria-label="Salida de base 2"]').value,'08:00');
+  assert.equal(reopened[1].querySelector('[aria-label="Llegada a obra (inicio) 2"]').value,'08:40');
+  assert.equal(reopened[1].querySelector('[aria-label="Salida de obra (fin) 2"]').value,'16:30');
+  assert.equal(reopened[1].querySelector('[aria-label="Llegada a base 2"]').value,'17:15');
   assert.equal([...w.document.querySelectorAll('textarea')].find(area=>area.value==='Incidencia general del reporte')?.value,'Incidencia general del reporte');
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
