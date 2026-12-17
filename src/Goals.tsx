@@ -635,7 +635,7 @@ function Panel({
             <label>
               Estado
               <select value={reason} onChange={(e) => why(e.target.value)}>
-                {reasons.map((r) => (
+                {reasons.filter((r) => r !== "Feriado").map((r) => (
                   <option key={r}>{r}</option>
                 ))}
               </select>
