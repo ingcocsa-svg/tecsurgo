@@ -1,3 +1,4 @@
+import {returnMetrics} from './operationalRecords';
 import DepartmentActivity from './DepartmentActivity';
 import {AlertTriangle, Clock3, MapPin, Plus, Trash2, Truck, Users} from 'lucide-react';
 import type {AccompanimentData,AccompanimentInterval,Catalog,Report} from './types';
@@ -155,7 +156,7 @@ export default function OperationalModuleFields(props:Props){
  const setStatus=(index:number,status:'REALIZADA'|'CANCELADA'|'REPROGRAMADA'|'NO REALIZADA')=>{
   const patch:Partial<(typeof displacements)[number]>={status};
   if(status==='REALIZADA'){patch.status_reason='';patch.reschedule_at='';}
-  else{patch.start_time='';patch.end_time='';patch.start_next_day=false;patch.arrival_next_day=false;patch.delay_reason='';if(status!=='REPROGRAMADA')patch.reschedule_at='';}
+  else{patch.start_time='';patch.end_time='';patch.start_next_day=false;patch.arrival_next_day=false;patch.site_exit='';patch.base_arrival='';patch.site_exit_next_day=false;patch.base_arrival_next_day=false;patch.delay_reason='';if(status!=='REPROGRAMADA')patch.reschedule_at='';}
   changeDisplacement(index,patch);
  };
  const normalize=(text:string)=>text.trim().toLocaleLowerCase('es');
@@ -166,6 +167,7 @@ export default function OperationalModuleFields(props:Props){
    <datalist id="salida-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
    <div className="journey-cards salida-v9-cards">{displacements.map((item,index)=>{
     const status=item.status||'REALIZADA',travel=salidaElapsed(item),delay=clockDelta(item.scheduled_time||undefined,item.start_time||undefined,Boolean(item.start_next_day));
+    const {stay,back,total,away}=returnMetrics(item);
     const showDelay=status==='REALIZADA'&&delay!==null&&delay>0;
     const activityMatch=activities.find(option=>normalize(option.name)===normalize(item.activity||''));
     return <article className="journey-card salida-v9-card" key={index}>
@@ -181,9 +183,11 @@ export default function OperationalModuleFields(props:Props){
      </div>
      <div className="salida-time-heading"><Clock3 size={16}/><strong>Horario del desplazamiento</strong></div>
       <div className={'salida-time-grid '+(status==='REALIZADA'?'is-realizada':'is-other')}>
-      <Field title="Hora programada"><Time24Input label={`Hora programada ${index+1}`} value={item.scheduled_time||''} onChange={scheduled_time=>changeDisplacement(index,{scheduled_time})}/></Field>
-      {status==='REALIZADA'&&<Field title="Salida real *"><div className="salida-time-control"><Time24Input label={`Salida real ${index+1}`} value={item.start_time||''} onChange={start_time=>changeDisplacement(index,{start_time})}/><span className="salida-next-day"><input aria-label={`Salida día siguiente ${index+1}`} type="checkbox" checked={Boolean(item.start_next_day)} onChange={e=>changeDisplacement(index,{start_next_day:e.target.checked})}/>Día siguiente</span></div></Field>}
-      {status==='REALIZADA'&&<Field title="Llegada al primer punto *"><div className="salida-time-control"><Time24Input label={`Llegada real ${index+1}`} value={item.end_time||''} onChange={end_time=>changeDisplacement(index,{end_time})}/><span className="salida-next-day"><input aria-label={`Llegada día siguiente ${index+1}`} type="checkbox" checked={Boolean(item.arrival_next_day)} onChange={e=>changeDisplacement(index,{arrival_next_day:e.target.checked})}/>Día siguiente</span></div></Field>}
+      <Field title="Hora programada de salida de base"><Time24Input label={`Hora programada de salida de base ${index+1}`} value={item.scheduled_time||''} onChange={scheduled_time=>changeDisplacement(index,{scheduled_time})}/></Field>
+      {status==='REALIZADA'&&<Field title="Salida de base *"><div className="salida-time-control"><Time24Input label={`Salida de base ${index+1}`} value={item.start_time||''} onChange={start_time=>changeDisplacement(index,{start_time})}/><span className="salida-next-day"><input aria-label={`Salida día siguiente ${index+1}`} type="checkbox" checked={Boolean(item.start_next_day)} onChange={e=>changeDisplacement(index,{start_next_day:e.target.checked})}/>Día siguiente</span></div></Field>}
+      {status==='REALIZADA'&&<Field title="Llegada a obra (inicio) *"><div className="salida-time-control"><Time24Input label={`Llegada a obra (inicio) ${index+1}`} value={item.end_time||''} onChange={end_time=>changeDisplacement(index,{end_time})}/><span className="salida-next-day"><input aria-label={`Llegada día siguiente ${index+1}`} type="checkbox" checked={Boolean(item.arrival_next_day)} onChange={e=>changeDisplacement(index,{arrival_next_day:e.target.checked})}/>Día siguiente</span></div></Field>}
+      {status==='REALIZADA'&&<Field title="Salida de obra (fin)"><div className="salida-time-control"><Time24Input label={`Salida de obra (fin) ${index+1}`} value={item.site_exit||''} onChange={site_exit=>changeDisplacement(index,{site_exit})}/><span className="salida-next-day"><input aria-label={`Salida de obra (fin) día siguiente ${index+1}`} type="checkbox" checked={Boolean(item.site_exit_next_day)} onChange={e=>changeDisplacement(index,{site_exit_next_day:e.target.checked})}/>Día siguiente</span></div></Field>}
+      {status==='REALIZADA'&&<Field title="Llegada a base"><div className="salida-time-control"><Time24Input label={`Llegada a base ${index+1}`} value={item.base_arrival||''} onChange={base_arrival=>changeDisplacement(index,{base_arrival})}/><span className="salida-next-day"><input aria-label={`Llegada a base día siguiente ${index+1}`} type="checkbox" checked={Boolean(item.base_arrival_next_day)} onChange={e=>changeDisplacement(index,{base_arrival_next_day:e.target.checked})}/>Día siguiente</span></div></Field>}
       <Field title="Estado operativo"><select className="salida-status-select" value={status} onChange={e=>setStatus(index,e.target.value as 'REALIZADA'|'CANCELADA'|'REPROGRAMADA'|'NO REALIZADA')}><option value="REALIZADA">REALIZADA</option><option value="CANCELADA">CANCELADA</option><option value="REPROGRAMADA">REPROGRAMADA</option><option value="NO REALIZADA">NO REALIZADA</option></select></Field>
      </div>
      {status!=='REALIZADA'&&<div className="salida-conditional-grid">
@@ -192,7 +196,14 @@ export default function OperationalModuleFields(props:Props){
      </div>}
      {showDelay&&<Field title="Motivo de demora (opcional)" wide><input value={item.delay_reason||''} onChange={e=>changeDisplacement(index,{delay_reason:e.target.value})} placeholder="Motivo de la demora"/></Field>}
      <Field title="Comentarios del desplazamiento" wide><textarea rows={2} value={item.comments??item.incidents??''} onChange={e=>changeDisplacement(index,{comments:e.target.value,incidents:e.target.value})} placeholder="Observaciones del desplazamiento"/></Field>
-     <div className="salida-metrics"><span>Tiempo de traslado: <b>{formatDuration(travel)}</b></span><span>Retraso frente a lo programado: <b>{delay===null?'—':delay>0?`${delay} min`:'A tiempo'}</b></span></div>
+     <div className="salida-metrics"><span>Traslado de ida: <b>{formatDuration(travel)}</b></span><span>Retraso frente a lo programado: <b>{delay===null?'—':delay>0?`${delay} min`:'A tiempo'}</b></span>
+      {status==='REALIZADA'&&(item.site_exit||item.base_arrival)&&<>
+       <span>Permanencia en campo: <b>{formatDuration(stay)}</b></span>
+       <span>Retorno: <b>{formatDuration(back)}</b></span>
+       <span>Traslado total (ida y retorno): <b>{formatDuration(total)}</b></span>
+       <span>Fuera de base: <b>{formatDuration(away)}</b></span>
+      </>}
+     </div>
      {status==='REALIZADA'&&travel===0&&<div className="inline-warning"><AlertTriangle size={16}/><span>El tiempo de traslado es cero minutos. Verifica las horas o marca Día siguiente.</span></div>}
      {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}
     </article>;

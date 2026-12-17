@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {returnMetrics,validateOperationalRecord} from '../src/operationalRecords.ts';
+const actor={id:'1',department_id:'d',role:'supervisor',active:true};
+const trip={contractor:'C',foreman:'R',sst:'1',start_time:'07:15',end_time:'08:00',site_exit:'16:30',base_arrival:'17:15'};
+const validate=(patch,status='enviado')=>validateOperationalRecord({kind:'salida',status,owner_id:'1',department_id:'d',work_date:'2020-01-01',contractor:'C',sst:'1',displacements:[{...trip,...patch}]},actor);
+test('ida y retorno',()=>{assert.equal(validate({}),null);assert.deepEqual(returnMetrics(trip),{stay:510,back:45,total:90,away:600})});
+test('sin retorno histórico',()=>assert.equal(validate({site_exit:undefined,base_arrival:undefined}),null));
+test('borrador parcial',()=>assert.equal(validate({base_arrival:''},'borrador'),null));
+test('retorno incompleto',()=>assert.match(validate({site_exit:''}),/ambas/));
+test('orden de obra',()=>assert.match(validate({site_exit:'08:00'}),/posterior/));
+test('orden de retorno',()=>assert.match(validate({base_arrival:'16:00'}),/posterior/));
+test('medianoche',()=>{const patch={site_exit:'23:50',base_arrival:'00:15',base_arrival_next_day:true};assert.equal(validate(patch),null);assert.equal(returnMetrics({...trip,...patch}).back,25)});
+test('hora inválida',()=>assert.match(validate({site_exit:'24:01'}),/correctamente/));

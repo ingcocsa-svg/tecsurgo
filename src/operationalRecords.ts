@@ -11,6 +11,19 @@ const displacementDuration=(item:Displacement)=>{
  const elapsed=end+(item.arrival_next_day?1440:0)-start-(item.start_next_day?1440:0);
  return elapsed>=0?elapsed:null;
 };
+export function returnMetrics(item:Displacement){
+ const clock=(value?:string,next?:boolean)=>{
+  const minute=parseClock(value||'');
+  return minute===null?null:minute+(next?1440:0);
+ };
+ const start=clock(item.start_time,item.start_next_day),outbound=displacementDuration(item);
+ const arrival=start!==null&&outbound!==null?start+outbound:null;
+ const exit=clock(item.site_exit,item.site_exit_next_day),base=clock(item.base_arrival,item.base_arrival_next_day);
+ const stay=arrival!==null&&exit!==null&&exit>arrival?exit-arrival:null;
+ const back=exit!==null&&base!==null&&base>exit?base-exit:null;
+ const total=outbound!==null&&outbound>0&&back!==null&&stay!==null?outbound+back:null;
+ return {stay,back,total,away:total!==null&&stay!==null?total+stay:null};
+}
 const persistedDisplacements=(record:Partial<Report>):Displacement[]=>{
  if(Array.isArray(record.displacements)&&record.displacements.length)return record.displacements.map(({source_record_id,...item})=>({...item,scheduled_time:item.scheduled_time||'',start_time:item.start_time||'',end_time:item.end_time||'',incidents:item.incidents??item.comments??''}));
  if(record.start_time||record.end_time||record.comments||record.contractor||record.sst||record.task_detail)return [{scheduled_time:'',start_time:record.start_time||'',end_time:record.end_time||'',incidents:record.comments||'',comments:record.comments||'',contractor:record.contractor||'',foreman:record.foreman||'',activity:record.task_detail||'',sst:record.sst||'',status:'REALIZADA'}];
@@ -57,11 +70,19 @@ export function validateOperationalRecord(record:Report,actor:Profile,catalog?:C
   for(let i=0;i<items.length;i++){
    const item=items[i],status=item.status||'REALIZADA',number=i+1;
    if(!['REALIZADA','CANCELADA','REPROGRAMADA','NO REALIZADA'].includes(status))return `Selecciona un estado operativo válido en el desplazamiento ${number}.`;
-   for(const [label,time] of [['programada',item.scheduled_time],['salida',item.start_time],['llegada',item.end_time]] as const){
+   for(const [label,time] of [['programada',item.scheduled_time],['salida',item.start_time],['llegada',item.end_time],['de salida de obra',item.site_exit],['de llegada a base',item.base_arrival]] as const){
     if(time&&!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))return `Completa correctamente la hora ${label} del desplazamiento ${number}.`;
    }
    if(item.reschedule_at&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(item.reschedule_at)||!Number.isFinite(Date.parse(item.reschedule_at))))return `Completa correctamente la nueva fecha y hora del desplazamiento ${number}.`;
    if(!submitting)continue;
+   if(item.site_exit||item.base_arrival){
+    if(status!=='REALIZADA')return `Elimina el retorno del desplazamiento ${number} porque no se realizó.`;
+    if(!item.site_exit||!item.base_arrival)return `Completa ambas horas de retorno o deja las dos vacías en el desplazamiento ${number}.`;
+    const {stay,back}=returnMetrics(item);
+    if(stay===null)return `La salida de obra debe ser posterior a la llegada a obra en el desplazamiento ${number}. Revisa Día siguiente.`;
+    if(back===null)return `La llegada a base debe ser posterior a la salida de obra en el desplazamiento ${number}. Revisa Día siguiente.`;
+    if(futureLocalTime(record.work_date,item.site_exit,!!item.site_exit_next_day)||futureLocalTime(record.work_date,item.base_arrival,!!item.base_arrival_next_day))return `El retorno del desplazamiento ${number} no puede tener horas futuras.`;
+   }
    if(Boolean(item.start_time)!==Boolean(item.end_time))return `Completa salida y llegada del desplazamiento ${number}, o deja ambas horas vacías.`;
    if(item.start_time&&item.end_time){
     const elapsed=displacementDuration(item);
@@ -170,12 +191,13 @@ export async function saveOperationalRecord(client:SupabaseClient,record:Report,
  if(readError||!read)throw new Error(`Supabase aceptó el registro ${written.id}, pero no se pudo confirmar su lectura. Actualiza la consulta antes de volver a guardar.`);
  const savedDisplacements=Array.isArray(read.displacements)?read.displacements as Displacement[]:[];
  const expectedDisplacements=record.kind==='salida'?record.displacements||[]:[];
- const displacementKeys=['contractor','foreman','activity','activity_catalog_id','activity_department_id','sst','status','status_reason','delay_reason','reschedule_at','scheduled_time','start_time','end_time','incidents','comments'] as const;
+ const displacementKeys=['contractor','foreman','activity','activity_catalog_id','activity_department_id','sst','status','status_reason','delay_reason','reschedule_at','scheduled_time','start_time','end_time','site_exit','base_arrival','incidents','comments'] as const;
  const displacementMismatch=record.kind==='salida'&&(
   savedDisplacements.length!==expectedDisplacements.length||
   expectedDisplacements.some((item,index)=>{
    const saved=savedDisplacements[index];if(!saved)return true;
    return displacementKeys.some(key=>String(saved[key]??'')!==String(item[key]??''))||
+    !!saved.site_exit_next_day!==!!item.site_exit_next_day||!!saved.base_arrival_next_day!==!!item.base_arrival_next_day||
     Boolean(saved.start_next_day)!==Boolean(item.start_next_day)||Boolean(saved.arrival_next_day)!==Boolean(item.arrival_next_day);
   })
  );
