@@ -148,6 +148,8 @@ before(async()=>{
  [id(101),supervisor,id(102),id(111),id(112),id(121)]);
 
  await db.exec(await apply());
+ await db.exec(`alter table public.work_records add column updated_at timestamptz default '2026-12-01Z'; create function tareo360_execution.assert_month_open(uuid,date) returns void language plpgsql as $$ begin return; end $$;`);
+ await db.exec(await fs.readFile('supabase/migrations/20261218223000_delete_own_draft.sql','utf8'));
 });
 after(async()=>{await db.close()});
 
@@ -200,4 +202,20 @@ test('supervisor no puede borrar directamente una actividad Tareo sin la RPC de 
 test('la RPC rechaza un identificador inexistente sin afectar otros registros',async()=>{
  await assert.rejects(user(db,admin,'select public.admin_delete_work_record($1)',[id(999)]),{code:'P0002'});
  assert.equal((await owner(db,'select count(*)::int as n from public.work_records')).rows[0].n,2);
+});
+
+test('Solo borradores propios completos y sin cambios, con auditoría',async()=>{
+ const remove=(actor,n,ids,stamp='2026-12-01Z')=>user(db,actor,'select public.delete_own_draft($1,$2) as n',[id(n),JSON.stringify(Object.fromEntries(ids.map(i=>[id(i),stamp])))]);
+ await owner(db,"insert into public.profiles values($1,'supervisor',true,'approved',$2)",[id(4),deptA]);
+ for(const [n,kind,status] of [[301,'tareo','borrador'],[302,'tareo','borrador'],[303,'salida','borrador'],[304,'salida','enviado'],[305,'acompanamiento','borrador'],[306,'acompanamiento','observado']]){
+  await owner(db,"insert into public.work_records(id,owner_id,department_id,kind,status,work_date) values($1,$2,$3,$4,$5,'2026-12-18')",[id(n),supervisor,deptA,kind,status]);
+ }
+ for(const actor of [admin,pendingAdmin,id(4)])await assert.rejects(remove(actor,305,[305]),{code:'42501'});
+ await assert.rejects(remove(supervisor,306,[306]),{code:'42501'});
+ await assert.rejects(remove(supervisor,303,[303,304]),/cambió/);
+ await assert.rejects(remove(supervisor,301,[301]),/cambió/);
+ await assert.rejects(remove(supervisor,305,[305],'2026-12-02Z'),/cambió/);
+ await owner(db,"update public.work_records set status='borrador' where id=$1",[id(304)]);
+ for(const ids of [[301,302],[303,304],[305]])assert.equal((await remove(supervisor,ids[0],ids)).rows[0].n,ids.length);
+ assert.equal((await owner(db,"select count(*)::int n from public.record_audit where changed_by=$1 and action='DELETE'",[supervisor])).rows[0].n,5);
 });

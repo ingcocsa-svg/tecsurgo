@@ -53,6 +53,7 @@ async function setup(role='admin',status='approved',development=false,authentica
    },insert(value){assert.equal(table,'departments');mutation={action:'insert',value};return q},update(value){assert.equal(table,'departments','Direct profile update must not be used');mutation={action:'update',value};return q},async single(){assert.equal(table,'departments');departmentWrites.push(structuredClone(mutation));if(departmentError)return {data:null,error:departmentError};assert.equal(current.role,'admin');let saved;if(mutation.action==='insert'){saved={id:id(200+departments.length),...mutation.value};departments.push(saved)}else{const index=departments.findIndex(d=>match.every(([k,v])=>d[k]===v));assert.ok(index>=0);saved={...departments[index],...mutation.value};departments[index]=saved}return {data:structuredClone(saved),error:null}}};return q;
   },
   rpc(name,args){
+   if(name==='delete_own_draft'){recordDeletionRpcCalls.push(args);return Promise.resolve({data:1,error:null})}
    if(name==='admin_delete_work_record'){
     recordDeletionRpcCalls.push(structuredClone(args));
     if(current.role!=='admin'||!current.active||current.approval_status!=='approved')return Promise.resolve({data:null,error:{code:'42501',message:'Solo un administrador activo y aprobado puede eliminar registros'}});
@@ -201,7 +202,7 @@ test('solo el administrador puede eliminar jornadas y cada borrado exige confirm
  }finally{ui.close()}
 });
 
-test('supervisor, jefe y asistente operativo no ven la opción de eliminar',async()=>{
+test('no se muestra la eliminación administrativa a otros roles',async()=>{
  for(const role of ['supervisor','jefe','asistente_operativo']){
   const ownerId=role==='supervisor'?id(1):id(3);
   const rows=[{...activityRecord('protected-'+role,ownerId,department.id,'Registro protegido'),kind:'acompanamiento',status:'borrador'}];
@@ -977,4 +978,27 @@ test('desarrollo conserva la demo y el tareo operativo sin llamadas al backend',
   await ui.fill('Fecha','2025-03-10');await ui.fill('Inicio','09:00');await ui.fill('Fin','10:00');await ui.fill('Detalle de la tarea *','Tareo sintético de regresión');await ui.click('Guardar registro');await until(()=>ui.body().includes('Guardado en modo demostración'));
   assert.ok(ui.body().includes('Tareo sintético de regresión'));assert.equal(ui.calls.length,0);assert.equal(ui.rpcCalls.length,0);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
+});
+
+test('Eliminar borrador exige marcar la casilla y confirmar de nuevo tras cancelar',async()=>{
+ for(const [kind,module] of [['tareo','Tareo diario'],['salida','Salidas'],['acompanamiento','Acompañamiento']]){
+  const item={...activityRecord('draft-'+kind,id(1),department.id,'Borrador propio'),kind,status:'borrador'};
+  const ui=await setup('supervisor','approved',false,true,{records:[item]});
+  try{
+   await ui.click(module);await ui.fill('Periodo','todo');
+   ui.w.document.querySelector('.rows-desktop tbody tr').click();
+   await until(()=>ui.findButton('Eliminar borrador'),module);
+   for(const cancel of [true,false]){
+    await ui.click('Eliminar borrador');
+    const dialog=ui.w.document.querySelector('.delete-confirm-dialog');
+    const accept=dialog.querySelector('.delete-confirm-accept');
+    assert.equal(accept.disabled,true);
+    dialog.querySelector('input').click();await until(()=>!accept.disabled);
+    assert.equal(ui.recordDeletionRpcCalls.length,0);
+    if(cancel)await ui.click('Conservar registro');
+    else{accept.click();accept.click();await until(()=>ui.recordDeletionRpcCalls.length===1)}
+   }
+   assert.equal(ui.recordDeletionRpcCalls[0].p_expected[item.id],item.updated_at);
+  }finally{ui.close()}
+ }
 });

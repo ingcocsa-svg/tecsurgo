@@ -688,3 +688,4 @@ input, select, textarea { outline-color: var(--blue); }
  .drawer-salida-v9 .salida-time-control .salida-next-day{font-size:8px}
  .drawer-salida-v9 .salida-v9-card .field input::placeholder{font-size:13px}
 }
+.delete-confirm-dialog{max-height:calc(100dvh - 40px);overflow:auto;overflow-wrap:anywhere}
