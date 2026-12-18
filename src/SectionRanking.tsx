@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useState,useRef} from 'react'
 import {supabase} from './supabase'
 import {labels,modules} from './goals360'
 import './sectionRanking.css'
@@ -18,7 +18,7 @@ function standings(data:Metric[]){
  return rows.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'es'))
 }
 
-export default function SectionRanking({month,section}:{month:string,section:string}){
+export default function SectionRanking({month,section,team}:{month:string,section:string,team?:Team}){
  const [rows,setRows]=useState<ReturnType<typeof standings>>()
  const [failed,setFailed]=useState(false)
  const [refresh,reload]=useState(0)
@@ -29,14 +29,14 @@ export default function SectionRanking({month,section}:{month:string,section:str
    setRows(undefined)
    try{
     if(!supabase)throw Error()
-    const {data,error}=await supabase.rpc('section_ranking_due360',{p_month:month+'-01'})
+    const {data,error}=team ? await supabase.rpc('admin_section_ranking_due360',{p_month:month+'-01',p_department:team.dep,p_section:team.id}) : await supabase.rpc('section_ranking_due360',{p_month:month+'-01'})
     if(error||!Array.isArray(data))throw Error()
     if(live)setRows(standings(data))
    }catch{if(live)setFailed(true)}
   }
   void load()
   return ()=>{live=false}
- },[month,refresh])
+ },[month,refresh,team?.id,team?.dep])
  const ranked=rows?.filter(r=>r.score>=0)??[]
  const position=(score:number)=>1+ranked.findIndex(r=>r.score===score)
  const own=ranked.find(r=>r.own)
@@ -77,4 +77,47 @@ export default function SectionRanking({month,section}:{month:string,section:str
    </details>
   </>}
  </section>
+}
+
+type Team={id:string,dep:string,name:string}
+type Member={department_id?:string|null,section_id?:string|null,section_name?:string|null}
+export function AdminRanking({user,month,departments,people}:{user:string,month:string,departments:{id:string,name:string}[],people:Member[]}){
+ const dialog=useRef<HTMLDialogElement>(null)
+ const [open,setOpen]=useState(false)
+ const storageKey='ranking360:'+user
+ const [selected,setSelected]=useState(()=>{try{return localStorage.getItem(storageKey)}catch{return null}})
+ const teams=departments.flatMap(d=>{
+  const sections=new Map<string,Team>()
+  for(const p of people)if(p.department_id===d.id&&p.section_id&&p.section_name)
+   sections.set(p.section_id,{id:p.section_id,dep:d.id,name:p.section_name})
+  return [...sections.values()].sort((a,b)=>a.name.localeCompare(b.name,'es'))
+ })
+ const index=Math.max(0,teams.findIndex(t=>t.id===selected))
+ const team=teams[index]
+ function choose(id:string){
+  setSelected(id)
+  try{localStorage.setItem(storageKey,id)}catch{/* El navegador puede bloquear el almacenamiento. */}
+ }
+ return <>
+  <button className="btn light" onClick={()=>{setOpen(true);dialog.current?.showModal()}}>🏆 Ver ranking de supervisores</button>
+  <dialog ref={dialog} className="admin-ranking" aria-label="Ranking de supervisores" onClose={()=>setOpen(false)}>
+   <div className="ar-bar"><strong>Ranking de supervisores</strong><button className="btn light" onClick={()=>dialog.current?.close()}>Cerrar ×</button></div>
+   {open&&(team?<>
+    <div className="ar-bar">
+     <label>Departamento<select value={team.dep} onChange={e=>choose(teams.find(t=>t.dep===e.target.value)!.id)}>
+      {departments.filter(d=>teams.some(t=>t.dep===d.id)).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
+     </select></label>
+     <label>Sección<select value={team.id} onChange={e=>choose(e.target.value)}>
+      {teams.filter(t=>t.dep===team.dep).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+     </select></label>
+     <div className="ar-nav">
+      <button className="btn light" disabled={!index} onClick={()=>choose(teams[index-1].id)}>‹ Anterior</button>
+      <span aria-live="polite">{index+1} de {teams.length}</span>
+      <button className="btn light" disabled={index===teams.length-1} onClick={()=>choose(teams[index+1].id)}>Siguiente ›</button>
+     </div>
+    </div>
+    <SectionRanking key={team.id+month} team={team} section={team.name} month={month}/>
+   </>:<p>No hay secciones con supervisores activos disponibles.</p>)}
+  </dialog>
+ </>
 }

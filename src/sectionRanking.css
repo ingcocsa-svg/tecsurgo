@@ -31,3 +31,12 @@
 .sr-grid small{display:block;margin:0 0 5px;overflow-wrap:anywhere}.sr-scroll{max-height:560px}
 .sr-stat span{font-size:10px}.sr-row{border-radius:9px;background:#f5f8fc;margin-bottom:8px}.sr-row.sr-own{background:#ebfaf6}
 }
+.admin-ranking{margin:auto;width:min(96vw,1500px);max-height:90dvh;border:0;border-radius:18px;padding:clamp(12px,2vw,26px);background:#f5f8fc;color:#102f50;overscroll-behavior:contain}
+.admin-ranking::backdrop{background:#06264885}
+body:has(.admin-ranking[open]){overflow:hidden}
+.ar-bar,.ar-nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.ar-bar+.ar-bar{margin-top:16px;align-items:flex-end}
+.ar-bar label{display:grid;flex:1 1 230px;min-width:0;gap:5px;font-size:13px}
+.ar-bar select{width:100%;min-width:0;height:42px;border:1px solid #cad9e7;background:white;border-radius:9px;color:inherit;padding:0 8px}
+.ar-nav{font-size:13px}
+.ar-nav .btn{padding:8px}
