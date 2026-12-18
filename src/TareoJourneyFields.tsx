@@ -1,3 +1,4 @@
+import RecordFacts,{clockText} from './RecordFacts';
 import DepartmentActivity from './DepartmentActivity';
 import {ClipboardList,Clock3,Plus,Trash2} from 'lucide-react';
 import type {ReactNode} from 'react';
@@ -7,8 +8,8 @@ import {assessActivity,mergeJourneyActivity,nextJourneyBlock,updateJourneyTime,d
 import {formatDuration} from './utils';
 import Time24Input from './Time24Input';
 
-type Props={header:Partial<Report>;activities:Partial<Report>[];records:Report[];catalog:Catalog[];onChange:(rows:Partial<Report>[])=>void;reservationReady:boolean;departmentName?:string};
-const Field=({title,children,hint}:{title:ReactNode;children:ReactNode;hint?:string})=><label className="field"><span>{title}</span>{children}{hint&&<small>{hint}</small>}</label>;
+type Props={readOnly?:boolean;header:Partial<Report>;activities:Partial<Report>[];records:Report[];catalog:Catalog[];onChange:(rows:Partial<Report>[])=>void;reservationReady:boolean;departmentName?:string};
+const Field=({title,children,hint}:{title:ReactNode;children:ReactNode;hint?:string})=><label className="field"><span title={hint}>{title}</span>{children}{hint&&<small>{hint}</small>}</label>;
 const guidance:Record<string,{detail:string;placeholder:string;comment:string}>={
  A:{detail:'Describe qué frente, cuadrilla o labor supervisaste.',placeholder:'Ej. Supervisión del avance de la cuadrilla en el frente de trabajo',comment:'Ej. Se detectó falta de señalización en el área.'},
  B:{detail:'Indica el punto de salida y el destino del traslado.',placeholder:'Ej. TECSUR – Surco',comment:'Ej. Llanta pinchada durante el traslado.'},
@@ -18,7 +19,7 @@ const guidance:Record<string,{detail:string;placeholder:string;comment:string}>=
  F:{detail:'El parámetro F se registra automáticamente como almuerzo.',placeholder:'Almuerzo',comment:'Ej. Tiempo de espera adicional durante el almuerzo.'}
 };
 
-export default function TareoJourneyFields({header,activities,records,catalog,onChange,reservationReady,departmentName}:Props){
+export default function TareoJourneyFields({readOnly,header,activities,records,catalog,onChange,reservationReady,departmentName}:Props){
  const jornada=header.jornada_date||header.work_date||'';
  const rows=activities.length?activities:[header];
  const reference=tareoReferenceInfo(departmentName);
@@ -57,6 +58,22 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
    const startDate=row.work_date||jornada;
    const endOtherDate=Boolean(row.end_date&&row.end_date!==startDate);
    const endDateValue=endOtherDate?row.end_date:(startDate?datePlus(startDate):'');
+   if(readOnly){
+    const ref=normalizeTareoReference(row.sst,reference.type);
+    const dateLabel=(date:string)=>date.split('-').reverse().join('/');
+    return <article className="record-line" key={row.id||row.client_request_id||index}>
+     <RecordFacts layout="facts-task" items={[
+      [`Parámetro ${String(index+1).padStart(2,'0')}`,parameter+' · '+(parameters.find(([code])=>code===parameter)?.[1]||'')],
+      ['Horario',`${startDate!==jornada?dateLabel(startDate)+' ':''}${clockText(row.start_time)} – ${clockText(row.end_time)}${endOtherDate?' · '+dateLabel(endDateValue||''):''}`],
+      ['Duración',formatDuration(check.prepared?.duration_minutes??null)],
+      [reference.label,ref?reference.prefix+ref:''],
+      ['Actividad operativa',row.service_name],
+      ['Detalle de la tarea',row.task_detail],
+      ['Comentarios / incidencias',row.comments]
+     ]}/>
+     {(check.problem||check.conflict)&&<p className="journey-error">{check.conflict||check.problem}</p>}
+    </article>;
+   }
    return <article className={'journey-card '+(check.problem||check.conflict?'has-error':'')} key={row.id||row.client_request_id||index}>
     <header className="journey-card-header"><div className="journey-card-heading"><span>Parámetro {String(index+1).padStart(2,'0')}</span><strong><ClipboardList size={20}/> Parámetro</strong></div><div className="journey-card-tools"><b>{formatDuration(check.prepared?.duration_minutes??null)}</b><button type="button" disabled={!canEdit||rows.length===1||(Boolean(row.id)&&row.execution_version!==1)} title={!canEdit?'Solo se quitan parámetros de borradores u observados.':rows.length===1?'La jornada debe conservar al menos un parámetro.':row.id&&row.execution_version!==1?'El parámetro histórico no se elimina desde este formulario.':'Quitar parámetro'} aria-label={`Quitar parámetro ${index+1}`} onClick={()=>remove(index)}><Trash2 size={16}/></button></div></header>
     <div className="journey-card-body">
@@ -79,9 +96,9 @@ export default function TareoJourneyFields({header,activities,records,catalog,on
     </div>
    </article>;
   })}</div>
-  <button type="button" className="btn light journey-add" disabled={!canEdit} onClick={()=>add()}><Plus size={18}/> Agregar otro parámetro</button>
+  {!readOnly&&<button type="button" className="btn light journey-add" disabled={!canEdit} onClick={()=>add()}><Plus size={18}/> Agregar otro parámetro</button>}
   <div className="journey-summary"><Clock3 size={17}/><div><b>Resumen de jornada</b><span>{rows.filter(r=>r.start_time&&r.end_time).length} parámetros con horario · {formatDuration(total)} registrados</span></div></div>
   {gapMinutes>0&&<div className="journey-gap-warning" role="status">Hay {formatDuration(gapMinutes)} entre bloques sin clasificar. Revisa si corresponde agregar un parámetro, por ejemplo almuerzo (F).</div>}
-  <label className="field journey-general"><span>Observación general de la jornada</span><textarea rows={2} value={rows[0]?.journey_comment??header.journey_comment??''} onChange={e=>onChange(rows.map(row=>({...row,journey_comment:e.target.value}))) } placeholder="Incidencia o aclaración aplicable a toda la jornada"/></label>
+  {readOnly?<RecordFacts items={[['Observación general de la jornada',rows[0]?.journey_comment??header.journey_comment]]}/>:<label className="field journey-general"><span>Observación general de la jornada</span><textarea rows={2} value={rows[0]?.journey_comment??header.journey_comment??''} onChange={e=>onChange(rows.map(row=>({...row,journey_comment:e.target.value}))) } placeholder="Incidencia o aclaración aplicable a toda la jornada"/></label>}
  </section>;
 }

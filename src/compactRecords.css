@@ -1,0 +1,305 @@
+/* Shared layout for the three record dialogs. Keep header and actions outside the scroll area. */
+.overlay:has(> .record-dialog){padding:12px;align-items:center;justify-content:center}
+.drawer.record-dialog{
+ --gap:10px;
+ --control:36px;
+ --rule:1px solid #dbe5ef;
+ --caption:#506981;
+ width:min(1540px,100%);
+ height:auto;max-height:calc(100dvh - 24px);min-width:0;
+ border-radius:16px;background:white;box-shadow:0 20px 80px #071f4040;
+ font-variant-numeric:tabular-nums;
+}
+.record-dialog .drawer-header,.record-dialog .drawer-footer{
+ display:flex;flex:none;align-items:center;flex-direction:row;
+ padding:9px 18px;gap:10px;background:white
+}
+.record-dialog .drawer-header{justify-content:space-between;border-bottom:var(--rule)}
+.record-dialog .record-title{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0}
+.record-dialog .record-title>svg{width:34px;height:34px;border-radius:10px;background:#0a5094;color:white;padding:7px}
+.record-dialog .record-title h2{font:800 20px/1.25 'Manrope',sans-serif;margin:0;letter-spacing:-.4px;color:#10365c}
+.record-dialog .record-mode{font-size:13px;color:var(--caption);border-left:var(--rule);padding-left:12px}
+.record-dialog .record-title .status{font-size:12px;padding:4px 10px}
+.record-dialog .drawer-header .icon-button{flex:none;width:36px;height:36px}
+.drawer.record-dialog .drawer-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px;background:#f3f7fb}
+.record-dialog .drawer-content>.hint{margin:0 0 8px;padding:7px 10px;font-size:12px}
+.drawer.record-dialog .record-fields{display:flex;flex-direction:column;min-width:0;border:0;gap:var(--gap);padding:0;margin:0}
+.record-dialog .record-fields>*{min-width:0;flex:none;margin:0}
+.drawer.record-dialog .record-header-card{border:1px solid #ccdef0;padding:10px 14px;background:#eaf3fd;border-radius:10px;box-shadow:none}
+.record-dialog .record-header-card .record-header-grid{grid-template-columns:minmax(150px,.58fr) 1.2fr 1.2fr 1fr;gap:12px}
+.record-dialog .record-header-card .header-data{
+ display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:4px;
+ border:0;background:none;box-shadow:none;min-width:0;min-height:0;padding:0;border-radius:0
+}
+.record-dialog .record-header-card .header-data+.header-data{border-left:1px solid #cadcee;padding-left:14px}
+.record-dialog .record-header-card .header-data>span,.record-facts dt{
+ display:flex;align-items:center;gap:5px;color:var(--caption);font:650 12px/1.25 'DM Sans',sans-serif;
+ letter-spacing:0;text-transform:none
+}
+.record-dialog .header-data svg{width:14px;height:14px;color:#2268a6}
+.record-dialog .record-header-card .header-data strong,.record-dialog .record-header-card .header-data input{
+ font:700 14px/1.3 'DM Sans',sans-serif;color:#123961;padding:0;min-height:0;min-width:0;overflow-wrap:anywhere;opacity:1
+}
+.record-dialog .record-header-card .header-data input:enabled{background:white;border:1px solid #a9c5e1;border-radius:6px;padding:4px 6px}
+.record-dialog .record-header-card .header-data.missing strong{color:#904214}
+.record-dialog .drawer-footer{border-top:var(--rule);justify-content:flex-start;padding-bottom:calc(9px + env(safe-area-inset-bottom,0px))}
+.drawer.record-dialog .drawer-footer .btn,.drawer.record-dialog .btn.journey-add{
+ min-height:var(--control);border-radius:8px;padding:7px 14px;min-width:0;font-size:13px;margin:0;width:auto;white-space:normal
+}
+.record-dialog .drawer-footer .editor-save-actions{display:flex;flex-direction:row;margin-left:auto;width:auto;gap:8px}
+.record-dialog .drawer-footer .delete-record-button{margin-left:auto}
+.record-dialog .review-comment-field,.record-dialog .review-actions{margin:8px 0 0}
+.record-dialog .review-comment-field label{display:block;font-size:13px}
+.record-dialog .review-comment-field label span{font-size:12px}
+.record-dialog .review-comment-field textarea{display:block;min-height:44px;height:48px;margin-top:4px;font-size:14px}
+
+/* Read-only data wraps instead of clipping to the width of disabled inputs. */
+.record-facts{display:grid;grid-template-columns:minmax(0,1fr);gap:10px 16px;margin:0}
+.record-facts>div{min-width:0}
+.record-facts dd{margin:4px 0 0;font-size:14px;line-height:1.35;color:#153758;font-weight:550;overflow-wrap:anywhere;white-space:pre-wrap}
+.record-line,.record-dialog .record-fields>.record-facts,.record-dialog .journey-editor>.record-facts{
+ padding:11px 14px;background:white;border:var(--rule);border-radius:10px
+}
+.record-line{border-left:3px solid #3781c3}
+.record-line .record-facts>div:first-child dt{color:#075da6;font-weight:750}
+.record-line .record-facts>div:first-child dd{font-weight:700}
+.facts-task{grid-template-columns:1.25fr 1fr .72fr .72fr 1.25fr 2fr 1.25fr}
+.facts-visit{grid-template-columns:1fr 1.1fr .8fr .9fr 1.6fr 1.2fr}
+.facts-crew{grid-template-columns:repeat(8,minmax(0,1fr))}
+.facts-crew dt{font-size:11px}
+.facts-crew dd,.facts-hours dd{font-weight:750;color:#07539b;font-size:16px}
+.facts-interval{grid-template-columns:1.3fr .74fr .74fr .82fr 2fr 1.1fr}
+.facts-trip{grid-template-columns:1fr 1.2fr .85fr 1.5fr 1fr}
+.facts-trip>div:last-child dd{color:#09589e;font-weight:750}
+.facts-hours{grid-template-columns:1.3fr repeat(4,1fr);background:#f2f7fd;padding:10px;border-radius:8px}
+.facts-notes{grid-template-columns:1fr 2fr}
+.facts-reason{grid-template-columns:repeat(3,minmax(0,1fr))}
+.record-dialog .journey-editor,.record-dialog .journey-cards,.record-dialog .acomp-v9-details{display:flex;flex-direction:column;gap:var(--gap)}
+.record-dialog .journey-editor>*{margin:0}
+.record-dialog .record-fields .operational-section,.record-dialog .journey-editor .journey-card{
+ margin:0;border:var(--rule);border-radius:10px;box-shadow:none;padding:10px 14px;background:white
+}
+.record-dialog .record-fields .operational-section-head{display:flex;gap:8px;align-items:center;margin:0 0 9px;padding:0;border:0}
+.record-dialog .record-fields .operational-section-head h3{margin:0;font-size:15px;line-height:1.25;color:#123961}
+.record-dialog .operational-section-head p{display:none}
+.record-dialog .record-fields .operational-section-head.compact{display:none}
+.record-dialog .operational-section-head .operational-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;flex:none}
+.record-dialog .operational-icon svg{width:16px;height:16px}
+.record-dialog .operational-section-head .metric-chip{
+ display:flex;flex-direction:row;align-items:center;gap:5px;margin-left:auto;min-width:0;min-height:0;
+ padding:4px 9px;border:0;border-radius:6px;color:#066459;background:#e5f6f0
+}
+.record-dialog .metric-chip b,.record-dialog .metric-chip span{color:inherit;font-size:12px;text-transform:none;letter-spacing:0;margin:0}
+.drawer.record-dialog .journey-summary{background:#e6f5f1;color:#105c54;padding:9px 12px;border:none;border-radius:8px;line-height:1.4;gap:8px}
+.record-dialog .journey-summary>div{display:flex;flex-direction:row;gap:4px 10px;flex-wrap:wrap}
+.record-dialog .journey-summary :is(b,span,svg){font-size:13px;color:inherit;margin:0;flex-shrink:0;max-width:100%}
+.record-dialog .journey-summary b{font-weight:750}
+.record-dialog .journey-summary svg{flex:none}
+
+/* Editing controls and short contextual hints. */
+.drawer.record-dialog .record-fields .field{min-width:0;align-content:start;gap:4px;margin:0}
+.drawer.record-dialog .record-fields .field>span{font-size:12px;line-height:1.25;min-height:0;letter-spacing:0;color:#2a4867}
+.drawer.record-dialog .record-fields .field :is(input:not([type=checkbox]),select,textarea){
+ min-width:0;width:100%;height:var(--control);min-height:var(--control);padding:6px 9px;
+ font-size:14px;line-height:1.35;border:1px solid #cbd9e6;border-radius:7px;color:#173758;background:#fff
+}
+.drawer.record-dialog .record-fields .field textarea[rows]{height:auto;field-sizing:content;max-height:180px;resize:vertical}
+@supports not (field-sizing:content){
+ .drawer.record-dialog .record-fields .field textarea[rows]{height:54px}
+}
+.drawer.record-dialog .record-fields .field input[readonly]{background:#eef5fd;color:#0a528e}
+.drawer.record-dialog .record-fields .field :is(input,select,textarea):focus{
+ border-color:#1772bd;outline:2px solid #b6dcfa;outline-offset:0
+}
+.drawer.record-dialog .record-fields .field>small{font-size:11px;color:#526b83;line-height:1.3}
+.record-dialog .record-fields .field>small{display:none}
+.record-dialog .record-fields .field>small:has(+small+small){display:block}
+.record-dialog .record-fields .module-grid{gap:var(--gap);margin:0;min-width:0}
+.record-dialog .record-fields .next-day-toggle{
+ display:flex;align-items:center;gap:6px;justify-content:center;min-height:var(--control);
+ padding:4px 7px;border:var(--rule);border-radius:7px;font-size:12px;line-height:1.2;cursor:pointer
+}
+.record-dialog .record-fields input[type=checkbox]{margin:0;min-height:16px;width:16px;height:16px;flex:none}
+.record-dialog .record-fields .next-day-toggle:has(:checked){background:#e6f2ff;border-color:#81b6e5}
+.drawer.record-dialog .btn.journey-add{align-self:flex-start;border:1px dashed #8ab5da;background:#f1f7fe;color:#085592;gap:6px}
+.record-dialog .journey-editor .journey-card{padding:0}
+.record-dialog .journey-editor .journey-card.has-error{border-color:#d48378}
+.record-dialog .journey-card .journey-card-header,.record-dialog .salida-v9-card>header.salida-v9-card-head{
+ display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;
+ margin:0;min-height:36px;padding:4px 12px;background:#104d85;color:white;border:none
+}
+.record-dialog .journey-card .journey-card-heading>strong{display:none}
+.record-dialog .journey-card .journey-card-heading>span,.record-dialog .salida-v9-card-head>div:first-child>span{
+ background:transparent;color:white;padding:0;border:none;min-height:0;font-size:13px;letter-spacing:.01em;text-transform:none
+}
+.record-dialog .journey-card .journey-card-tools>b{display:block;font-size:13px;color:white;border:0;padding:3px 8px}
+.record-dialog .journey-card .journey-card-tools>button{width:30px;height:30px;border-radius:6px}
+.record-dialog .journey-card .journey-card-tools>button:disabled{display:none}
+.record-dialog .journey-card-body{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:var(--gap);padding:10px 12px}
+.record-dialog .journey-card-body .journey-time{grid-template-columns:minmax(178px,2fr) 1fr 1fr auto;align-items:end}
+.record-dialog .journey-card-body .journey-metadata{grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr)}
+.record-dialog .journey-card-body .journey-detail{grid-column:1/-1;grid-template-columns:1.5fr 1fr}
+.record-dialog .journey-card-body :is(.journey-error,.journey-note){grid-column:1/-1;margin:0;font-size:13px}
+.record-dialog .journey-card-body .journey-lunch-note{min-height:0;padding:7px}
+.record-dialog .journey-card-body .journey-time:has(input[type=date]){grid-column:1/-1;grid-template-columns:2fr 1fr 1fr auto 1.2fr}
+.record-dialog .journey-time:has(input[type=date])+.journey-metadata{grid-column:1/-1}
+.record-dialog .journey-editor .journey-gap-warning{font-size:12px;padding:8px 10px}
+
+/* Salidas */
+.drawer.record-dialog .record-fields .salida-v9{padding:0;border:0;background:transparent;overflow:visible}
+.record-dialog .salida-v9 .salida-v9-card{
+ display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);min-width:0;overflow:hidden;
+ border:var(--rule);border-radius:10px;padding:0 12px 12px
+}
+.record-dialog .salida-v9 .salida-v9-card>*{min-width:0;grid-column:1/-1;margin:0}
+.record-dialog .salida-v9 .salida-v9-card>header.salida-v9-card-head{margin:0 -12px}
+.record-dialog .salida-v9 .salida-v9-card .salida-v9-note{padding:0;font-size:12px;background:none;border:0}
+.record-dialog .salida-v9 .salida-v9-card :is(.salida-primary-grid,.salida-activity-grid,.salida-conditional-grid){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);grid-column:auto;align-items:start
+}
+.record-dialog .salida-v9 .salida-v9-card .salida-conditional-grid{grid-column:1/-1}
+.record-dialog .salida-v9 .salida-v9-card .salida-activity-grid{grid-template-columns:minmax(0,.75fr) minmax(0,1.5fr)}
+.record-dialog .salida-v9 .salida-v9-card .salida-time-heading{display:none}
+.record-dialog .salida-v9 .salida-v9-card .salida-time-grid{display:grid;gap:var(--gap);background:#f2f7fd;padding:9px;border-radius:8px;border:none}
+.record-dialog .salida-v9 .salida-time-grid.is-realizada{grid-template-columns:1.32fr repeat(4,1fr) 1.1fr}
+.record-dialog .salida-v9 .salida-time-grid.is-other{grid-template-columns:repeat(2,minmax(0,1fr))}
+.record-dialog .salida-v9 .salida-time-grid .salida-time-control{display:flex;flex-direction:column;align-items:stretch;gap:3px}
+.record-dialog .salida-v9 .salida-time-grid .salida-next-day{display:flex;align-items:center;gap:6px;min-height:23px;color:#3e5b77;font-size:12px;padding:0}
+.record-dialog .salida-v9 .salida-v9-card>.field:has(+.field),.record-dialog .salida-v9 .salida-v9-card>.field+.field{grid-column:auto}
+.record-dialog .salida-v9 .salida-metrics{display:flex;flex-wrap:wrap;gap:8px 16px;background:#e6f5f1;border:0;padding:9px 12px;font-size:12px;color:#17554e;justify-content:space-between}
+.record-dialog .salida-v9 .salida-metrics b{color:#064d47;font-size:13px}
+.drawer.record-dialog .salida-v9 .journey-add{margin-top:var(--gap)}
+
+/* Acompañamiento */
+.record-dialog .acomp-v9 .acomp-v9-header-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.record-dialog .acomp-v9 .acomp-v9-common-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:var(--gap)}
+.record-dialog .acomp-v9 .crew-panel{margin:0;padding:0;border:none}
+.record-dialog .acomp-v9 .crew-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;align-items:end}
+.drawer.record-dialog .acomp-v9 .crew-grid .field>span{font-size:11px;min-height:0}
+.record-dialog .acomp-v9 .acomp-v9-detail{padding:8px 10px;min-width:0}
+.record-dialog .acomp-v9 .acomp-v9-detail>header{padding:0;border:none;margin:0 0 5px}
+.record-dialog .acomp-v9 .acomp-v9-description-grid{grid-template-columns:1.5fr 1fr;margin-top:8px}
+.drawer.record-dialog .acomp-v9 .acomp-v9-add{margin-top:8px}
+.record-dialog .acomp-v9 .acomp-v9-summary{margin-top:8px}
+@media(min-width:1280px){
+ .record-dialog .acomp-v9:has(.acomp-v9-header-grid){
+  display:grid;grid-template-columns:1.7fr 1fr;gap:var(--gap)
+ }
+ .record-dialog .acomp-v9:has(.acomp-v9-header-grid) :is(.operational-section-head,.inline-warning){grid-column:1/-1;margin:0}
+ .record-dialog .acomp-v9 .acomp-v9-header-grid{grid-template-columns:1fr 1.25fr .8fr .9fr}
+ .record-dialog .acomp-v9 .acomp-v9-common-grid{margin:0;grid-template-columns:1.4fr 1fr}
+}
+@media(min-width:1280px){
+ .record-dialog .acomp-v9 .acomp-v9-detail{
+  display:grid;grid-template-columns:minmax(740px,1.45fr) minmax(0,1fr);gap:6px 12px;align-items:start
+ }
+ .record-dialog .acomp-v9 .acomp-v9-detail>header{grid-column:1/-1;margin:0}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid{grid-template-columns:minmax(180px,2fr) minmax(88px,1fr) auto minmax(80px,1fr) auto minmax(100px,1fr);gap:6px}
+ .record-dialog .acomp-v9 .acomp-v9-description-grid{margin:0;grid-template-columns:1.4fr 1fr}
+}
+@media(min-width:921px){
+ .record-dialog .journey-editor{display:grid;grid-template-columns:auto 1fr;align-items:center}
+ .record-dialog .journey-editor>*{grid-column:1/-1}
+ .record-dialog .journey-editor .journey-add,.record-dialog .journey-editor .journey-add+.journey-summary{grid-column:auto}
+ .record-dialog .acomp-v9:has(.acomp-v9-add){display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center}
+ .record-dialog .acomp-v9:has(.acomp-v9-add) :is(.operational-section-head,.acomp-v9-details){grid-column:1/-1}
+}
+@media(max-width:1200px){
+ .record-dialog .journey-card-body{grid-template-columns:minmax(0,1fr)}
+ .record-dialog .journey-card-body .journey-metadata:empty{display:none}
+ .record-dialog .salida-v9 .salida-time-grid.is-realizada{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .facts-task,.facts-visit,.facts-interval{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .facts-interval>div:nth-child(n+5),.facts-visit>div:nth-child(n+5){grid-column:span 2}
+ .facts-task>div:nth-child(6){grid-column:span 2}
+ .facts-crew,.record-dialog .acomp-v9 .crew-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:920px){
+ .record-dialog .record-header-card .record-header-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .record-dialog .record-header-card .header-data:nth-child(odd){padding:0;border:0}
+ .record-dialog .salida-v9 .salida-v9-card :is(.salida-primary-grid,.salida-activity-grid){grid-column:1/-1}
+ .record-dialog .acomp-v9 .acomp-v9-header-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto}
+ .record-dialog .acomp-v9-detail-grid>.field:first-child{grid-column:1/-1}
+ .record-dialog .acomp-v9-detail-grid>.field:last-child{grid-column:1/-1}
+ .record-dialog .journey-card-body .journey-time:has(input[type=date]){grid-template-columns:1.8fr 1fr 1fr}
+ .facts-trip,.facts-hours{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .facts-trip>div:nth-child(4){grid-column:span 2}
+}
+@media(max-width:700px){
+ .overlay:has(> .record-dialog){padding:0}
+ .drawer.record-dialog{--control:42px;--gap:8px;width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+ .drawer.record-dialog .drawer-header,.drawer.record-dialog .drawer-content{padding:8px}
+ .record-dialog .record-title{gap:4px 7px}
+ .record-dialog .record-title>svg{width:28px;height:28px;padding:5px}
+ .record-dialog .record-title h2{font-size:17px}
+ .record-dialog .record-title .status,.record-dialog .record-mode{font-size:11px;padding:3px 6px}
+ .drawer.record-dialog .record-header-card,.record-dialog .record-fields .operational-section,.record-line,
+ .record-dialog .record-fields>.record-facts,.record-dialog .journey-editor>.record-facts{padding:9px}
+ .record-dialog .record-header-card .record-header-grid{gap:9px}
+ .record-dialog .record-header-card .header-data+.header-data:nth-child(even){padding-left:8px}
+ .record-dialog .record-header-card .header-data strong{font-size:12px}
+ .record-dialog .record-header-card .header-data input:enabled,.drawer.record-dialog .record-fields .field :is(input:not([type=checkbox]),textarea,select){font-size:16px;padding:7px}
+ .drawer.record-dialog .record-fields .field textarea[rows]{min-height:60px}
+ .drawer.record-dialog .record-fields .field>span{font-size:12px}
+ .record-facts,.facts-crew{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .record-facts>div:only-child,.facts-task>div:nth-child(n+5),.facts-notes>div,.facts-hours>div:first-child,.facts-reason>div:last-child{grid-column:1/-1}
+ .facts-crew,.record-dialog .acomp-v9 .crew-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px 6px}
+ .record-dialog .acomp-v9 .crew-grid .field>span,.facts-crew dt{overflow-wrap:anywhere}
+ .facts-crew dt,.drawer.record-dialog .acomp-v9 .crew-grid .field>span{font-size:10px;text-transform:lowercase}
+ .facts-crew>div{align-self:end}
+ .record-dialog .journey-card-body{padding:9px}
+ .record-dialog .record-fields .acomp-v9 .crew-grid .field>span,.facts-crew dt{font-size:11px;line-height:1.2}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid .acomp-v9-next-day{align-self:end;grid-column:auto;white-space:nowrap}
+ .record-dialog .journey-card-body .journey-time,.record-dialog .journey-card-body .journey-time:has(input[type=date]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .record-dialog .journey-card-body .journey-time>.field:first-child{grid-column:1/-1}
+ .record-dialog .journey-card-body .journey-metadata{grid-template-columns:minmax(0,.85fr) minmax(0,1.3fr)}
+ .record-dialog .journey-card-body .journey-detail,.record-dialog .acomp-v9 .acomp-v9-description-grid{grid-template-columns:minmax(0,1fr)}
+ .record-dialog .journey-card-body .journey-time>.next-day-toggle{grid-column:1/-1;justify-content:flex-start;min-height:32px}
+ .record-dialog .journey-card-body .journey-time>.field:last-child:has(input[type=date]){grid-column:1/-1}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid>.field:nth-child(2){grid-column:1;grid-row:2}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid>.field:nth-child(4){grid-column:2;grid-row:2}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid>.acomp-v9-next-day{grid-row:3;min-height:34px;padding:4px}
+ .record-dialog .acomp-v9 .acomp-v9-detail-grid>.field:last-child{display:flex;align-items:center;justify-content:space-between}
+ .drawer.record-dialog .acomp-v9 .acomp-v9-detail-grid>.field:last-child input[readonly]{width:auto;min-width:0;flex:1;min-height:30px;height:30px;font-size:14px}
+ .record-dialog .acomp-v9 .acomp-v9-common-grid{grid-template-columns:minmax(0,1fr)}
+ .record-dialog .acomp-v9 .acomp-v9-detail{padding:8px}
+ .record-dialog .record-fields .operational-section-head h3{font-size:14px}
+ .record-dialog .record-fields .operational-section-head{flex-wrap:nowrap}
+ .record-dialog .operational-section-head .metric-chip{max-width:110px}
+ .record-dialog .salida-v9 .salida-time-grid.is-realizada{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .record-dialog .salida-v9 .salida-v9-card :is(.salida-conditional-grid,.salida-activity-grid){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .record-dialog .salida-v9 .salida-v9-card .salida-time-grid{padding:7px}
+ .record-dialog .salida-v9 .salida-time-grid .salida-next-day{min-height:30px}
+ .record-dialog .salida-v9 .salida-time-grid.is-realizada .field>span{min-height:30px;align-content:end}
+ .record-dialog .salida-v9 .salida-time-grid.is-realizada .field:nth-child(n+3)>span{min-height:0}
+ .record-dialog .salida-v9 .salida-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .drawer.record-dialog .drawer-footer{display:flex;gap:6px;flex-wrap:wrap;padding:7px 8px calc(7px + env(safe-area-inset-bottom,0px))}
+ .drawer.record-dialog .drawer-footer .editor-save-actions{display:contents}
+ .drawer.record-dialog .drawer-footer .btn{min-width:0;flex:1 1 auto;font-size:12px;padding:6px;white-space:normal;line-height:1.2}
+ .drawer.record-dialog .drawer-footer .btn.primary{flex-basis:32%}
+ .drawer.record-dialog .drawer-footer:has(.delete-record-button) .btn{flex-basis:45%}
+ .record-dialog .journey-card .journey-card-tools>button,.record-dialog .drawer-header .icon-button{width:40px;height:40px}
+}
+@media(max-width:420px){
+ .record-dialog .record-title h2{flex-basis:calc(100% - 40px)}
+ .record-dialog .record-mode{border:0;margin-left:30px}
+ .record-dialog .salida-v9 .salida-v9-card .salida-conditional-grid{grid-template-columns:1fr}
+}
+@media(min-width:1201px){
+ .drawer.record-dialog{--gap:8px}
+ .record-dialog .journey-card-body{padding:8px 12px}
+ .drawer.record-dialog .drawer-content{padding-block:10px}
+ .record-dialog .drawer-header,.record-dialog .drawer-footer{padding-block:7px}
+ .record-dialog .journey-card .journey-card-header{min-height:34px;padding:2px 12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes record-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+ .record-dialog,.record-dialog .journey-card{animation:record-enter .17s ease-out}
+ .record-dialog :is(input,select,textarea,button){transition:border-color .15s,background-color .15s,box-shadow .15s}
+ .record-dialog .record-line{transition:border-color .15s}
+ .record-dialog .record-line:hover{border-color:#649ed2}
+}
+@media(prefers-reduced-motion:reduce){
+ .drawer.record-dialog,.record-dialog *{animation:none;transition:none}
+}

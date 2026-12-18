@@ -1,3 +1,4 @@
+import RecordFacts,{clockText} from './RecordFacts';
 import {returnMetrics} from './operationalRecords';
 import DepartmentActivity from './DepartmentActivity';
 import {AlertTriangle, Clock3, MapPin, Plus, Trash2, Truck, Users} from 'lucide-react';
@@ -9,13 +10,14 @@ import TareoExecutionFields from './TareoExecutionFields';
 
 type Validation=ReturnType<typeof import('./tareoExecution').assessActivity>;
 type Props={
+ readOnly?:boolean;
  departmentName?:string;
  value:Partial<Report>; records:Report[]; catalog:Catalog[]; onChange:(value:Partial<Report>)=>void;
  executionReady:boolean; reservationRecords:Report[]; planningTasks:string[]; onPlanningChange:(items:string[])=>void;
  validation:Validation|null; reservationState:'loading'|'ready'|'error'; reservationError:string;
 };
 
-const Field=({title,children,wide=false,hint}:{title:string;children:React.ReactNode;wide?:boolean;hint?:string})=><label className={'field '+(wide?'wide':'')}><span>{title}</span>{children}{hint&&<small>{hint}</small>}</label>;
+const Field=({title,children,wide=false,hint}:{title:string;children:React.ReactNode;wide?:boolean;hint?:string})=><label className={'field '+(wide?'wide':'')}><span title={hint}>{title}</span>{children}{hint&&<small>{hint}</small>}</label>;
 const list=(catalog:Catalog[],kind:string)=>catalog.filter(item=>item.active&&item.kind===kind);
 const clockDelta=(scheduled:string|undefined,start:string|undefined,nextDay=false)=>{
  const match=scheduled?.match(/([01]\d|2[0-3]):[0-5]\d/),actual=minutes(start||null);
@@ -53,7 +55,7 @@ const normalizeAcompCatalog=(value:string)=>value.normalize('NFD').replace(/[\u0
 
 
 export default function OperationalModuleFields(props:Props){
- const {value,catalog,onChange}=props,set=(patch:Partial<Report>)=>onChange({...value,...patch});
+ const {value,catalog,onChange,readOnly}=props,set=(patch:Partial<Report>)=>onChange({...value,...patch});
  const elapsed=duration(value.start_time||null,value.end_time||null);
  if(value.kind==='tareo')return <>
   <section className="operational-section wide" aria-labelledby="tareo-activity-title">
@@ -88,7 +90,12 @@ export default function OperationalModuleFields(props:Props){
   const updateCrew=(key:string,raw:string)=>set({crew:{...crew,[key]:Math.min(99,Math.max(0,Math.trunc(Number(raw)||0))) }});
   return <>
    <section className="operational-section wide acomp-v9" aria-labelledby="acomp-v9-context-title">
-    <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Datos de la cuadrilla y visita</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div></div>
+    <div className="operational-section-head"><div className="operational-icon teal"><Users/></div><div><h3 id="acomp-v9-context-title">Cuadrilla y visita</h3><p>Datos comunes de la cuadrilla y de la visita. Se registran una sola vez.</p></div></div>
+    {readOnly?<RecordFacts layout="facts-visit" items={[
+     ['Contratista',value.contractor],['Capataz / responsable',value.foreman],
+     ['Ubicación base',data.base],['Zona de trabajo',data.work],['Actividad operativa',data.activity],
+     [`SST atendidas (${data.ssts.length})`,data.ssts.join(', ')]
+    ]}/>:<>
     <datalist id="acomp-contractors">{contractors.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <datalist id="acomp-foremen">{foremen.map(item=><option key={item.id} value={item.name}/>)}</datalist>
     <div className="module-grid acomp-v9-header-grid">
@@ -99,42 +106,53 @@ export default function OperationalModuleFields(props:Props){
     </div>
     <div className="module-grid acomp-v9-common-grid">
      <Field title="Actividad operativa *" hint={activityMatch&&data.activity_catalog_id===activityMatch.id?'Actividad vinculada al catálogo autorizado.':'Selecciona o escribe una actividad.'}><DepartmentActivity listId="acomp-activities" catalog={catalog} departmentId={value.department_id} label="Actividad operativa" department={props.departmentName||''} value={data.activity} onPick={selected=>{const match=activities.find(item=>normalizeAcompCatalog(item.name)===normalizeAcompCatalog(selected));setData({activity:selected,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}}/></Field>
-     <Field title={`SST atendidas · ${data.ssts.length} únicas`} hint="Opcional. Separa los identificadores con coma, punto y coma o salto de línea."><textarea rows={3} value={data.ssts.join('\n')} onChange={e=>setData({ssts:parseSsts(e.target.value)})} placeholder="Ej.: 5040887, 5040888, 5040889"/></Field>
+     <Field title={`SST atendidas (${data.ssts.length})`} hint="Opcional. Separa los identificadores con coma, punto y coma o salto de línea."><textarea rows={3} value={data.ssts.join('\n')} onChange={e=>setData({ssts:parseSsts(e.target.value)})} placeholder="Ej.: 5040887, 5040888, 5040889"/></Field>
     </div>
+    </>}
     {value.id&&(!value.accompaniment_data||!Array.isArray(value.accompaniment_data.details))&&<div className="inline-warning"><AlertTriangle size={16}/><span>Este registro fue creado con el formato anterior. Su información histórica se conserva; completa la actividad operativa y revisa los intervalos antes de reenviarlo.</span></div>}
    </section>
    <section className="operational-section wide acomp-v9">
-    <div className="operational-section-head"><div className="operational-icon blue"><Users/></div><div><h3>Composición de la cuadrilla</h3><p>Indica una sola vez cuántas personas de cada rol acompañaste.</p></div><div className="metric-chip"><b>{total}</b><span>total cuadrilla</span></div></div>
-    <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>
-    <small className="acomp-v9-note">El total de personas se calcula automáticamente. La cantidad de capataces está pendiente de aprobación (PEND-09).</small>
+    <div className="operational-section-head"><div className="operational-icon blue"><Users/></div><div><h3>Composición de la cuadrilla</h3><p>Indica una sola vez cuántas personas de cada rol acompañaste.</p></div><div className="metric-chip"><b>{total}</b><span>{total===1?'persona':'personas'}</span></div></div>
+    {readOnly?<RecordFacts layout="facts-crew" items={ACOMP_ROLE_FIELDS.map(([key,label])=>[label,Number(crew[key]||0)])}/>:
+    <div className="crew-panel acomp-v9-crew"><div className="crew-grid">{ACOMP_ROLE_FIELDS.map(([key,label])=><Field title={label} key={key}><input type="number" min="0" max="99" step="1" value={Number(crew[key]||0)} onChange={e=>updateCrew(key,e.target.value)}/></Field>)}</div></div>}
    </section>
    <section className="operational-section wide acomp-v9">
-    <div className="operational-section-head"><div className="operational-icon green"><Clock3/></div><div><h3>Registro cronológico de la cuadrilla</h3><p>Una tarjeta por intervalo o hito observado durante el día. La actividad operativa se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>{data.details.length===1?'intervalo':'intervalos'}</span></div></div>
+    <div className="operational-section-head"><div className="operational-icon green"><Clock3/></div><div><h3>Cronología de la visita</h3><p>Una tarjeta por intervalo o hito observado durante el día. La actividad operativa se hereda de la cabecera.</p></div><div className="metric-chip"><b>{data.details.length}</b><span>{data.details.length===1?'intervalo':'intervalos'}</span></div></div>
     <div className="acomp-v9-details">{data.details.map((item,index)=>{
      const elapsed=acompIntervalMinutes(item);
+     if(readOnly)return <article key={index} className="record-line">
+      <RecordFacts layout="facts-interval" items={[
+       [`Intervalo ${String(index+1).padStart(2,'0')}`,item.type],
+       ['Inicio',clockText(item.start_time,item.start_next_day)],
+       ['Fin',clockText(item.end_time,item.end_next_day)],
+       ['Duración',formatDuration(elapsed)],
+       ['Actividad observada',item.description],['Incidencias',item.incident]
+      ]}/>
+     </article>;
      return <article className="journey-card acomp-v9-detail" key={index}>
-      <header className="acomp-v9-interval-head"><div><span>INTERVALO {String(index+1).padStart(2,'0')}</span><strong>{item.type||'TRABAJO OPERATIVO'}</strong></div>{data.details.length>1&&<div className="journey-card-tools"><button type="button" aria-label={`Eliminar intervalo ${index+1}`} onClick={()=>setData({details:data.details.filter((_,i)=>i!==index)})}><Trash2 size={16}/></button></div>}</header>
+      <header className="acomp-v9-interval-head"><div><span>INTERVALO {String(index+1).padStart(2,'0')}</span></div>{data.details.length>1&&<div className="journey-card-tools"><button type="button" aria-label={`Eliminar intervalo ${index+1}`} onClick={()=>setData({details:data.details.filter((_,i)=>i!==index)})}><Trash2 size={16}/></button></div>}</header>
       <div className="module-grid acomp-v9-detail-grid">
        <Field title="Tipo de registro *"><select value={item.type} onChange={e=>changeDetail(index,{type:e.target.value})}>{ACOMP_TYPE_OPTIONS.map(type=><option key={type} value={type}>{type}</option>)}</select></Field>
        <Field title="Hora de inicio *"><Time24Input label={`Inicio intervalo ${index+1}`} value={item.start_time||''} onChange={start_time=>changeDetail(index,{start_time})}/></Field>
-       <label className="next-day-toggle acomp-v9-next-day"><input type="checkbox" checked={Boolean(item.start_next_day)} onChange={e=>changeDetail(index,{start_next_day:e.target.checked})}/>Día siguiente</label>
+       <label className="next-day-toggle acomp-v9-next-day"><input type="checkbox" aria-label={`Inicio al día siguiente, intervalo ${index+1}`} checked={Boolean(item.start_next_day)} onChange={e=>changeDetail(index,{start_next_day:e.target.checked})}/>Día siguiente</label>
        <Field title="Hora de fin *"><Time24Input label={`Fin intervalo ${index+1}`} value={item.end_time||''} onChange={end_time=>changeDetail(index,{end_time})}/></Field>
-       <label className="next-day-toggle acomp-v9-next-day"><input type="checkbox" checked={Boolean(item.end_next_day)} onChange={e=>changeDetail(index,{end_next_day:e.target.checked})}/>Día siguiente</label>
-       <Field title="Duración calculada"><input value={formatDuration(elapsed)} readOnly aria-label={`Duración del intervalo ${index+1}`}/></Field>
+       <label className="next-day-toggle acomp-v9-next-day"><input type="checkbox" aria-label={`Fin al día siguiente, intervalo ${index+1}`} checked={Boolean(item.end_next_day)} onChange={e=>changeDetail(index,{end_next_day:e.target.checked})}/>Día siguiente</label>
+       <Field title="Duración"><input value={formatDuration(elapsed)} readOnly aria-label={`Duración del intervalo ${index+1}`}/></Field>
       </div>
       <div className="module-grid acomp-v9-description-grid">
-       <Field title="Descripción de la actividad observada *"><textarea rows={3} value={item.description} onChange={e=>changeDetail(index,{description:e.target.value})} placeholder="Describe el trabajo realizado, avances o verificaciones."/></Field>
-       <Field title="Incidencias operativas"><textarea rows={3} value={item.incident} onChange={e=>changeDetail(index,{incident:e.target.value})} placeholder="Novedades, restricciones o hallazgos de campo."/></Field>
+       <Field title="Descripción de la actividad observada *"><textarea rows={3} value={item.description} onChange={e=>changeDetail(index,{description:e.target.value})} placeholder="Trabajo realizado o avance"/></Field>
+       <Field title="Incidencias operativas"><textarea rows={3} value={item.incident} onChange={e=>changeDetail(index,{incident:e.target.value})} placeholder="Novedades o hallazgos"/></Field>
       </div>
      </article>;
     })}</div>
-    <button type="button" className="btn light journey-add acomp-v9-add" onClick={()=>setData({details:[...data.details,emptyAcompInterval()]})}><Plus size={16}/> Agregar intervalo</button>
+    {!readOnly&&<button type="button" className="btn light journey-add acomp-v9-add" onClick={()=>setData({details:[...data.details,emptyAcompInterval()]})}><Plus size={16}/> Agregar intervalo</button>}
     <div className="journey-summary acomp-v9-summary"><Clock3 size={18}/><div><b>{data.details.length} {data.details.length===1?'intervalo registrado':'intervalos registrados'}</b><span>Tiempo total documentado: {formatDuration(totalMinutes||null)} · Tramo acompañado: {coverage} · No se suman estos intervalos al módulo Tareo.</span></div></div>
    </section>
+   {readOnly?<RecordFacts items={[['Observaciones generales del acompañamiento',value.comments]]}/>:
    <section className="operational-section wide acomp-v9">
     <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales</h3><p>Comentarios que aplican a toda la visita, no a un intervalo específico.</p></div></div>
     <Field title="Observaciones generales del acompañamiento" wide><textarea rows={3} value={value.comments||''} onChange={e=>set({comments:e.target.value})} placeholder="Comentarios generales, compromisos o medidas adoptadas."/></Field>
-   </section>
+   </section>}
   </>;
  }
  const displacements=salidaDisplacements(value);
@@ -171,14 +189,33 @@ export default function OperationalModuleFields(props:Props){
     const showDelay=status==='REALIZADA'&&delay!==null&&delay>0;
     const activityMatch=activities.find(option=>normalize(option.name)===normalize(item.activity||''));
     return <article className="journey-card salida-v9-card" key={index}>
-     <header className="salida-v9-card-head"><div><span>DESPLAZAMIENTO {String(index+1).padStart(2,'0')}</span><strong><Truck size={20}/> Desplazamiento de cuadrillas</strong></div><div className="journey-card-tools">{index===0&&<div className="salida-v9-count"><b>{displacements.length}</b><span>DESPLAZAMIENTOS</span></div>}{displacements.length>1&&<button type="button" aria-label={`Eliminar desplazamiento ${index+1}`} onClick={()=>updateDisplacements(displacements.filter((_,i)=>i!==index))}><Trash2 size={16}/></button>}</div></header>
-     {index===0&&<div className="salida-v9-note"><Truck size={16}/><span>Cada desplazamiento tiene su propio estado. Para enviar, completa contratista y responsable en cada desplazamiento. Incluye al menos un SST en el reporte.</span></div>}
+     <header className="salida-v9-card-head"><div><span>Desplazamiento {String(index+1).padStart(2,'0')} de {String(displacements.length).padStart(2,'0')}</span></div><div className="journey-card-tools">{!readOnly&&displacements.length>1&&<button type="button" aria-label={`Eliminar desplazamiento ${index+1}`} onClick={()=>updateDisplacements(displacements.filter((_,i)=>i!==index))}><Trash2 size={16}/></button>}</div></header>
+     {readOnly?<>
+      <RecordFacts layout="facts-trip" items={[
+       ['Contratista',item.contractor],['Capataz / responsable',item.foreman],['SST asociado',item.sst],
+       ['Actividad operativa',item.activity],['Estado operativo',status]
+      ]}/>
+      {status==='REALIZADA'?<RecordFacts layout="facts-hours" items={[
+       ['Hora programada de salida de base',item.scheduled_time],
+       ['Salida de base',clockText(item.start_time,item.start_next_day)],
+       ['Llegada a obra (inicio)',clockText(item.end_time,item.arrival_next_day)],
+       ['Salida de obra (fin)',clockText(item.site_exit,item.site_exit_next_day)],
+       ['Llegada a base',clockText(item.base_arrival,item.base_arrival_next_day)]
+      ]}/>:<RecordFacts layout="facts-reason" items={[
+       ['Hora programada de salida de base',item.scheduled_time],['Motivo del estado',item.status_reason],
+       ['Nueva fecha y hora',item.reschedule_at?.replace('T',' ')]
+      ]}/>}
+      <RecordFacts layout="facts-notes" items={[
+       ['Motivo de demora',item.delay_reason],['Comentarios del desplazamiento',item.comments??item.incidents]
+      ]}/>
+     </>:<>
+     {index===0&&<div className="salida-v9-note"><Truck size={16}/><span>Para enviar, indica contratista y responsable por desplazamiento y al menos un SST por reporte. Si corresponde, escribe SIN CAPATAZ.</span></div>}
      <div className="salida-primary-grid">
       <Field title="Contratista *" hint="Obligatorio al enviar el reporte."><input list="salida-contractors" required value={item.contractor||''} onChange={e=>changeDisplacement(index,{contractor:e.target.value})} placeholder="Buscar contratista"/></Field>
       <Field title="Capataz / responsable *" hint="Obligatorio al enviar; si no corresponde, indica SIN CAPATAZ."><input list="salida-foremen" required value={item.foreman||''} onChange={e=>changeDisplacement(index,{foreman:e.target.value})} placeholder="Nombre del capataz"/></Field>
      </div>
      <div className="salida-activity-grid">
-      <Field title="SST asociado" hint="Al menos un desplazamiento debe incluir SST para enviar el reporte."><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="N.º SST (opcional)"/></Field>
+      <Field title="SST asociado" hint="Al menos un desplazamiento debe incluir SST para enviar el reporte."><input value={item.sst||''} onChange={e=>changeDisplacement(index,{sst:e.target.value})} placeholder="N.º SST"/></Field>
       <Field title="Actividad operativa" hint="Opcional. Selecciona una actividad del catálogo de tu departamento."><DepartmentActivity listId={index===0?"salida-activities":undefined} catalog={catalog} departmentId={value.department_id} label="Actividad operativa" department={props.departmentName||''} value={item.activity||''} onPick={selected=>{const match=activities.find(option=>normalize(option.name)===normalize(selected));changeDisplacement(index,{activity:selected,activity_catalog_id:match?.id||null,activity_department_id:match?.department_id??null})}}/></Field>
      </div>
      <div className="salida-time-heading"><Clock3 size={16}/><strong>Horario del desplazamiento</strong></div>
@@ -196,6 +233,7 @@ export default function OperationalModuleFields(props:Props){
      </div>}
      {showDelay&&<Field title="Motivo de demora (opcional)" wide><input value={item.delay_reason||''} onChange={e=>changeDisplacement(index,{delay_reason:e.target.value})} placeholder="Motivo de la demora"/></Field>}
      <Field title="Comentarios del desplazamiento" wide><textarea rows={2} value={item.comments??item.incidents??''} onChange={e=>changeDisplacement(index,{comments:e.target.value,incidents:e.target.value})} placeholder="Observaciones del desplazamiento"/></Field>
+     </>}
      <div className="salida-metrics"><span>Traslado de ida: <b>{formatDuration(travel)}</b></span><span>Retraso frente a lo programado: <b>{delay===null?'—':delay>0?`${delay} min`:'A tiempo'}</b></span>
       {status==='REALIZADA'&&(item.site_exit||item.base_arrival)&&<>
        <span>Permanencia en campo: <b>{formatDuration(stay)}</b></span>
@@ -205,16 +243,16 @@ export default function OperationalModuleFields(props:Props){
       </>}
      </div>
      {status==='REALIZADA'&&travel===0&&<div className="inline-warning"><AlertTriangle size={16}/><span>El tiempo de traslado es cero minutos. Verifica las horas o marca Día siguiente.</span></div>}
-     {activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}
+     {!readOnly&&activityMatch&&<small className="salida-catalog-match">Actividad vinculada al catálogo: {activityMatch.name}</small>}
     </article>;
    })}</div>
-   <button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button>
-   <p className="salida-catalog-note">Contratistas y capataces se consultan del catálogo de TECSUR Go. Puedes guardar el borrador con campos pendientes. Al enviar, cada desplazamiento requiere contratista y capataz/responsable, y el reporte debe incluir al menos un SST.</p>
+   {!readOnly&&<button type="button" className="btn light journey-add" onClick={()=>updateDisplacements([...displacements,emptyDisplacement()])}><Plus size={16}/> Agregar desplazamiento</button>}
   </section>
+  {readOnly?<RecordFacts items={[['Observaciones generales del reporte',value.journey_comment]]}/>:
   <section className="operational-section wide salida-general-section">
    <div className="operational-section-head compact"><div className="operational-icon slate"><MapPin/></div><div><h3>Observaciones generales del reporte</h3><p>Comentarios que aplican a todos los desplazamientos.</p></div></div>
    <Field title="Observaciones generales" wide><textarea rows={3} value={value.journey_comment||''} onChange={e=>set({journey_comment:e.target.value})} placeholder="Comentarios generales del reporte de Salidas"/></Field>
-  </section>
+  </section>}
   {value.review_comment&&<div className="salida-review-comment"><b>Observación del revisor</b><span>{value.review_comment}</span></div>}
  </>;
 

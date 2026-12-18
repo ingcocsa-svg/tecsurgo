@@ -152,7 +152,16 @@ test('Tareo exige confirmar el envío; cancelar no guarda y confirmar dos veces 
   send.click();await until(()=>w.document.querySelector('.submit-confirm-dialog'));
   const confirm=w.document.querySelector('.submit-confirm-accept');assert.ok(confirm);confirm.click();confirm.click();
   await until(()=>!w.document.querySelector('[aria-label="Editar registro"]'));
-  assert.equal(w.document.querySelectorAll('.record-tile').length,1);assert.deepEqual(ui.errors,[]);
+  assert.equal(w.document.querySelectorAll('.record-tile').length,1);
+  w.document.querySelector('.record-tile').click();
+  await until(()=>w.document.querySelector('.facts-task'));
+  assert.equal(w.document.querySelector('.record-fields').disabled,true);
+  assert.equal(readFact(w.document,'Horario'),'08:00 – 09:00');
+  assert.equal(readFact(w.document,'Duración'),'1 h 00 min');
+  assert.equal(readFact(w.document,'Actividad operativa'),'Supervisión efectiva en campo');
+  assert.equal(readFact(w.document,'Detalle de la tarea'),'Jornada protegida por confirmación');
+  assert.equal(w.document.querySelector('.journey-add'),null);
+  assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
 test('envío de parámetro A exige actividad operativa antes de enviar',async()=>{
@@ -319,6 +328,11 @@ test('Acompañamiento también exige confirmación y permite cancelar sin enviar
   assert.ok(w.document.querySelector('[aria-label="Editar registro"]'));assert.equal(w.document.querySelector('.submit-confirm-dialog'),null);assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+function readFact(root,label){
+ const title=[...root.querySelectorAll('.record-facts dt')].find(el=>el.textContent===label);
+ assert.ok(title,'Dato de consulta ausente: '+label);
+ return title.nextElementSibling.textContent;
+}
 test('Acompañamiento permite enviar actividad manual y recuperar los intervalos',async()=>{
  const ui=await setup(),{w}=ui;try{
   const nav=[...w.document.querySelectorAll('.nav-link')].find(button=>button.textContent.includes('Acompañamiento'));assert.ok(nav);nav.click();
@@ -340,10 +354,13 @@ test('Acompañamiento permite enviar actividad manual y recuperar los intervalos
   Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(filter,'2025-03-01');
   filter.dispatchEvent(new w.Event('input',{bubbles:true}));filter.dispatchEvent(new w.Event('change',{bubbles:true}));await pause();
   const row=[...w.document.querySelectorAll('.rows-desktop tbody tr')].find(item=>item.textContent.includes('CONEXION TIPO IV'));assert.ok(row);row.click();
-  await until(()=>w.document.querySelector('[list="acomp-activities"]'));
-  assert.equal(w.document.querySelector('[list="acomp-activities"]').value,'CONEXION TIPO IV');
-  assert.equal(w.document.querySelector('[aria-label="Inicio intervalo 1"]').value,'07:00');
-  assert.equal(w.document.querySelector('[aria-label="Fin intervalo 1"]').value,'08:00');
+  await until(()=>w.document.querySelector('.facts-interval'));
+  assert.equal(w.document.querySelector('.record-fields').disabled,true);
+  assert.equal(readFact(w.document,'Actividad operativa'),'CONEXION TIPO IV');
+  assert.equal(readFact(w.document,'Inicio'),'07:00');
+  assert.equal(readFact(w.document,'Fin'),'08:00');
+  assert.equal(readFact(w.document,'Actividad observada'),'Visita de prueba');
+  assert.equal(w.document.querySelector('.acomp-v9-add'),null);
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
@@ -390,14 +407,17 @@ test('Salidas usa el formulario V9 con varios desplazamientos y estados independ
   assert.equal([...w.document.querySelectorAll('.rows-desktop tbody tr')].filter(item=>item.querySelector('td')?.textContent==='2025-03-01'&&item.textContent.includes('SST-001')).length,1);row.click();
   await until(()=>w.document.querySelectorAll('.salida-v9-card').length===2);
   const reopened=w.document.querySelectorAll('.salida-v9-card');
-  assert.equal(reopened[0].querySelector('select').value,'CANCELADA');
-  assert.equal(reopened[0].querySelector('[list="salida-activities"]').value,'CONEXION TIPO IV');
-  assert.equal(reopened[1].querySelector('select').value,'REALIZADA');
-  assert.equal(reopened[1].querySelector('[aria-label="Salida de base 2"]').value,'08:00');
-  assert.equal(reopened[1].querySelector('[aria-label="Llegada a obra (inicio) 2"]').value,'08:40');
-  assert.equal(reopened[1].querySelector('[aria-label="Salida de obra (fin) 2"]').value,'16:30');
-  assert.equal(reopened[1].querySelector('[aria-label="Llegada a base 2"]').value,'17:15');
-  assert.equal([...w.document.querySelectorAll('textarea')].find(area=>area.value==='Incidencia general del reporte')?.value,'Incidencia general del reporte');
+  assert.equal(w.document.querySelector('.record-fields').disabled,true);
+  assert.equal(readFact(reopened[0],'Estado operativo'),'CANCELADA');
+  assert.equal(readFact(reopened[0],'Motivo del estado'),'No hubo acceso al frente');
+  assert.equal(readFact(reopened[0],'Actividad operativa'),'CONEXION TIPO IV');
+  assert.equal(readFact(reopened[1],'Estado operativo'),'REALIZADA');
+  assert.equal(readFact(reopened[1],'Salida de base'),'08:00');
+  assert.equal(readFact(reopened[1],'Llegada a obra (inicio)'),'08:40');
+  assert.equal(readFact(reopened[1],'Salida de obra (fin)'),'16:30');
+  assert.equal(readFact(reopened[1],'Llegada a base'),'17:15');
+  assert.equal(readFact(w.document,'Observaciones generales del reporte'),'Incidencia general del reporte');
+  assert.equal(w.document.querySelector('.salida-v9 .journey-add'),null);
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
