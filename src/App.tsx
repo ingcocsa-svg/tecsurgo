@@ -87,7 +87,7 @@ function RecordAlert({message,action,clear}:{message:string;action:string;clear:
 
 import SectionRanking,{AdminRanking} from './SectionRanking'
 import Goals from './Goals'
-import SupervisorCalendar from './SupervisorCalendar'
+import SupervisorCalendar,{PersonalCalendar} from './SupervisorCalendar'
 import {Directory,ActivityDirectory,useDirectory} from './ActivityDirectory'
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
@@ -841,8 +841,11 @@ export default function App(){
  }
 
  async function newEditor(kind:Kind){
-  if(!profile||isAssistant)return;
   const recordDate=date;
+  return startOnDate(kind,recordDate);
+ }
+ async function startOnDate(kind:Kind,recordDate:string){
+  if(!profile||isAssistant)return;
   if(kind==='tareo'&&executionReady){
    const dateProblem=tareoJourneyDateProblem(recordDate);if(dateProblem){setError(dateProblem);return}
    let ownerRows:Report[];
@@ -911,6 +914,8 @@ export default function App(){
  {view==='inicio'&&!isAssistant&&<section className="quick-actions">{(['tareo','salida','acompanamiento'] as Kind[]).map(k=>{const Icon=kindIcons[k];return <button key={k} className="quick-card" onClick={()=>requestView(k,()=>void newEditor(k))}><span className="quick-icon"><Icon size={22}/></span><span><strong>{labels[k]}</strong><small>Nuevo registro</small></span><ChevronRight size={17}/></button>})}</section>}
 {view==='inicio'&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}> {view==='inicio'&&<button className="btn light" onClick={()=>requestView('metas')}><CalendarDays size={17}/> {role==='supervisor'?'Consultar mis metas':'Ver metas y excepciones'}</button>}
  {view==='inicio'&&isAdmin&&!demoMode&&<AdminRanking key={profile.id} user={profile.id} month={peruNow().date.slice(0,7)} departments={departmentOptions} people={profiles.filter(p=>p.active&&p.role==='supervisor'&&approvalStatus(p)==='approved')}/>}</div>}
+ {view==='inicio'&&!demoMode&&role==='supervisor'&&<PersonalCalendar key={profile.id} person={profile} records={allowed}
+   today={peruNow().date} busy={busy} refresh={()=>void load()} edit={(kind,day)=>void startOnDate(kind,day)}/>}
  {view==='inicio'&&!demoMode&&(role==='supervisor'||role==='jefe')&&profile.section_id&&date.slice(0,7)&&date.slice(0,7)<=peruNow().date.slice(0,7)&&<SectionRanking key={[profile.id,role,profile.department_id,profile.section_id,date.slice(0,7)].join(':')} month={date.slice(0,7)} section={sectionNames.get(profile.section_id)||'Mi sección'}/>}
  {view==='metas'&&<Goals key={[profile.id,role,profile.department_id,profile.section_id,date.slice(0,7)].join(':')} profile={profile} deps={deps} sections={sectionNames} month={date.slice(0,7)||peruNow().date.slice(0,7)} today={peruNow().date}/>}
  {view!=='metas'&&view!=='catalogos'&&view!=='personas'&&<div className={showTracking?"table-card tracking-home":showModuleStatus?"table-card module-status-home":"table-card"}><div className="table-head"><div><h2>{view==='inicio'?'Actividad reciente':view==='reportes'?'Consulta y consolidación':nav.find(n=>n[0]===view)?.[1]}</h2><small>{visible.length} registros visibles · Solo información autorizada</small></div><div className="filters"><input aria-label="Buscar" placeholder="Buscar SST, actividad..." value={query} onChange={e=>setQuery(e.target.value)}/><label className="tracking-filter"><span aria-hidden="true">Departamento</span><select aria-label="Departamento" value={departmentFilter} onChange={e=>{setDepartmentFilter(e.target.value);setSectionFilter('');setSupervisorFilter('')}}><option value="">Todos los departamentos</option>{departmentOptions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><label className="tracking-filter"><span aria-hidden="true">Sección</span><select aria-label="Sección" value={sectionFilter} disabled={!sectionOptions.length} onChange={e=>{setSectionFilter(e.target.value);setSupervisorFilter('')}}><option value="">Todas las secciones</option>{sectionOptions.map(section=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label>{showTracking&&<label className="tracking-filter"><span aria-hidden="true">Supervisor</span><select aria-label="Supervisor" value={supervisorFilter} onChange={e=>setSupervisorFilter(e.target.value)}><option value="">Todos los supervisores</option>{trackingPeople.map(person=><option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label>}<label className="tracking-filter"><span aria-hidden="true">Periodo</span><select aria-label="Periodo" value={scope} onChange={e=>{const next=e.target.value;setScope(next);if(next==='mes')setSelectedMonth(date.slice(0,7)||currentMonth)}}><option value="dia">Día</option><option value="mes">Mes</option><option value="todo">Todo</option></select></label>{showStatusFilter&&<label className="tracking-filter"><span aria-hidden="true">Estado</span><select aria-label="Estado" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as RecordStatusFilter)}><option value="">Todos los estados</option><option value="borrador">Borrador</option><option value="enviado">Enviado / Por revisar</option><option value="observado">Observado</option><option value="aprobado">Aprobado</option>{view!=='acompanamiento'&&<option value="mixed">Estados mixtos</option>}</select></label>}{scope==='mes'&&<label className="tracking-filter"><span aria-hidden="true">Mes</span><select aria-label="Mes" value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}>{monthOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>{showTracking&&<section aria-label="Seguimiento por supervisor" className="supervisor-tracking">

@@ -1050,3 +1050,38 @@ test('Una consulta de metas fallida no produce alertas de registros faltantes',a
   assert.deepEqual(ui.errors,[]);
  }finally{ui.close()}
 });
+
+test('Mi calendario muestra solo envíos propios y permite retomar una salida de la fecha elegida',async()=>{
+ const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima'}).format(new Date());
+ const records=[{...activityRecord('self',id(1),department.id,'Salida personal'),work_date:date,status:'borrador'},
+  {...activityRecord('other',id(3),department.id,'Salida ajena'),work_date:date,status:'aprobado'},
+  {...activityRecord('other-t',id(3),department.id,'Tareo ajeno'),work_date:date,kind:'tareo'}];
+ const ui=await setup('supervisor','approved',false,true,{records});
+ try{
+  const doc=ui.w.document,box=doc.querySelector('.sc-self');
+  assert.ok(box);assert.ok(!ui.calls.includes('read_goals360'));
+  box.querySelector('.sc-toggle').click();await until(()=>box.querySelector('.sc-day'));
+  assert.equal(box.querySelector('.sc-day[aria-pressed=true]').dataset.date,date);
+  assert.ok(box.querySelector('.sc-line .borrador'));
+  assert.ok(!box.querySelector('.sc-line .enviado,.sc-line .mixed,.sc-search'));
+  assert.ok(box.querySelector('.sc-more button[aria-pressed=true]'));
+  await ui.fill('Módulo de mis envíos','acompanamiento');
+  assert.equal(box.querySelectorAll('.sc-more button').length,0);
+  await ui.fill('Módulo de mis envíos','salida');
+  await ui.click('Continuar Salidas');
+  await until(()=>doc.querySelector('[aria-label="Editar registro"]'));
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+test('Mi calendario sin metas evita faltantes y queda reservado a supervisores',async()=>{
+ for(const role of ['admin','jefe','asistente_operativo','supervisor']){
+  const ui=await setup(role,'approved',false,true,{goalError:true});
+  try{
+   const box=ui.w.document.querySelector('.sc-self');
+   if(role!=='supervisor'){assert.equal(box,null);continue}
+   box.querySelector('.sc-toggle').click();await until(()=>box.querySelector('[role=alert]'));
+   assert.equal(box.querySelectorAll('.gap.sc-day,.sc-line button').length,0);
+   assert.deepEqual(ui.errors,[]);
+  }finally{ui.close()}
+ }
+});
