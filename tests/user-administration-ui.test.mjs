@@ -53,6 +53,13 @@ async function setup(role='admin',status='approved',development=false,authentica
    },insert(value){assert.equal(table,'departments');mutation={action:'insert',value};return q},update(value){assert.equal(table,'departments','Direct profile update must not be used');mutation={action:'update',value};return q},async single(){assert.equal(table,'departments');departmentWrites.push(structuredClone(mutation));if(departmentError)return {data:null,error:departmentError};assert.equal(current.role,'admin');let saved;if(mutation.action==='insert'){saved={id:id(200+departments.length),...mutation.value};departments.push(saved)}else{const index=departments.findIndex(d=>match.every(([k,v])=>d[k]===v));assert.ok(index>=0);saved={...departments[index],...mutation.value};departments[index]=saved}return {data:structuredClone(saved),error:null}}};return q;
   },
   rpc(name,args){
+   if(name==='read_goals360'){
+    calls.push(name);
+    return {abortSignal:async()=>options.goalError?{error:{message:'Error de consulta'}}:{data:{
+      people:people.filter(p=>p.role==='supervisor'&&p.active).map(p=>({id:p.id,dep:p.department_id,sec:p.section_id})),
+      entries:[],days:[[],[],[]]
+    }}};
+   }
    if(name==='delete_own_draft'){recordDeletionRpcCalls.push(args);return Promise.resolve({data:1,error:null})}
    if(name==='admin_delete_work_record'){
     recordDeletionRpcCalls.push(structuredClone(args));
@@ -1001,4 +1008,45 @@ test('Eliminar borrador exige marcar la casilla y confirmar de nuevo tras cancel
    assert.equal(ui.recordDeletionRpcCalls[0].p_expected[item.id],item.updated_at);
   }finally{ui.close()}
  }
+});
+
+test('Calendario desplegable por supervisor respeta permisos y separa la búsqueda de actividad',async()=>{
+ const extraProfiles=[createProfile(7),{...createProfile(6),section_id:sectionThree.id}];
+ const ui=await setup('jefe','approved',false,true,{extraProfiles,sections:[section,sectionThree]});
+ try{
+  const doc=ui.w.document;
+  const toggle=doc.querySelector('.sc-toggle');
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  assert.ok(!ui.calls.includes('read_goals360'));
+  toggle.click();
+  await until(()=>doc.querySelector('.sc-day'));
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  assert.equal(ui.calls.filter(c=>c==='read_goals360').length,1);
+  await ui.fill('Buscar','actividad inexistente');
+  await ui.fill('Estado','aprobado');
+  await ui.fill('Módulo del calendario','acompanamiento');
+  assert.equal(doc.querySelectorAll('.sc-day.gap').length,0);
+  assert.equal(doc.querySelectorAll('.sc-person').length,2);
+  assert.ok(!doc.querySelector('.sc-detail').textContent.includes('Usuario sintético 6'));
+  await ui.fill('Buscar supervisor en el calendario','sintetico 7');
+  assert.equal(doc.querySelectorAll('.sc-person').length,1);
+  const month=doc.querySelector('.sc-nav strong').textContent;
+  await ui.click('Mes anterior');
+  await until(()=>doc.querySelector('.sc-day'));
+  assert.notEqual(doc.querySelector('.sc-nav strong').textContent,month);
+  doc.querySelector('.sc-day').click();await pause();
+  assert.equal(doc.querySelector('.sc-day').getAttribute('aria-pressed'),'true');
+  toggle.click();await pause();
+  assert.equal(doc.querySelector('.sc-day'),null);assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
+});
+
+test('Una consulta de metas fallida no produce alertas de registros faltantes',async()=>{
+ const ui=await setup('admin','approved',false,true,{goalError:true});
+ try{
+  const doc=ui.w.document;
+  doc.querySelector('.sc-toggle').click();await until(()=>doc.querySelector('.sc [role=alert]'));
+  assert.equal(doc.querySelectorAll('.sc-day.gap').length,0);
+  assert.deepEqual(ui.errors,[]);
+ }finally{ui.close()}
 });
