@@ -553,7 +553,12 @@ export default function App(){
   const allItems=salidaDisplacements(editor);
   const primaryId=sourceRows[0]?.id;
   if(sourceRows.some(row=>row.status==='observado'&&!allItems.some(item=>item.source_record_id===row.id||(!item.source_record_id&&row.id===primaryId)))){setError('No se puede vaciar un registro histórico observado. Conserva al menos un desplazamiento por registro.');return;}
-  const saved:Report[]=[];
+  if(editor.work_date!==sourceRows[0].work_date){setError('Conserva la fecha original de esta jornada histórica.');return}
+  const drafts:Report[]=[];
+  if(nextStatus==='enviado'){
+   const invalid=validateOperationalRecord({...editor,status:nextStatus} as Report,profile,catalog);
+   if(invalid){setError(invalid);return}
+  }
   setBusy(true);setError('');
   try{
    for(const source of sourceRows){
@@ -579,29 +584,38 @@ export default function App(){
      journey_comment:active?(editor.journey_comment||''):null,
      displacements:active?items:[emptyDisplacement()]
     } as Report;
-    if(demoMode){
-     const invalid=validateOperationalRecord(draft,profile,catalog);if(invalid)throw new Error(invalid);
-     saved.push({...draft,updated_at:new Date().toISOString()});
-    }else{
-     if(!supabase)throw new Error('Supabase no está configurado.');
-     saved.push(await saveOperationalRecord(supabase,draft,profile,catalog));
-    }
+    const invalid=validateOperationalRecord(draft,profile,catalog);
+    if(invalid)throw new Error(invalid);
+    const first=items.find(item=>item.start_time&&item.end_time);
+    drafts.push({...draft,contractor:items.find(item=>item.contractor?.trim())?.contractor||null,
+     foreman:items[0]?.foreman||null,sst:items.find(item=>item.sst?.trim())?.sst||draft.sst||null,
+     task_detail:items.find(item=>item.activity?.trim())?.activity||'',
+     start_time:first?.start_time||null,end_time:first?.end_time||null,
+     duration_minutes:duration(first?.start_time||null,first?.end_time||null)});
+   }
+   let saved=drafts;
+   if(!demoMode){
+    if(!supabase)throw new Error('Supabase no está configurado.');
+    const {data,error}=await supabase.rpc('save_salida_batch',{items:drafts});
+    if(error)throw new Error(error.message);
+    if(!Array.isArray(data)||data.length!==ids.length)throw new Error('Actualiza para verificar la jornada.');
+    saved=data;
    }
    setRecords(previous=>[...saved,...previous.filter(row=>!ids.includes(row.id))]);
    setNotice((targetStatus==='enviado'?'Salida enviada a revisión con ':'Salida de jornada guardada con ')+allItems.length+' desplazamiento'+(allItems.length===1?'':'s')+'.');
    clearEditor();
    if(!demoMode)await load();
   }catch(e){
-   if(saved.length&&!demoMode){
-    await load();
-    setError('Se actualizaron '+saved.length+' de '+sourceRows.length+' registros de la jornada. La lista fue actualizada; vuelve a abrir la Salida para comprobar el estado. Detalle: '+(e instanceof Error?e.message:'No se pudo guardar.'));
-   }else setError(e instanceof Error?e.message:'No se pudo guardar la Salida de la jornada.');
+   setError(e instanceof Error?e.message:'No se pudo guardar la Salida de la jornada.');
   }finally{setBusy(false)}
  }
  async function saveReport(targetStatus?:Status){
   setAttempt(prev=>({id:prev.id+1,title:targetStatus==='enviado'?'No se pudo enviar el registro':'No se pudo guardar el borrador'}));
   if(editor&&(editor.kind==='salida'||editor.kind==='acompanamiento')){if(!operationalDetailsEditable(editor,profile)){setError('Solo el propietario puede corregir su reporte en borrador u observado.');return;}if(targetStatus==='borrador'&&editor.status==='observado')targetStatus='observado';}
   if(editor?.kind==='salida'&&(editor.salida_record_ids?.length||0)>1){await saveSalidaJourney(targetStatus);return}if(isAssistant){setError('El asistente operativo no crea ni modifica registros.');return;}if(!editor||!profile||savingActivity.current)return;if(editor.kind==='tareo'&&executionReady){await saveExecution(targetStatus);return;}setError('');const d={...editor,status:targetStatus||editor.status,owner_id:editor.owner_id||profile.id,department_id:editor.id?(editor.department_id??null):(editor.department_id??profile.department_id),work_date:editor.work_date||date,kind:editor.kind||'tareo'} as Report;
+ if(d.kind==='salida'&&records.some(row=>row.kind==='salida'&&row.owner_id===d.owner_id&&row.work_date===d.work_date&&row.id!==d.id)&&!records.some(row=>row.id===d.id&&row.work_date===d.work_date)){
+  return setError('Ya existe una Salida para esta fecha. Abre la jornada desde Mis registros y usa Agregar desplazamiento.');
+ }
  if(d.kind==='salida'){const items=Array.isArray(d.displacements)?d.displacements:[],first=items[0],primary=items.find(item=>item.status==='REALIZADA'&&item.start_time&&item.end_time)||first,activity=items.find(item=>item.activity?.trim())||first;d.contractor=items.find(item=>item.contractor?.trim())?.contractor||d.contractor||'';d.foreman=first?.foreman||items.find(item=>item.foreman?.trim())?.foreman||d.foreman||'';d.sst=items.find(item=>item.sst?.trim())?.sst||d.sst||'';d.task_detail=activity?.activity?.trim()||d.task_detail||'';d.start_time=primary?.start_time||null;d.end_time=primary?.end_time||null;d.comments=d.journey_comment?.trim()||null;}if(d.kind==='acompanamiento'){const data=d.accompaniment_data||{base:'',work:'',activity:'',activity_catalog_id:null,activity_department_id:null,ssts:(d.sst||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean),details:[{type:'TRABAJO OPERATIVO',start_time:d.start_time||'',end_time:d.end_time||'',start_next_day:false,end_next_day:Boolean(d.start_time&&d.end_time&&d.end_time.slice(0,5)<d.start_time.slice(0,5)),description:d.task_detail||'',incident:d.comments||''}],incidents:[]};d.accompaniment_data=data;const intervals=(data.details||[]).map(item=>{const start=Number((item.start_time||'').slice(0,2))*60+Number((item.start_time||'').slice(3,5))+(item.start_next_day?1440:0),end=Number((item.end_time||'').slice(0,2))*60+Number((item.end_time||'').slice(3,5))+(item.end_next_day?1440:0);return {item,start,end,elapsed:end-start}}).filter(item=>item.item.start_time&&item.item.end_time&&item.elapsed>0).sort((a,b)=>a.start-b.start);d.task_detail=data.activity?.trim()||'';d.sst=(data.ssts||[]).join('\n');d.start_time=intervals[0]?.item.start_time||null;d.end_time=intervals.at(-1)?.item.end_time||null;d.duration_minutes=intervals.reduce((sum,item)=>sum+item.elapsed,0)||null;}if(!d.task_detail?.trim()&&d.kind!=='salida'&&d.kind!=='acompanamiento'&&!(d.kind==='tareo'&&d.status==='borrador'))return setError('Escribe el detalle del trabajo realizado.');if(d.kind==='salida'&&d.status!=='borrador'&&(!d.contractor?.trim()||!d.sst?.trim()))return setError('Para enviar Salidas registra al menos un contratista y un SST en el reporte. Puedes guardar el borrador incompleto.');if(d.kind==='acompanamiento'&&!d.id&&records.some(row=>row.kind==='acompanamiento'&&row.owner_id===d.owner_id&&row.work_date===d.work_date))return setError('Ya existe un Acompañamiento para este supervisor y fecha. Abre el registro existente desde Mis registros.');if(d.kind==='acompanamiento'&&d.status!=='borrador'&&(!d.contractor?.trim()||!d.foreman?.trim()))return setError('Para enviar Acompañamiento completa el contratista y el capataz o responsable.');
  if(d.kind==='acompanamiento'&&records.some(r=>r.kind===d.kind&&r.id!==d.id&&r.owner_id===d.owner_id&&r.work_date===d.work_date)&&!records.some(r=>r.id===d.id&&r.work_date===d.work_date))return setError('Ya existe un acompañamiento para esta fecha. Abra el registro existente.');
  if(d.kind!=='acompanamiento'&&d.start_time&&d.end_time&&duration(d.start_time,d.end_time)===null)return setError('Completa correctamente el horario.'); const cross=conflict(records,d);if(cross)return setError(cross);if(d.kind!=='acompanamiento')d.duration_minutes=duration(d.start_time,d.end_time);d.status=d.status||'borrador';const invalid=validateOperationalRecord(d,profile,catalog);if(invalid)return setError(invalid);
@@ -868,6 +882,7 @@ export default function App(){
    if(ownerRows.length){
     setRecords(previous=>[...ownerRows,...previous.filter(row=>!ownerRows.some(item=>item.id===row.id))]);
     const existing=groupSalidaJourneys(ownerRows);
+    if(!existing.length){openEditor(ownerRows[0],ownerRows);return}
     if(existing.length){
      openEditor(existing[0],ownerRows);
      setNotice('Ya existe una Salida para esta jornada. Abrimos el reporte para que agregues o revises todos sus desplazamientos.');
