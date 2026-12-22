@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useState} from 'react';
 import {CalendarDays,Check,ChevronDown,ChevronLeft,ChevronRight,RefreshCw,Search} from 'lucide-react';
-import type {Department,Profile,Report} from './types';
+import type {Department,Profile,Report,Kind} from './types';
 import {supabase} from './supabase';
-import type {Data} from './goals360';
-import {calendarDays,moduleNames,states,hasRecord,type ModuleFilter} from './calendarDays';
+import {calculate,type Data} from './goals360';
+import {calendarDays,moduleNames,states,hasRecord,isMissing,needsReview,type ModuleFilter} from './calendarDays';
 import './supervisorCalendar.css';
 
 type Props={
@@ -168,4 +168,109 @@ function Month({people,records,deps,today,anchor,showRecords}:Props){
       <small className="sc-note">El calendario usa los filtros de departamento, sección y supervisor. Por corregir incluye borradores, observados y estados mixtos.</small>
     </>}
   </div>
+}
+
+type PersonalProps={
+  person:Profile;records:Report[];today:string;busy:boolean;refresh:()=>void;
+  edit:(kind:Kind,day:string)=>void;
+};
+export function PersonalCalendar(props:PersonalProps){
+  const [open,toggle]=useState(false);
+  const own=useMemo(()=>props.records.filter(r=>r.owner_id===props.person.id),[props.records,props.person.id]);
+  return <section className="sc sc-self" aria-label="Mi calendario de envíos">
+    <div className="sc-head">
+      <button className="sc-toggle" type="button" aria-expanded={open} aria-controls="personal-month" onClick={()=>toggle(!open)}>
+        <span className="sc-icon"><CalendarDays size={22}/></span>
+        <span><strong>Mi calendario de envíos</strong><small>{open?'Ocultar calendario':'Ver mi avance y fechas pendientes'}</small></span>
+        <ChevronDown size={19}/>
+      </button>
+      {open&&<button type="button" className="sc-refresh" aria-label="Actualizar mi calendario" disabled={props.busy} onClick={props.refresh}>
+        <RefreshCw size={16}/><span>Actualizar</span>
+      </button>}
+    </div>
+    <div id="personal-month" hidden={!open}>{open&&<PersonalMonth {...props} records={own}/>}</div>
+  </section>
+}
+
+function PersonalMonth({person,records,today,busy,edit}:PersonalProps){
+  const [selected,select]=useState(today);
+  const [filter,choose]=useState<ModuleFilter>('both');
+  const month=selected.slice(0,7);
+  const result=useCalendarGoals(month,records);
+  const goals=result?.data;
+  const first=new Date(month+'-01');
+  const days=calendarDays(month,today,[person],records,goals,filter);
+  const current=days.find(d=>d.day===selected)!;
+  const pending=days.filter(d=>d.missing||d.review);
+  const metrics=goals && calculate({...goals,people:goals.people.filter(p=>p.id===person.id)},month+'-01',today)[0]?.metrics;
+  const label=(state:keyof typeof states)=>state==='enviado'?'Enviado':state==='missing'?'Sin registrar':states[state];
+  function shift(step:number){
+    const end=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+step+1,0)).toISOString().slice(0,10);
+    select(end>today?today:end);
+  }
+  return <div className="sc-body">
+    <div className="sc-toolbar">
+      <div className="sc-nav">
+        <button type="button" aria-label="Mes anterior" disabled={month<='2000-01'} onClick={()=>shift(-1)}><ChevronLeft size={18}/></button>
+        <strong aria-live="polite">{monthLabel.format(first)}</strong>
+        <button type="button" aria-label="Mes siguiente" disabled={month>=today.slice(0,7)} onClick={()=>shift(1)}><ChevronRight size={18}/></button>
+        <button type="button" onClick={()=>select(today)}>Hoy</button>
+      </div>
+      <select aria-label="Módulo de mis envíos" value={filter} onChange={e=>choose(e.target.value as ModuleFilter)}>
+        <option value="both">Tareo y Salidas</option>
+        {Object.entries(moduleNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+      </select>
+    </div>
+    {!result?<p role="status">Consultando mis envíos…</p>:<>
+      {!metrics&&<p role="alert">No se pudo validar tu meta. Solo se muestran registros disponibles. Pulsa Actualizar para reintentar.</p>}
+      {metrics&&<div className="sc-progress">{(['tareo','salida','acompanamiento'] as const).map((k,i)=>{
+        const m=metrics[i];
+        return <span key={k}>{moduleNames[k]} <b>{m.sent} {m.goal?'de '+m.goal:'· sin meta'}</b> {i===2?'en el trimestre':'en el mes'}</span>;
+      })}</div>}
+      <div className="sc-layout">
+        <div className="sc-month">
+          <div className="sc-grid">
+            {['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d=><span key={d}>{d}</span>)}
+            {days.map(({day,rows,review,missing,registered},i)=>{
+              const future=day>today;
+              const tone=future?'future':missing?'gap':review?'attention':registered?'done':'off';
+              const info=rows[0]?.items.map(item=>moduleNames[item.kind]+' '+label(item.state)).join(', ');
+              return <button key={day} type="button" className={'sc-day '+tone} data-date={day}
+                aria-label={dateLabel.format(new Date(day))+', '+(info||'fecha futura')} title={info}
+                style={!i?{gridColumnStart:(first.getUTCDay()+6)%7+1}:undefined}
+                aria-current={day===today?'date':undefined} aria-pressed={day===selected} disabled={future} onClick={()=>select(day)}>
+                <span>{numberDay(day)}</span>
+                {!future&&<b>{missing?'×':review?'!':registered?<Check size={16}/>:'–'}</b>}
+              </button>;
+            })}
+          </div>
+          <div className="sc-key"><span><b className="gap">×</b> Sin registrar</span>
+            <span><b className="attention">!</b> Por enviar o revisar</span>
+            <span><b className="done"><Check size={13}/></b> Enviado</span><span>– Sin exigencia diaria</span>
+          </div>
+          <small>{filter==='acompanamiento'?'La meta de Acompañamiento es trimestral.':'Las metas reducidas sin fechas fijas se controlan por cantidad.'}</small>
+        </div>
+        <div className="sc-detail">
+          <div className="sc-date"><strong>{dateLabel.format(new Date(selected))}</strong>{selected===today&&<span>En curso</span>}</div>
+          {current.rows[0]?.items.map(item=>{
+            const action=isMissing(item)?'Registrar':item.state==='borrador'?'Continuar':item.state==='observado'?'Corregir':null;
+            return <div className="sc-line" key={item.kind}>
+              <div><strong>{moduleNames[item.kind]}</strong><span className="sc-badges"><span className={item.state}>{label(item.state)}</span></span></div>
+              {action&&<button type="button" aria-label={action+' '+moduleNames[item.kind]} disabled={busy} onClick={()=>edit(item.kind,selected)}>{action}<ChevronRight size={15}/></button>}
+              {item.state==='mixed'&&<small>Solicita la revisión de esta jornada.</small>}
+            </div>;
+          })}
+          <div className="sc-more">
+            <strong>{metrics?'Fechas pendientes':'Fechas por revisar'} · {pending.length}</strong>
+            <div>{pending.map(d=>{
+              const detail=d.rows[0].items.filter(i=>isMissing(i)||needsReview(i)).map(i=>moduleNames[i.kind]+' '+label(i.state)).join(', ');
+              return <button type="button" key={d.day} aria-label={dateLabel.format(new Date(d.day))+', '+detail}
+                title={detail} aria-pressed={d.day===selected} onClick={()=>select(d.day)}>{numberDay(d.day)}</button>;
+            })}</div>
+            <small>{pending.length?'Elige un día para ver qué te falta enviar.':metrics?'Sin envíos pendientes con fecha asignada.':'No se pudieron calcular faltantes.'}</small>
+          </div>
+        </div>
+      </div>
+    </>}
+  </div>;
 }
