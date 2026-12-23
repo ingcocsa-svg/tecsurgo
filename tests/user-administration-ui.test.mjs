@@ -1085,3 +1085,44 @@ test('Mi calendario sin metas evita faltantes y queda reservado a supervisores',
   }finally{ui.close()}
  }
 });
+
+test('Dashboard V5.3 solo para administradores activos y aprobados, en escritorio y móvil',async()=>{
+ for(const role of ['supervisor','jefe','asistente_operativo','admin']){
+  const ui=await setup(role)
+  try{
+   const doc=ui.w.document
+   const entry=scope=>[...doc.querySelectorAll(scope+' button')].find(b=>b.textContent==='Dashboard')
+   assert.equal(Boolean(entry('.sidebar')),role==='admin')
+   await ui.click('Más')
+   assert.equal(Boolean(entry('.mobile-more')),role==='admin')
+   if(role!=='admin')continue
+   entry('.mobile-more').click()
+   await until(()=>doc.querySelector('.d-bands'),'Dashboard')
+   assert.ok(doc.querySelector('.d53').textContent.includes('Cumplimiento de supervisores'))
+   assert.ok(!doc.querySelector('.table-card'))
+   const press=async text=>{[...doc.querySelectorAll('.d53 button')].find(b=>b.textContent===text).click();await pause()}
+   await press('Meta completa')
+   assert.ok(doc.querySelector('.d-split section div').shadowRoot.querySelector('.plot'))
+   await press('Prioridades')
+   await press('Estado')
+   for(const [tab,title] of [['Tareo','Tiempo promedio por jornada'],['Salidas','Tiempos de las cuadrillas'],['Acompañamiento','Incidencias y tiempos de visita']]){
+    await press(tab)
+    assert.equal(doc.querySelector('.d53 h1').textContent,title)
+   }
+   await ui.click('Inicio')
+   assert.ok(!doc.querySelector('.d53'))
+   assert.equal(ui.calls.filter(x=>x==='read_goals360').length,1)
+   assert.deepEqual(ui.errors,[])
+  }finally{ui.close()}
+ }
+})
+test('Dashboard informa errores de metas y no muestra cifras parciales',async()=>{
+ const ui=await setup('admin','approved',false,true,{goalError:true})
+ try{
+  await ui.click('Dashboard')
+  await until(()=>ui.body().includes('No se pudieron consultar las metas'))
+  assert.ok(!ui.w.document.querySelector('.d-card'))
+  await ui.click('Reintentar')
+  await until(()=>ui.calls.filter(x=>x==='read_goals360').length===2)
+ }finally{ui.close()}
+})
